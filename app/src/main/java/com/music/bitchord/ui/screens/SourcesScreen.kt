@@ -69,6 +69,7 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.smb.SmbRepository
 import com.music.bitchord.data.webdav.WebDavRepository
@@ -80,6 +81,7 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.ui.components.AddonEditorAlert
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -121,6 +123,15 @@ fun SourcesScreen(
     onEditWebDav: () -> Unit,
     /** As [onEditWebDav], for the SMB share editor. */
     onEditSmb: () -> Unit,
+    /** As [onEditWebDav], for the AudioMuse-AI editor. */
+    onEditAudiomuse: () -> Unit,
+    /**
+     * Asks the activity to open the Navidrome/Subsonic server editor, for a
+     * server not configured yet — raised for the same reason as
+     * [onEditSource]. An *existing* Subsonic source edits through
+     * [onEditSource], like every other source in the ranked list.
+     */
+    onAddSubsonic: () -> Unit,
     /** Opens the full-window warning before JioSaavn is opted into. */
     onConfirmJioSaavn: () -> Unit,
     modifier: Modifier = Modifier,
@@ -295,6 +306,54 @@ fun SourcesScreen(
             AddSourceRow(
                 onClick = { onEditSource(SourceConfig(kind = SourceKind.ADDON)) },
             )
+
+            RowDivider()
+            AddSubsonicRow(onClick = onAddSubsonic)
+
+            // The catalogue switch: which server's shelves, search results
+            // and library the app draws. Offered only once a Subsonic source
+            // exists — a switch that pointed at nothing would be the one
+            // control on this screen that could turn the app blank.
+            val subsonicReady = configs.any { it.kind == SourceKind.SUBSONIC && it.enabled && it.isComplete }
+            if (subsonicReady) {
+                val catalogue by AppSettings.catalogueMode.collectAsStateWithLifecycle()
+                RowDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = ROW_INSET, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = SfIcons.MusicNote,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(ICON_SIZE),
+                    )
+                    Spacer(Modifier.width(ICON_GAP))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.subsonic_catalogue),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        Text(
+                            text = stringResource(R.string.subsonic_catalogue_detail),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 3,
+                        )
+                    }
+                    IosSwitch(
+                        checked = catalogue.isSubsonic,
+                        onCheckedChange = { wanted ->
+                            if (wanted) AppSettings.setSubsonicCatalogue()
+                            else AppSettings.setCatalogueMode(CatalogueMode.YOUTUBE)
+                        },
+                    )
+                }
+            }
         }
 
         // A personal library rather than a catalogue in the order above: it
@@ -353,6 +412,44 @@ fun SourcesScreen(
             },
             onDisconnect = { AppSettings.clearSmb() },
         )
+
+        // The recommendation layer over the catalogue above: an AudioMuse-AI
+        // server that has analysed the same library the app plays from. Kept
+        // in its own group rather than the ranked list because it answers a
+        // different question — the list says "where do tracks come from",
+        // this says "what should play next" — and it earns its place only
+        // when a Subsonic source is configured, since its answers name that
+        // server's tracks.
+        val subsonicConfigured = configs.any { it.kind == SourceKind.SUBSONIC && it.isComplete }
+        if (subsonicConfigured) {
+            val audiomuseUrl by AppSettings.audiomuseUrl.collectAsStateWithLifecycle()
+            val audiomuseKey by AppSettings.audiomuseApiKey.collectAsStateWithLifecycle()
+            RemoteLibrarySection(
+                icon = SfIcons.GraphicEq,
+                title = stringResource(R.string.audiomuse),
+                description = stringResource(R.string.audiomuse_detail),
+                subtitle = audiomuseUrl.ifBlank { stringResource(R.string.webdav_not_configured) },
+                listSubtitle = "",
+                disconnectTitle = stringResource(R.string.audiomuse_disconnect),
+                configured = audiomuseUrl.isNotBlank(),
+                testFailedRes = R.string.webdav_test_failed,
+                onEdit = onEditAudiomuse,
+                onTest = {
+                    runCatching {
+                        com.music.bitchord.data.audiomuse.AudioMuseClient(
+                            baseUrl = audiomuseUrl,
+                            authHeader = audiomuseKey.takeIf { it.isNotBlank() }?.let { "Bearer $it" },
+                        ).health()
+                    }.fold(
+                        onSuccess = { healthy ->
+                            if (healthy) Result.success(Unit) else Result.failure(IllegalStateException("Unhealthy"))
+                        },
+                        onFailure = { Result.failure(it) },
+                    )
+                },
+                onDisconnect = { AppSettings.clearAudiomuse() },
+            )
+        }
 
         SettingsGroup(
             header = stringResource(R.string.source_matching),
@@ -670,6 +767,50 @@ private fun AddSourceRow(onClick: () -> Unit) {
             )
             Text(
                 text = stringResource(R.string.add_addon_detail),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+            )
+        }
+    }
+}
+
+/**
+ * The second add row: a personal music server rather than a catalogue addon.
+ *
+ * Kept beside the addon row because the two are both "point BitChord at a
+ * server you run", but drawn with its own label and detail line — a
+ * Navidrome library is a different *relationship* to the app (it can be the
+ * whole catalogue — see [CatalogueMode][com.music.bitchord.data.settings.CatalogueMode]),
+ * and a listener who has one should not have to read the addon copy to find
+ * out this exists.
+ */
+@Composable
+private fun AddSubsonicRow(onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 60.dp)
+            .padding(horizontal = ROW_INSET, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(24.dp))
+        Icon(
+            imageVector = SfIcons.Dns,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(ICON_SIZE),
+        )
+        Spacer(Modifier.width(ICON_GAP))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.add_subsonic),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = stringResource(R.string.add_subsonic_detail),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
@@ -1107,6 +1248,142 @@ internal fun SourceEditorAlert(
         canSubmit = baseUrl.isNotBlank(),
         onTest = { run(thenSave = false) },
         onSave = { run(thenSave = true) },
+        onRemove = if (isNew) null else onDelete,
+        onDismiss = onDismiss,
+    )
+}
+
+/**
+ * The editor for a Navidrome/Subsonic server: address, username, password,
+ * and the same Test/Save flow the addon editor runs.
+ *
+ * Different from the addon editor in one respect that matters: nothing is
+ * *detected* here, because the address plus credentials already say what
+ * this is. Test pings the server with exactly what was typed and reports
+ * the server's own version line — which is both the friendliest success
+ * message available and the one that confirms the credentials work, not
+ * just that something answered on that port.
+ */
+@Composable
+internal fun SubsonicEditorAlert(
+    hazeState: HazeState,
+    config: SourceConfig,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit,
+    onDelete: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    val isNew = SourceRegistry.config(config.id) == null
+    var baseUrl by remember { mutableStateOf(config.baseUrl) }
+    var username by remember { mutableStateOf(config.username) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var statusIsGood by remember { mutableStateOf(false) }
+
+    val connected = stringResource(R.string.connected)
+    val duplicate = stringResource(R.string.source_already_added)
+
+    /**
+     * Test and Save run the same question, as the addon editor does: a Save
+     * that skipped the probe could store credentials nobody verified, and
+     * the sources row would then show a wrong-password red until the next
+     * visit to this screen explained it.
+     */
+    fun run(thenSave: Boolean) {
+        busy = true
+        status = null
+        scope.launch {
+            val candidate = config.copy(
+                kind = SourceKind.SUBSONIC,
+                baseUrl = baseUrl.trim().trimEnd('/'),
+                username = username.trim(),
+            )
+            val health = withContext(Dispatchers.IO) {
+                if (candidate.baseUrl.isBlank() || candidate.username.isBlank() || password.isBlank()) {
+                    SourceHealth.Rejected("Server address, username and password are all needed")
+                } else {
+                    runCatching {
+                        com.music.bitchord.data.subsonic.SubsonicClient(
+                            baseUrl = candidate.baseUrl,
+                            username = candidate.username,
+                            password = password,
+                        ).ping()
+                    }.fold(
+                        onSuccess = { info ->
+                            SourceHealth.Ok(
+                                listOfNotNull(
+                                    info.type.ifBlank { null },
+                                    info.version.ifBlank { null },
+                                ).joinToString(" ").ifBlank { connected },
+                            )
+                        },
+                        onFailure = { failure ->
+                            if (failure is com.music.bitchord.data.subsonic.SubsonicException &&
+                                failure.isAuthFailure
+                            ) {
+                                SourceHealth.Rejected(failure.message ?: "Wrong username or password")
+                            } else {
+                                SourceHealth.Unreachable(failure.message ?: "Couldn't reach the server")
+                            }
+                        },
+                    )
+                }
+            }
+            // A server already configured under this address is worth knowing
+            // on Test as well as Save — twice the same library is twice the
+            // search time on every track for no second answer.
+            val alreadyHere = health.takeIf { it.isOk }
+                ?.let { SourceRegistry.duplicateOf(candidate.baseUrl, exceptId = config.id.takeUnless { isNew }) }
+                ?.let { existing -> String.format(duplicate, existing.displayName) }
+            statusIsGood = health.isOk && alreadyHere == null
+            status = alreadyHere
+                ?: when (health) {
+                    is SourceHealth.Ok -> health.detail
+                    is SourceHealth.Rejected -> health.reason
+                    is SourceHealth.Unreachable -> health.reason
+                }
+            busy = false
+            if (thenSave && health.isOk && alreadyHere == null) {
+                if (isNew) SourceRegistry.add(candidate) else SourceRegistry.update(candidate)
+                SourceRegistry.setSubsonicPassword(candidate.id, password)
+                onSaved()
+            }
+        }
+    }
+
+    com.music.bitchord.ui.components.ServerEditorAlert(
+        hazeState = hazeState,
+        title = if (isNew) stringResource(R.string.add_subsonic) else config.displayName,
+        description = stringResource(R.string.subsonic_url_description),
+        fields = listOf(
+            com.music.bitchord.ui.components.EditorField(
+                value = baseUrl,
+                onChange = { baseUrl = it; status = null },
+                placeholder = "https://music.example.com",
+                keyboardType = KeyboardType.Uri,
+            ),
+            com.music.bitchord.ui.components.EditorField(
+                value = username,
+                onChange = { username = it; status = null },
+                placeholder = stringResource(R.string.subsonic_username),
+                keyboardType = KeyboardType.Text,
+            ),
+            com.music.bitchord.ui.components.EditorField(
+                value = password,
+                onChange = { password = it; status = null },
+                placeholder = stringResource(R.string.subsonic_password),
+                keyboardType = KeyboardType.Password,
+                isPassword = true,
+            ),
+        ),
+        status = status,
+        statusIsGood = statusIsGood,
+        testing = busy,
+        canSubmit = baseUrl.isNotBlank() && username.isNotBlank(),
+        onTest = { run(thenSave = false) },
+        onSave = { run(thenSave = true) },
+        removeLabel = stringResource(R.string.remove_source),
         onRemove = if (isNew) null else onDelete,
         onDismiss = onDismiss,
     )

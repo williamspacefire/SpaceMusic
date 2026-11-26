@@ -197,6 +197,7 @@ import com.music.bitchord.ui.screens.PartyServerEditor
 import com.music.bitchord.ui.screens.SignatureApiEditor
 import com.music.bitchord.ui.screens.SettingsScreen
 import com.music.bitchord.ui.screens.SourceEditorAlert
+import com.music.bitchord.ui.screens.SubsonicEditorAlert
 import com.music.bitchord.ui.screens.SourcesScreen
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.ui.screens.SpotifyCanvasAuthScreen
@@ -685,6 +686,10 @@ private fun BitChordApp(
     // background at all. Hosting it here also puts the scrim over the tab bar
     // and the mini player, like every other alert in the app.
     var editingSource by remember { mutableStateOf<SourceConfig?>(null) }
+    /** The "Add Navidrome / Subsonic" editor, raised from the sources screen. */
+    var addingSubsonic by remember { mutableStateOf(false) }
+    /** The AudioMuse-AI editor, raised from the sources screen. */
+    var showAudiomuseEditor by remember { mutableStateOf(false) }
     var choosingSourceQuality by remember { mutableStateOf<SourceConfig?>(null) }
     var confirmJioSaavn by remember { mutableStateOf(false) }
     var confirmBitPerfect by remember { mutableStateOf<BitPerfectMode?>(null) }
@@ -3221,6 +3226,8 @@ private fun BitChordApp(
                                 onChooseSourceQuality = { choosingSourceQuality = it },
                                 onEditWebDav = { showWebDavEditor = true },
                                 onEditSmb = { showSmbEditor = true },
+                                onAddSubsonic = { addingSubsonic = true },
+                                onEditAudiomuse = { showAudiomuseEditor = true },
                                 onConfirmJioSaavn = { confirmJioSaavn = true },
                             )
                         } else if (pageRoute == AppRoute.Downloads) {
@@ -6187,16 +6194,38 @@ private fun BitChordApp(
         }
 
         editingSource?.let { config ->
-            SourceEditorAlert(
+            SourceEditorHost(
                 hazeState = hazeState,
                 config = config,
                 onDismiss = { editingSource = null },
-                onSaved = { editingSource = null },
-                onDelete = {
-                    SourceRegistry.remove(config.id)
-                    editingSource = null
+                onDelete = { SourceRegistry.remove(config.id); editingSource = null },
+                scope = scope,
+            )
+        }
+
+        if (addingSubsonic) {
+            NewSubsonicEditorHost(
+                hazeState = hazeState,
+                onDismiss = { addingSubsonic = false },
+                onSaved = {
+                    addingSubsonic = false
+                    // The first thing a listener who just added their library
+                    // wants to know is that it can *be* the app's catalogue.
+                    // Offer the switch once, here, rather than burying it in
+                    // Settings — but as an offer, not a change: the mode only
+                    // moves when they say so.
+                    if (AppSettings.setSubsonicCatalogue()) {
+                        viewModel.loadHome()
+                    }
                 },
                 scope = scope,
+            )
+        }
+
+        if (showAudiomuseEditor) {
+            AudiomuseEditorHost(
+                hazeState = hazeState,
+                onDismiss = { showAudiomuseEditor = false },
             )
         }
 
@@ -6669,3 +6698,112 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+/**
+ * The source editor the ranked list raises, routed by kind: a Subsonic
+ * source has its own editor — credentials and a ping rather than a manifest
+ * to identify — while everything else keeps the addon-style one.
+ *
+ * Drawn outside [BitChordApp] to keep that composable under the JVM's
+ * method-size ceiling; the shell holds every alert in the app and sits
+ * right at it.
+ */
+@Composable
+private fun SourceEditorHost(
+    hazeState: HazeState,
+    config: SourceConfig,
+    onDismiss: () -> Unit,
+    onDelete: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    if (config.kind == SourceKind.SUBSONIC) {
+        SubsonicEditorAlert(
+            hazeState = hazeState,
+            config = config,
+            onDismiss = onDismiss,
+            onSaved = onDismiss,
+            onDelete = onDelete,
+            scope = scope,
+        )
+    } else {
+        SourceEditorAlert(
+            hazeState = hazeState,
+            config = config,
+            onDismiss = onDismiss,
+            onSaved = onDismiss,
+            onDelete = onDelete,
+            scope = scope,
+        )
+    }
+}
+
+/** The "Add Navidrome / Subsonic" editor for a server not stored yet. */
+@Composable
+private fun NewSubsonicEditorHost(
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+    onSaved: () -> Unit,
+    scope: kotlinx.coroutines.CoroutineScope,
+) {
+    SubsonicEditorAlert(
+        hazeState = hazeState,
+        config = SourceConfig(kind = SourceKind.SUBSONIC),
+        onDismiss = onDismiss,
+        onSaved = onSaved,
+        onDelete = onDismiss,
+        scope = scope,
+    )
+}
+
+/**
+ * The AudioMuse-AI editor: address and optional API key, with the health
+ * probe as its Test. Extracted from [BitChordApp] for the same method-size
+ * reason as [SubsonicSourceEditorHost].
+ */
+@Composable
+private fun AudiomuseEditorHost(
+    hazeState: HazeState,
+    onDismiss: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    ServerEditorHost(
+        hazeState = hazeState,
+        title = stringResource(R.string.audiomuse),
+        description = stringResource(R.string.audiomuse_url_description),
+        fields = listOf(
+            FieldConfig(
+                initial = AppSettings.audiomuseUrl.value,
+                placeholder = "https://audiomuse.example.com",
+                keyboardType = KeyboardType.Uri,
+            ),
+            FieldConfig(
+                initial = AppSettings.audiomuseApiKey.value,
+                placeholder = stringResource(R.string.audiomuse_api_key),
+            ),
+        ),
+        canSubmit = { it[0].isNotBlank() },
+        testFailedRes = R.string.webdav_test_failed,
+        // Health is the probe: one round trip exercises the address and the
+        // key together, which is exactly the question being asked.
+        onTest = { (url, key) ->
+            runCatching {
+                com.music.bitchord.data.audiomuse.AudioMuseClient(
+                    baseUrl = url.trim(),
+                    authHeader = key.takeIf { it.isNotBlank() }?.let { "Bearer $it" },
+                ).health()
+            }.fold(
+                onSuccess = { healthy ->
+                    if (healthy) Result.success(Unit)
+                    else Result.failure(IllegalStateException("AudioMuse reported unhealthy"))
+                },
+                onFailure = { Result.failure(it) },
+            )
+        },
+        onSave = { (url, key) ->
+            AppSettings.setAudiomuseUrl(url.trim())
+            AppSettings.setAudiomuseApiKey(key.trim())
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+    )
+}
