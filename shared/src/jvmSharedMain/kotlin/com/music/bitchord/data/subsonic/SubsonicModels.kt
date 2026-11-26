@@ -1,0 +1,235 @@
+package com.music.bitchord.data.subsonic
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+/**
+ * The wire objects of the Subsonic API, as this app consumes them.
+ *
+ * The API is not one schema but a family of them: any endpoint may answer with
+ * an error object instead of the thing asked for, and every field of interest
+ * is optional in practice because servers fill in what their scanner managed
+ * to read and leave the rest out. Everything is therefore defaulted — an
+ * absent field reads as empty rather than failing the whole decode, which on
+ * this API would take one untagged genre down with it.
+ *
+ * Only what this app shows or plays is modelled. Fields the server sends that
+ * nothing reads (userRating, musicBrainzId, replayGain…) are ignored by the
+ * `ignoreUnknownKeys` Json and never named here — a row object that carries a
+ * dozen fields the UI cannot draw is not a model, it is a transcription.
+ *
+ * Compatibility: written against Subsonic 1.16.1 as Navidrome 0.64 implements
+ * it, and exercised against a live server. Every endpoint used here is from
+ * the 1.16.1 surface; the OpenSubsonic extras Navidrome adds (bitDepth,
+ * samplingRate on a song row) are read when present and defaulted elsewhere.
+ */
+@Serializable
+data class SubsonicResponse(
+    /** "ok" or "failed" — the envelope of every call this app makes. */
+    val status: String = "",
+    /** The server's own version string, on the ping envelope. Display-only. */
+    val version: String? = null,
+    /** What the server calls itself ("navidrome", "airsonic", …). Display-only. */
+    val type: String? = null,
+    /** Present only when status is "failed" — see [SubsonicError]. */
+    val error: SubsonicError? = null,
+    val artist: SubsonicArtist? = null,
+    val artists: SubsonicArtists? = null,
+    val album: SubsonicAlbum? = null,
+    val albums: SubsonicAlbumList? = null,
+    val song: SubsonicSong? = null,
+    val songs: SubsonicSongList? = null,
+    val playlists: SubsonicPlaylists? = null,
+    val playlist: SubsonicPlaylistWithInfo? = null,
+    val genres: SubsonicGenres? = null,
+    val searchResult3: SubsonicSearch3? = null,
+    val similarSongs: SubsonicSongList? = null,
+    val similarSongs2: SubsonicSongList? = null,
+    val starred2: SubsonicStarred2? = null,
+    /** getArtistInfo2's payload — the modern form of getArtistInfo. */
+    val artistInfo2: SubsonicArtistInfo? = null,
+    /** getArtistInfo's payload, the legacy form. Same shape, older servers. */
+    val artistInfo: SubsonicArtistInfo? = null,
+)
+
+@Serializable
+data class SubsonicError(
+    val code: Int = 0,
+    val message: String = "",
+)
+
+/**
+ * The artist index: the "Artists" page of a Subsonic server, one entry per
+ * letter. The ids here are the browse ids of the app's artist pages.
+ */
+@Serializable
+data class SubsonicArtists(
+    @SerialName("lastModified") val lastModified: Long? = null,
+    val ignoredArticles: String? = null,
+    val index: List<SubsonicArtistIndex> = emptyList(),
+)
+
+@Serializable
+data class SubsonicArtistIndex(
+    val name: String = "",
+    val artist: List<SubsonicArtist> = emptyList(),
+)
+
+/** One artist, in an index or on their own page. */
+@Serializable
+data class SubsonicArtist(
+    val id: String = "",
+    val name: String = "",
+    /** Artwork id, not a URL — see [SubsonicRepository.coverArtUrl]. */
+    val coverArt: String? = null,
+    val albumCount: Int = 0,
+    /** OpenSubsonic: the artist's own picture, when the server has one. */
+    val artistImageUrl: String? = null,
+    /** The artist's albums, on the getArtist page. */
+    val album: List<SubsonicAlbum> = emptyList(),
+)
+
+/** getArtistInfo / getArtistInfo2's payload, which is artist biography plus similar names. */
+@Serializable
+data class SubsonicArtistInfo(
+    val biography: String? = null,
+    val musicBrainzId: String? = null,
+    val lastFmUrl: String? = null,
+    val smallImageUrl: String? = null,
+    val mediumImageUrl: String? = null,
+    val largeImageUrl: String? = null,
+)
+
+/** getStarred2's payload — only the songs are used, by the library's liked row. */
+@Serializable
+data class SubsonicStarred2(
+    val song: List<SubsonicSong> = emptyList(),
+    val album: List<SubsonicAlbum> = emptyList(),
+    val artist: List<SubsonicArtist> = emptyList(),
+)
+
+/** One album, in a list or on its own page. */
+@Serializable
+data class SubsonicAlbum(
+    val id: String = "",
+    val name: String = "",
+    val artist: String = "",
+    val artistId: String? = null,
+    val coverArt: String? = null,
+    val songCount: Int = 0,
+    /** Seconds, not text — the only place the API speaks numerically. */
+    val duration: Int = 0,
+    val created: String? = null,
+    val year: Int? = null,
+    val genre: String? = null,
+    /** The album's tracks, on the getAlbum page. */
+    val song: List<SubsonicSong> = emptyList(),
+)
+
+/** Wrapper of getAlbumList2 — kept because `album` collides with the single-album field above. */
+@Serializable
+data class SubsonicAlbumList(
+    val album: List<SubsonicAlbum> = emptyList(),
+)
+
+/**
+ * One playable track, anywhere the API returns one.
+ *
+ * [suffix] is what the server stores ("flac", "mp3"…); [contentType] is its
+ * MIME type. Both are read where the source wants to describe a stream to the
+ * player, because the player's format display keys on the codec.
+ */
+@Serializable
+data class SubsonicSong(
+    val id: String = "",
+    val parent: String? = null,
+    @SerialName("isDir") val isDir: Boolean = false,
+    val title: String = "",
+    val album: String? = null,
+    val albumId: String? = null,
+    val artist: String? = null,
+    val artistId: String? = null,
+    val track: Int? = null,
+    val year: Int? = null,
+    val genre: String? = null,
+    val coverArt: String? = null,
+    val size: Long? = null,
+    val contentType: String? = null,
+    val suffix: String? = null,
+    val duration: Int = 0,
+    val bitRate: Int? = null,
+    val path: String? = null,
+    val discNumber: Int? = null,
+    /**
+     * OpenSubsonic: bit depth of the stored file. Absent on servers that
+     * don't scan it; null reads as "not stated", same as YouTube's rows.
+     */
+    val bitDepth: Int? = null,
+    /** OpenSubsonic: sample rate in Hz, same presence rules as [bitDepth]. */
+    val samplingRate: Int? = null,
+    /** Navidrome: explicitness of the track, "t"/"f"/"c" (clean). */
+    val explicitStatus: String? = null,
+)
+
+@Serializable
+data class SubsonicSongList(
+    val song: List<SubsonicSong> = emptyList(),
+)
+
+/** The playlists picker, and one playlist with its entries. */
+@Serializable
+data class SubsonicPlaylists(
+    val playlist: List<SubsonicPlaylist> = emptyList(),
+)
+
+@Serializable
+data class SubsonicPlaylist(
+    val id: String = "",
+    val name: String = "",
+    val comment: String? = null,
+    val owner: String? = null,
+    val songCount: Int = 0,
+    val duration: Int = 0,
+    val public: Boolean = false,
+    val coverArt: String? = null,
+    val changed: String? = null,
+    /** True when the signed-in user cannot edit this playlist — shown on the row. */
+    val readOnly: Boolean? = null,
+)
+
+/** getPlaylist's answer: the [SubsonicPlaylist] header fields plus the tracks. */
+@Serializable
+data class SubsonicPlaylistWithInfo(
+    val id: String = "",
+    val name: String = "",
+    val comment: String? = null,
+    val owner: String? = null,
+    val songCount: Int = 0,
+    val duration: Int = 0,
+    val public: Boolean = false,
+    val coverArt: String? = null,
+    val changed: String? = null,
+    val readOnly: Boolean? = null,
+    val entry: List<SubsonicSong> = emptyList(),
+)
+
+@Serializable
+data class SubsonicGenres(
+    val genre: List<SubsonicGenre> = emptyList(),
+)
+
+@Serializable
+data class SubsonicGenre(
+    /** The value is the genre's name — "value", not "name", is this API's quirk. */
+    val value: String = "",
+    val songCount: Int = 0,
+    val albumCount: Int = 0,
+)
+
+/** search3's mixed answer: every list is independently optional server-side. */
+@Serializable
+data class SubsonicSearch3(
+    val song: List<SubsonicSong> = emptyList(),
+    val artist: List<SubsonicArtist> = emptyList(),
+    val album: List<SubsonicAlbum> = emptyList(),
+)

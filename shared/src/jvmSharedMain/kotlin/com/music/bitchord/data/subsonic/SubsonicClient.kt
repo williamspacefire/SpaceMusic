@@ -1,0 +1,320 @@
+package com.music.bitchord.data.subsonic
+
+import com.music.bitchord.data.Http
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import okhttp3.Request
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.UUID
+
+/** Something a Subsonic call refused to answer — see [SubsonicClient.call]. */
+class SubsonicException(
+    val code: Int,
+    message: String,
+) : Exception(message) {
+    /**
+     * Whether retrying with the same credentials can never work: the API's
+     * own "wrong username or password" family. Everything else — a server
+     * that is down, a proxy answering HTML — is worth asking again.
+     */
+    val isAuthFailure: Boolean get() = code == 40 || code == 41 || code == 42
+}
+
+/**
+ * One Subsonic-compatible server: the connection parameters, and the calls
+ * this app makes over them.
+ *
+ * Authentication follows the API's salt+token scheme (`t=md5(salt+password)`).
+ * That scheme is the one every 1.13+ server requires, which is what
+ * "compatible with the Subsonic API" means in practice; the plaintext
+ * `p=password` form is older and refused by servers configured against it.
+ * The salt is minted per request, so the token on the wire differs every
+ * time and a logged URL is not a replayable credential.
+ *
+ * The app's player does not fetch audio through this class — `stream.view`
+ * URLs are handed to ExoPlayer directly, credentials and all in the query —
+ * so [streamUrl] and [coverArtUrl] are public and produce self-contained URLs.
+ *
+ * Every method throws [SubsonicException] on a `status: failed` envelope or a
+ * transport failure; the Android source layer turns that into the sources
+ * screen's health states rather than letting it reach the UI as a crash.
+ */
+class SubsonicClient(
+    /** Server base, e.g. `https://listen.example.com` — trailing slashes trimmed. */
+    baseUrl: String,
+    val username: String,
+    val password: String,
+    /** How this install identifies itself in the server's logs. */
+    private val clientName: String = "BitChord",
+) {
+
+    /** [baseUrl] reduced to the form two spellings of one server share. */
+    val canonicalBase: String = baseUrl.trim().trimEnd('/')
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
+
+    private fun md5(input: String): String =
+        MessageDigest.getInstance("MD5")
+            .digest(input.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /**
+     * The credential query, minted fresh per request. [salt] must differ
+     * between calls; the API's spec is satisfied by any random hex string.
+     */
+    private fun authParams(salt: String): Map<String, String> = mapOf(
+        "u" to username,
+        "t" to md5(salt + password),
+        "s" to salt,
+        "v" to API_VERSION,
+        "c" to clientName,
+        "f" to "json",
+    )
+
+    /**
+     * A fully-authenticated URL for [endpoint], with [params].
+     *
+     * Values are URL-encoded, so a genre named "Rock & Roll" or a playlist
+     * named with spaces asks the right question. Repeated parameters are not
+     * expressible in a map — endpoints that need them (star, updatePlaylist)
+     * build their own query strings through [call].
+     */
+    fun url(endpoint: String, params: Map<String, String> = emptyMap()): String {
+        val query = (authParams(newSalt()) + params)
+            .entries.joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" }
+        return "$canonicalBase/rest/${endpoint.trimStart('/')}?$query"
+    }
+
+    /** The playable stream for one track, at the quality [maxKbps] asks for. */
+    fun streamUrl(trackId: String, maxKbps: Int? = null): String = url(
+        "stream.view",
+        buildMap {
+            put("id", trackId)
+            // 0 means "no ceiling" in the API; omitted entirely here for the
+            // same effect, so the server plays the file as stored.
+            if (maxKbps != null && maxKbps > 0) put("maxBitRate", maxKbps.toString())
+        },
+    )
+
+    /** Artwork for any id the API issued — album covers, artist pictures, playlist art. */
+    fun coverArtUrl(coverArtId: String, size: Int? = null): String = url(
+        "getCoverArt.view",
+        buildMap {
+            put("id", coverArtId)
+            if (size != null && size.toString().isNotBlank()) put("size", size.toString())
+        },
+    )
+
+    /**
+     * Every call the app makes, with arbitrary parameter order — including
+     * repeated keys, which Subsonic's list endpoints (star, updatePlaylist)
+     * require and a plain map cannot express.
+     */
+    suspend fun call(endpoint: String, params: List<Pair<String, String>> = emptyList()): SubsonicResponse =
+        withContext(Dispatchers.IO) {
+            val salt = newSalt()
+            val query = (authParams(salt).toList() + params)
+                .joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" }
+            val request = Request.Builder()
+                .url("$canonicalBase/rest/${endpoint.trimStart('/')}?$query")
+                .get()
+                .build()
+            Http.client.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                if (!response.isSuccessful) {
+                    throw SubsonicException(response.code, "HTTP ${response.code}")
+                }
+                // A server that answers something that isn't the Subsonic
+                // envelope — a reverse proxy's HTML login page, say — is a
+                // wrong address, and the clearest report it can give the
+                // sources screen is a parse failure naming what came back.
+                val root = runCatching { json.parseToJsonElement(body).jsonObjectOrNull() }
+                    .getOrNull()
+                    ?.get("subsonic-response")
+                    ?: throw SubsonicException(-1, "Not a Subsonic server: ${body.take(120)}")
+                val parsed = json.decodeFromJsonElement(SubsonicResponse.serializer(), root)
+                if (parsed.status == "failed") {
+                    throw SubsonicException(
+                        parsed.error?.code ?: 0,
+                        parsed.error?.message ?: "request failed",
+                    )
+                }
+                parsed
+            }
+        }
+
+    /** ping, for the sources screen's health probe. */
+    suspend fun ping(): ServerInfo = call("ping.view").let {
+        ServerInfo(version = it.version.orEmpty(), type = it.type.orEmpty())
+    }
+
+    // ── Catalogue ────────────────────────────────────────────────────────
+
+    suspend fun artists(): List<SubsonicArtistIndex> = call("getArtists.view").artists?.index.orEmpty()
+
+    suspend fun artist(id: String): SubsonicArtist? =
+        call("getArtist.view", listOf("id" to id)).artist
+
+    /**
+     * Artist biography and picture. The 2-form is tried first — OpenSubsonic
+     * servers (Navidrome) answer it and the legacy form with the same ids —
+     * and the legacy form is the fallback for servers that never grew one.
+     */
+    suspend fun artistInfo(id: String): SubsonicArtInfo? {
+        val response = runCatching { call("getArtistInfo2.view", listOf("id" to id)) }
+            .getOrElse { call("getArtistInfo.view", listOf("id" to id)) }
+        val info = response.artistInfo2 ?: response.artistInfo ?: return null
+        return SubsonicArtInfo(
+            biography = info.biography,
+            imageUrl = info.largeImageUrl ?: info.mediumImageUrl ?: info.smallImageUrl,
+        )
+    }
+
+    suspend fun album(id: String): SubsonicAlbum? =
+        call("getAlbum.view", listOf("id" to id)).album
+
+    suspend fun albums(type: String = "newest", size: Int = 30, offset: Int = 0): List<SubsonicAlbum> =
+        call(
+            "getAlbumList2.view",
+            listOf(
+                "type" to type,
+                "size" to size.toString(),
+                "offset" to offset.toString(),
+            ),
+        ).albums?.album.orEmpty()
+
+    suspend fun playlists(): List<SubsonicPlaylist> = call("getPlaylists.view").playlists?.playlist.orEmpty()
+
+    suspend fun playlist(id: String): SubsonicPlaylistWithInfo? =
+        call("getPlaylist.view", listOf("id" to id)).playlist
+
+    suspend fun genres(): List<SubsonicGenre> = call("getGenres.view").genres?.genre.orEmpty()
+
+    /** Songs by genre, paged by [offset] rows — the explore page's deeper cut. */
+    suspend fun songsByGenre(genre: String, count: Int = 40, offset: Int = 0): List<SubsonicSong> =
+        call(
+            "getSongsByGenre.view",
+            listOf(
+                "genre" to genre,
+                "count" to count.toString(),
+                "offset" to offset.toString(),
+            ),
+        ).songs?.song.orEmpty()
+
+    /** The mixed search the search box runs, capped per list. */
+    suspend fun search(
+        query: String,
+        songCount: Int = 20,
+        artistCount: Int = 10,
+        albumCount: Int = 10,
+    ): SubsonicSearch3 = call(
+        "search3.view",
+        listOf(
+            "query" to query,
+            "songCount" to songCount.toString(),
+            "artistCount" to artistCount.toString(),
+            "albumCount" to albumCount.toString(),
+        ),
+    ).searchResult3 ?: SubsonicSearch3()
+
+    /**
+     * The server's own similar songs, which Navidrome computes from its own
+     * analysis. getSimilarSongs2 is preferred — it takes the same ids every
+     * other call here does — with the 1-form as the legacy fallback.
+     */
+    suspend fun similarSongs(id: String, count: Int = 20): List<SubsonicSong> =
+        runCatching { call("getSimilarSongs2.view", listOf("id" to id, "count" to count.toString())) }
+            .getOrNull()
+            ?.similarSongs2?.song
+            ?.takeIf { it.isNotEmpty() }
+            ?: call("getSimilarSongs.view", listOf("id" to id, "count" to count.toString()))
+                .similarSongs?.song.orEmpty()
+
+    // ── Stars and playlist edits ────────────────────────────────────────
+
+    /** The starred tracks, as the library's "Starred on Navidrome" row reads them. */
+    suspend fun starred(): List<SubsonicSong> = call("getStarred2.view").starred2?.song.orEmpty()
+
+    suspend fun star(ids: List<String>) = call("star.view", ids.map { "id" to it })
+
+    suspend fun unstar(ids: List<String>) = call("unstar.view", ids.map { "id" to it })
+
+    /**
+     * Creates a playlist and returns its id. The API's createPlaylist answers
+     * the new playlist's header, and older servers answer only with the
+     * updated playlist *list* — both forms are read.
+     */
+    suspend fun createPlaylist(name: String, songIds: List<String>): String? {
+        if (songIds.isEmpty()) return null
+        val params = buildList {
+            add("name" to name)
+            songIds.forEach { add("songId" to it) }
+        }
+        call("createPlaylist.view", params).playlist?.id?.let { return it }
+        return playlists().firstOrNull { it.name == name }?.id
+    }
+
+    /** Appends songs to a playlist — updatePlaylist with songId rows, nothing else. */
+    suspend fun updatePlaylistAdd(playlistId: String, songIds: List<String>) {
+        if (songIds.isEmpty()) return
+        val params = buildList {
+            add("playlistId" to playlistId)
+            songIds.forEach { add("songId" to it) }
+        }
+        call("updatePlaylist.view", params)
+    }
+
+    /** Removes positions (0-based, as getPlaylist listed them) from a playlist. */
+    suspend fun updatePlaylistRemove(playlistId: String, positions: List<Int>) {
+        if (positions.isEmpty()) return
+        val params = buildList {
+            add("playlistId" to playlistId)
+            positions.forEach { add("songIndexToRemove" to it.toString()) }
+        }
+        call("updatePlaylist.view", params)
+    }
+
+    suspend fun deletePlaylist(playlistId: String) =
+        call("deletePlaylist.view", listOf("playlistId" to playlistId))
+
+    suspend fun renamePlaylist(playlistId: String, name: String) =
+        call("updatePlaylist.view", listOf("playlistId" to playlistId, "name" to name))
+
+    companion object {
+        /**
+         * The API level this app speaks. 1.16.1 is the newest the reference
+         * servers implement in full; older servers answer at their own level,
+         * which is the API's own compatibility promise and the reason this is
+         * a constant rather than a negotiation.
+         */
+        const val API_VERSION = "1.16.1"
+
+        private fun newSalt(): String =
+            UUID.randomUUID().toString().replace("-", "").take(12).lowercase(Locale.ROOT)
+
+        private fun urlEncode(value: String): String =
+            URLEncoder.encode(value, "UTF-8")
+
+        private fun kotlinx.serialization.json.JsonElement.jsonObjectOrNull(): JsonObject? =
+            this as? JsonObject
+    }
+}
+
+/** ping's answer, as the sources screen shows it. */
+data class ServerInfo(
+    val version: String,
+    val type: String,
+)
+
+/** getArtistInfo's answer, as the artist page shows it. */
+data class SubsonicArtInfo(
+    val biography: String? = null,
+    val imageUrl: String? = null,
+)
