@@ -28,10 +28,11 @@ class SubsonicException(
  * One Subsonic-compatible server: the connection parameters, and the calls
  * this app makes over them.
  *
- * Authentication follows the API's salt+token scheme (`t=md5(salt+password)`).
- * That scheme is the one every 1.13+ server requires, which is what
- * "compatible with the Subsonic API" means in practice; the plaintext
- * `p=password` form is older and refused by servers configured against it.
+ * Authentication follows the API's salt+token scheme
+ * (`t=md5(password + salt)`). That scheme is the one every 1.13+ server
+ * requires, which is what "compatible with the Subsonic API" means in
+ * practice; the plaintext `p=password` form is older and refused by servers
+ * configured against it.
  * The salt is minted per request, so the token on the wire differs every
  * time and a logged URL is not a replayable credential.
  *
@@ -68,10 +69,16 @@ class SubsonicClient(
     /**
      * The credential query, minted fresh per request. [salt] must differ
      * between calls; the API's spec is satisfied by any random hex string.
+     *
+     * The token is `md5(password + salt)` — password *first*, per the API's
+     * 1.13.0 authentication spec, which every server follows. (Salt-first
+     * is the form several third-party clients spread by copying each other;
+     * it fails with the API's own error 40 on every real server, which is
+     * how the order here was verified rather than assumed.)
      */
     private fun authParams(salt: String): Map<String, String> = mapOf(
         "u" to username,
-        "t" to md5(salt + password),
+        "t" to md5(password + salt),
         "s" to salt,
         "v" to API_VERSION,
         "c" to clientName,

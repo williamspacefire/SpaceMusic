@@ -47,8 +47,11 @@ class SubsonicClientTest {
         // Salt is present, non-empty, and the password never rides the wire.
         assertTrue(query["s"]!!.isNotEmpty())
         assertTrue(!path.contains("secret"), "password must not be sent in plaintext")
-        // Token is md5(salt+password), recomputable here from what was sent.
-        val expected = md5(query["s"]!! + "secret")
+        // Token is md5(password + salt) — password first, per the 1.13.0
+        // authentication spec. Salt-first is what several third-party clients
+        // spread by copying each other; it fails with error 40 on every real
+        // server, so this test pins the order that actually authenticates.
+        val expected = md5("secret" + query["s"]!!)
         assertEquals(expected, query["t"])
     }
 
