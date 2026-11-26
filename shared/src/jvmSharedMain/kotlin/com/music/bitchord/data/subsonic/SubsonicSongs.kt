@@ -2,6 +2,7 @@ package com.music.bitchord.data.subsonic
 
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.sources.SourceTrackKeys
 
 /**
  * Subsonic rows as the app's own rows — the one place the two vocabularies
@@ -10,39 +11,47 @@ import com.music.bitchord.data.model.Song
  * The app's `Song` was shaped by YouTube, and its `videoId` field is the
  * media id everywhere: the queue, the notification, the like button. A
  * Subsonic track therefore becomes a `Song` whose `videoId` carries the
- * *packed* form — `"sub:<serverId>::<trackId>"` — so that a row from the
- * server can be asked for by its own id again, the same way the app packs
- * module-source ids (`src:…`). The prefix differs so a Subsonic row can never
- * be mistaken for a module row, whose ids belong to another protocol.
+ * packed source-track form — `src:<serverId>::<trackId>` — the same form
+ * every other non-YouTube source uses (see
+ * [SourceTrackKeys][com.music.bitchord.data.sources.SourceTrackKeys]).
+ *
+ * That shared form is the whole integration: the queue, the resolver, the
+ * quality-upgrade path, Downloads and the cache all already know how to ask
+ * a configured source for one of its own track ids, so a Subsonic row plays
+ * through the same `bitchord://source?s=…&t=…` URI every other source's rows
+ * play through. A distinct prefix here would have made rows this app could
+ * display but never resolve — which is exactly the bug it took playing a
+ * restored queue on a real phone to find.
  *
  * Durations: Subsonic speaks seconds; the app speaks `"M:SS"` display text.
  * Converted here once rather than at every call site.
  */
 object SubsonicSongs {
 
-    /** How a Subsonic server is named inside a packed track id — see [Song.videoId]. */
-    const val ID_PREFIX = "sub:"
+    /**
+     * The packed id of one track, on one server, as the app's rows carry it.
+     *
+     * Delegates to [SourceTrackKeys] shape by way of the registry's own
+     * minter — kept as a named function here so the call sites read as
+     * "a Subsonic row's packed id" rather than "a source key", and so the
+     * [parsePackedId] inverse lives beside it.
+     */
+    fun packedId(serverId: String, trackId: String) = SourceTrackKeys.PREFIX + serverId + SourceTrackKeys.SEPARATOR + trackId
 
-    /** The packed id of one track, on one server, as the app's rows carry it. */
-    fun packedId(serverId: String, trackId: String) = "$ID_PREFIX$serverId${PACK_SEP}$trackId"
-
-    /** The `(serverId, trackId)` inside a packed id, or null for anything else. */
-    fun parsePackedId(videoId: String): Pair<String, String>? {
-        if (!videoId.startsWith(ID_PREFIX)) return null
-        val body = videoId.removePrefix(ID_PREFIX)
-        val at = body.indexOf(PACK_SEP)
-        if (at <= 0 || at == body.length - PACK_SEP.length) return null
-        return body.substring(0, at) to body.substring(at + PACK_SEP.length)
-    }
-
-    private const val PACK_SEP = "::"
+    /**
+     * The `(serverId, trackId)` inside a packed id, or null for anything
+     * that isn't one. A `src:` key minted by any source answers here; the
+     * caller that needs *this* server's rows checks the serverId against
+     * its own config id — see [SubsonicRepository.activeSource].
+     */
+    fun parsePackedId(videoId: String): Pair<String, String>? = SourceTrackKeys.parse(videoId)
 
     /**
      * One [SubsonicSong] as the queue's [Song].
      *
      * [serverKey] identifies *which* configured server the row came from —
      * the app supports more than one — and rides inside the packed id, so a
- * queue restored after restart still knows where a track lives.
+     * queue restored after restart still knows where a track lives.
      *
      * [sourceQuality] mirrors what the module sources say ("LOSSLESS" for a
      * file the server will play bit-exact, "HIGH" otherwise) so the picker

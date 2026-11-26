@@ -153,6 +153,7 @@ import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
+import com.music.bitchord.data.subsonic.SubsonicScrobbler
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.ui.player.discardBlockedAutoMixAmbient
@@ -749,6 +750,12 @@ class PlaybackService : MediaLibraryService() {
 
     private var scrobbleManager: ScrobbleManager? = null
     private var listenBrainzSong: Song? = null
+
+    /**
+     * The track last announced to the Subsonic server it came from, held for
+     * the stop report the next change owes it — see [SubsonicScrobbler].
+     */
+    private var subsonicPlayingSong: Song? = null
 
     private var listenBrainzStartMs: Long = 0L
 
@@ -4481,6 +4488,18 @@ class PlaybackService : MediaLibraryService() {
         ListeningRecorder.onStopped()
         val newSong = mediaItem?.toSong()
         val durationMs = exoPlayer.duration.takeIf { it > 0 }
+
+        // The user's own server, if this queue came from it: the now-playing
+        // entry there is the listener's dashboard, and the two verbs are the
+        // same split Last.fm and ListenBrainz get above and below. Announced
+        // on the transition itself rather than behind isPlaying — a track
+        // that is buffering is still the track that is playing, and the
+        // server's now-playing list should name it before the first sample.
+        val subsonicPrev = subsonicPlayingSong
+        subsonicPlayingSong = newSong
+        if (subsonicPrev != null) SubsonicScrobbler.onStopped(subsonicPrev)
+        newSong?.let(SubsonicScrobbler::onPlaying)
+
         if (exoPlayer.isPlaying) {
             scrobbleManager?.onSongStart(newSong, durationMs)
         }

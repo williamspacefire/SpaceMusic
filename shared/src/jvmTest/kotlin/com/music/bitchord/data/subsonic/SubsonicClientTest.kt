@@ -212,9 +212,15 @@ class SubsonicSongsTest {
     }
 
     @Test
-    fun aYouTubeIdIsNotAModuleTrack() {
+    fun aYouTubeIdIsNotASourceTrack() {
         assertEquals(null, SubsonicSongs.parsePackedId("dQw4w9WgXcQ"))
-        assertEquals(null, SubsonicSongs.parsePackedId("src:config1::track9"))
+        // The shared src: form: a key minted by any source parses — which is
+        // the point of using the one form the whole app understands — and
+        // telling whose it is belongs to the caller that knows which
+        // serverIds are its own.
+        val (server, track) = SubsonicSongs.parsePackedId("src:config1::track9")!!
+        assertEquals("config1", server)
+        assertEquals("track9", track)
     }
 
     @Test

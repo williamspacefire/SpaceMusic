@@ -254,6 +254,26 @@ class SubsonicClient(
     suspend fun unstar(ids: List<String>) = call("unstar.view", ids.map { "id" to it })
 
     /**
+     * Registers a play — the server's own "now playing" and play-count
+     * record.
+     *
+     * The API's rule for [submission] is the whole point of the parameter:
+     * `false` means "this is playing *right now*" (Navidrome shows it in the
+     * now-playing list and drops it again when it ends), `true` means "this
+     * *was* played" (it counts). A client that only ever sends `true` never
+     * appears in the server's now-playing view — which is exactly how a
+     * listener's own dashboard stays blank while their music plays.
+     */
+    suspend fun scrobble(trackId: String, submission: Boolean) =
+        call(
+            "scrobble.view",
+            listOf(
+                "id" to trackId,
+                "submission" to submission.toString(),
+            ),
+        )
+
+    /**
      * Creates a playlist and returns its id. The API's createPlaylist answers
      * the new playlist's header, and older servers answer only with the
      * updated playlist *list* — both forms are read.

@@ -1639,6 +1639,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             AppUpdateChecker.clearCache(getApplication())
             AppUpdateChecker.check()
         }
+        viewModelScope.launch {
+            // The whole browsable surface follows the catalogue mode and the
+            // Subsonic sources it can draw on — a source enabled or disabled,
+            // or the mode switched on the sources screen, is a different
+            // library asking to be shown. [drop(1)] skips the initial value,
+            // which the first load of each screen already reads.
+            combine(
+                AppSettings.catalogueMode,
+                SourceRegistry.configs,
+            ) { mode, configs -> mode to configs }
+                .drop(1)
+                .collect { (mode, _) ->
+                    val ready = mode.isSubsonic && SubsonicRepository.activeSource() != null
+                    // Whatever the switch to, the screens hold YouTube's rows
+                    // or Subsonic's from the other side of it: both reload.
+                    if (ready || _home.value is UiState.Success) loadHome()
+                    if (ready || _explore.value is UiState.Success) loadExplore()
+                    if (ready || _library.value is UiState.Success) loadLibrary()
+                }
+        }
     }
 
     /**
@@ -2107,6 +2127,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) = coroutineScope {
+        // The Subsonic catalogue has one answer and no recently-played
+        // supplement to wait on — the pull replaces the whole feed, same as
+        // the first load. See [loadHome] for the branch.
+        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            SubsonicRepository.home().onSuccess { feed ->
+                if (identity != listenerKey()) return@onSuccess
+                homeSeenTitles.clear()
+                homeContinuation = null
+                _home.value = UiState.Success(feed.shelves)
+            }
+            return@coroutineScope
+        }
         val recent = if (_signedIn.value) async { YtMusicRepository.homeRecentlyPlayed() } else null
         // Top Picks keeps to its hour; a pull refreshes the feed, not the
         // picks, unless the hour has already turned over.
