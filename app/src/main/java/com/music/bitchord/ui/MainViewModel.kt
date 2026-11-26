@@ -17,6 +17,8 @@ import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
+import com.music.bitchord.data.settings.CatalogueMode
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.stats.ListeningStats
@@ -60,6 +62,7 @@ import com.music.bitchord.data.model.PlaylistPrivacy
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.SongMenu
@@ -1782,6 +1785,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchExplore() {
+        // The Subsonic catalogue's explore page is the library's own genres —
+        // and, when AudioMuse is configured, its mood clusters, which say
+        // more about *this* collection than any public genre list can.
+        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            val moods = SubsonicRepository.audiomuseMoods()
+            val state = when {
+                moods != null && moods.isNotEmpty() ->
+                    UiState.Success(listOf(MoodGenreSection(title = "Moods", items = moods)))
+                else -> SubsonicRepository.moodsAndGenres().fold(
+                    onSuccess = { sections ->
+                        if (sections.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
+                        else UiState.Success(sections)
+                    },
+                    onFailure = { UiState.Error(it.friendly()) },
+                )
+            }
+            _explore.value = state
+            return
+        }
         val state = YtMusicRepository.moodAndGenres().fold(
             onSuccess = { sections ->
                 if (sections.isEmpty()) {
@@ -1829,6 +1851,39 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun openMoodGenre(item: MoodGenre) {
         _selectedMoodGenre.value = item
         _moodGenreShelves.value = UiState.Loading
+        // A Subsonic mood/genre opens as one shelf of its own songs — the
+        // library's answer, not a set of YouTube's playlists for the label.
+        if (SubsonicRepository.isSubsonicBrowseId(item.browseId)) {
+            viewModelScope.launch {
+                val songs = when {
+                    item.browseId.startsWith(SubsonicRepository.MOOD_PREFIX) ->
+                        SubsonicRepository.moodPlaylist(item.title, n = 30)
+                    else -> SubsonicRepository.moodSongs(item.title).getOrDefault(emptyList())
+                }
+                _moodGenreShelves.value = if (songs.isEmpty()) {
+                    UiState.Error(text(R.string.nothing_to_explore))
+                } else {
+                    UiState.Success(
+                        listOf(
+                            HomeShelf(
+                                title = item.title,
+                                items = songs.take(20).map { song ->
+                                    ShelfItem(
+                                        title = song.title,
+                                        subtitle = song.artist,
+                                        thumbnailUrl = song.thumbnailUrl,
+                                        videoId = song.videoId,
+                                        browseId = null,
+                                    )
+                                },
+                                layout = ShelfLayout.LIST,
+                            ),
+                        ),
+                    )
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             _moodGenreShelves.value = YtMusicRepository.moodGenreShelves(item.browseId, item.params).fold(
                 onSuccess = { shelves ->
@@ -1860,6 +1915,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         homeSeenTitles.clear()
         _homeLoadingMore.value = false
         _homeRecentlyPlayedLoading.value = _signedIn.value
+        // The Subsonic catalogue has its own feed, and no supplements or
+        // recently-played shelves to wait on — the whole page is one answer
+        // from the user's own server.
+        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            _homePendingShelves.value = 1
+            viewModelScope.launch {
+                try {
+                    SubsonicRepository.home()
+                        .onSuccess { feed ->
+                            if (isCurrentHomeLoad(identity, generation)) publishHomeShelves(feed.shelves)
+                        }
+                        .onFailure { failure ->
+                            if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
+                                _home.value = UiState.Error(failure.friendly())
+                            }
+                        }
+                } finally {
+                    homeShelfRequestSettled(identity, generation)
+                }
+            }
+            return
+        }
         // The core feed plus one browse per supplement. Recently played is left
         // out: it has its own skeleton at the head of the page rather than the
         // one at the tail.
@@ -2075,6 +2152,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun loadLibrary() {
+        // The Subsonic library page is the server's own — starred tracks,
+        // playlists, artists — and needs no signed-in YouTube account to be
+        // the library, because it isn't drawing on YouTube at all.
+        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            val identity = listenerKey()
+            _library.value = UiState.Loading
+            viewModelScope.launch {
+                val next = SubsonicRepository.library().fold(
+                    onSuccess = { page ->
+                        if (page.isEmpty) UiState.Error(text(R.string.library_empty))
+                        else UiState.Success(page)
+                    },
+                    onFailure = { UiState.Error(it.friendly()) },
+                )
+                if (identity == listenerKey()) _library.value = next
+            }
+            return
+        }
         if (!_signedIn.value) return
         val identity = listenerKey()
         _library.value = UiState.Loading
@@ -2493,6 +2588,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@collectLatest
                 }
 
+                // The Subsonic catalogue's own search: the library's rows
+                // first — what the listener owns is the answer they are
+                // looking for — in the same result shapes the page already
+                // renders. YouTube still answers below through substitution
+                // when a queued row turns out to be a YouTube id.
+                if (AppSettings.catalogueMode.value.isSubsonic &&
+                    SubsonicRepository.activeSource() != null &&
+                    request.filter in setOf(SearchFilter.ALL, SearchFilter.SONGS)
+                ) {
+                    val subsonicRows = SubsonicRepository.search(request.query)
+                        .getOrDefault(emptyList())
+                    if (request.requestId != newestRequestId.get()) return@collectLatest
+                    if (subsonicRows.isNotEmpty()) {
+                        _results.value = UiState.Success(subsonicRows)
+                        return@collectLatest
+                    }
+                    // An empty library answer falls through to YouTube's,
+                    // which is the mode's promise: the fallback for what the
+                    // server doesn't hold.
+                }
+
                 // Search is YouTube's alone. A module is a *substitution*
                 // layer, not a catalogue to browse: it never has cover art,
                 // radio, related tracks or an album page, so its rows arrived
@@ -2885,6 +3001,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
             return
         }
+        // A Subsonic page is served by its own repository — see the
+        // `ndal:`/`ndar:`/`ndpl:` prefixes — and has no local or downloaded
+        // copy to consider.
+        if (SubsonicRepository.isSubsonicBrowseId(browseId)) {
+            openSubsonicPage(browseId, title, subtitle, thumbnailUrl)
+            return
+        }
         val resolved = browseTypeOf(browseId, type)
         _detailStack.value += DetailPage(
             browseId = browseId,
@@ -3046,6 +3169,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Only once the first page is on screen: [fillIn] appends to it,
             // and has nothing to append to before this.
             more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
+        }
+    }
+
+    /**
+     * A Subsonic album, artist or playlist page — the same page shape the
+     * YouTube router builds, from the user's own server.
+     *
+     * The header arrives with the push (title, subtitle, thumbnail from the
+     * card) and the songs swap in once the server answers, so the page feels
+     * the same as any other. An artist's albums land as the page's sections
+     * carousel, the same place a YouTube artist page puts them.
+     */
+    private fun openSubsonicPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
+        val resolved = when {
+            browseId.startsWith(SubsonicRepository.ALBUM_PREFIX) -> BrowseType.ALBUM
+            browseId.startsWith(SubsonicRepository.ARTIST_PREFIX) -> BrowseType.ARTIST
+            browseId.startsWith(SubsonicRepository.PLAYLIST_PREFIX) -> BrowseType.PLAYLIST
+            else -> BrowseType.OTHER
+        }
+        _detailStack.value += DetailPage(
+            browseId = browseId,
+            title = title,
+            subtitle = subtitle,
+            thumbnailUrl = thumbnailUrl,
+            songs = UiState.Loading,
+            type = resolved,
+        )
+        viewModelScope.launch {
+            val page = SubsonicRepository.detailPage(browseId).getOrElse {
+                DetailPage(
+                    browseId = browseId,
+                    title = title,
+                    subtitle = subtitle,
+                    thumbnailUrl = thumbnailUrl,
+                    songs = UiState.Error(it.friendly()),
+                    type = resolved,
+                )
+            }
+            _detailStack.value = _detailStack.value.map { existing ->
+                if (existing.browseId == browseId) {
+                    existing.copy(
+                        songs = page.songs,
+                        sections = page.sections,
+                        thumbnailUrl = page.thumbnailUrl ?: existing.thumbnailUrl,
+                        title = page.title.ifBlank { existing.title },
+                        subtitle = page.subtitle.ifBlank { existing.subtitle },
+                        description = page.description,
+                    )
+                } else {
+                    existing
+                }
+            }
         }
     }
 

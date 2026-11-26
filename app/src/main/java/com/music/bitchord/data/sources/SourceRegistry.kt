@@ -70,6 +70,12 @@ data class SourceConfig(
      * the manifest is next read.
      */
     val bitchordAuth: Boolean? = null,
+    /**
+     * The Subsonic account's username. Only the SUBSONIC kind reads it; the
+     * password never comes here — see
+     * [AuthStore.subsonicPassword][com.music.bitchord.auth.AuthStore.subsonicPassword].
+     */
+    val username: String = "",
 ) {
     /** The entry of [qualityOptions] in force: the pick while the addon still lists it, else its first. */
     val activeQuality: AddonQualityOption?
@@ -106,7 +112,10 @@ data class SourceConfig(
 
     /** Whether this has enough filled in to be worth contacting at all. */
     val isComplete: Boolean
-        get() = !kind.needsServer || baseUrl.isNotBlank()
+        get() = when (kind) {
+            SourceKind.SUBSONIC -> baseUrl.isNotBlank() && username.isNotBlank()
+            else -> !kind.needsServer || baseUrl.isNotBlank()
+        }
 }
 
 /**
@@ -140,9 +149,22 @@ object SourceRegistry {
      */
     private var instances: Map<String, MusicSource> = emptyMap()
 
-    fun init(context: Context) {
+    /**
+     * The application's encrypted credential store — the Subsonic passwords
+     * live there, keyed by source id, and are published to
+     * [SubsonicPasswords] here rather than held on the configs, which a
+     * settings export can carry.
+     *
+     * Passed in rather than opened again: the credential store shares its
+     * keystore master key with this object's own, and a second instance
+     * would race the first on a fresh install's initial key creation.
+     */
+    private lateinit var authStore: com.music.bitchord.auth.AuthStore
+
+    fun init(context: Context, credentials: com.music.bitchord.auth.AuthStore) {
         // Same repair and degradation as AuthStore; see EncryptedPrefs.
         prefs = EncryptedPrefs.open(context, "bitchord_sources", "bitchord_sources_plain")
+        authStore = credentials
 
         val stored = prefs.getString(KEY_SOURCES, null)?.let(::decodeStored) ?: emptyList()
         val jioOptInMigrationDone = prefs.getBoolean(KEY_JIOSAAVN_OPT_IN_V1, false)
@@ -159,6 +181,18 @@ object SourceRegistry {
                 .putBoolean(KEY_JIOSAAVN_OPT_IN_V1, true)
                 .apply()
         }
+    }
+
+    /** Which of the stored sources are Subsonic, and their passwords. */
+    private fun publishSubsonicPasswords() {
+        if (!::authStore.isInitialized) return
+        val byId = configs.value
+            .filter { it.kind == SourceKind.SUBSONIC }
+            .mapNotNull { config ->
+                authStore.subsonicPassword(config.id)?.let { config.id to it }
+            }
+            .toMap()
+        SubsonicPasswords.replace(byId)
     }
 
     /**
@@ -369,6 +403,17 @@ object SourceRegistry {
     fun config(configId: String): SourceConfig? = configs.value.firstOrNull { it.id == configId }
 
     /**
+     * Stores the password for the Subsonic source [configId] in the encrypted
+     * credential store and republishes the sources, so the source instance
+     * reads the new password on its next request without a restart.
+     */
+    fun setSubsonicPassword(configId: String, password: String) {
+        if (!::authStore.isInitialized) return
+        authStore.setSubsonicPassword(configId, password.ifBlank { null })
+        publishSubsonicPasswords()
+    }
+
+    /**
      * Drops completed addon track answers for an explicit quality retry.
      *
      * Empty responses are normally legitimate and cached, but an addon whose
@@ -458,6 +503,11 @@ object SourceRegistry {
 
     private fun publish(next: List<SourceConfig>, persist: Boolean = true) {
         configs.value = next
+        // The Subsonic passwords are read from the credential store, not
+        // carried on the configs, so they need their own publish — otherwise
+        // a password typed on the sources screen would not reach a source
+        // instance until the next launch.
+        publishSubsonicPasswords()
         // Rebuilt against the previous map so that an untouched source keeps
         // the instance it already had, rather than being replaced by an
         // identical-but-cold one every time an unrelated row is toggled.
@@ -587,6 +637,7 @@ object SourceRegistry {
         SourceKind.CUSTOM_MODULE -> ModuleSource(config)
         SourceKind.MODULE -> ModuleSource(config)
         SourceKind.JIOSAAVN -> JioSaavnSource(config)
+        SourceKind.SUBSONIC -> SubsonicSource(config)
         SourceKind.YOUTUBE -> YouTubeSource(config)
     }
 

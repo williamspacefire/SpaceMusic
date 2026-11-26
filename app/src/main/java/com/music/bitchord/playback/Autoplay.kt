@@ -6,8 +6,11 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
+import com.music.bitchord.data.subsonic.SubsonicRepository
+import com.music.bitchord.data.subsonic.SubsonicSongs
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import kotlinx.coroutines.CancellationException
 
@@ -101,6 +104,26 @@ suspend fun loadAutoplayTracks(
     seedSong: Song,
     limit: Int = MAX_QUEUED_AUTOPLAY,
 ): Result<List<Song>> {
+    // A Subsonic library track seeds the station from the user's own server
+    // — AudioMuse's sonic analysis when it is configured, the server's own
+    // similarity when it isn't. YouTube's radio answers what the library
+    // can't, which is the mode's promise; it never replaces it.
+    SubsonicSongs.parsePackedId(seedSong.videoId)?.let { (serverKey, trackId) ->
+        val config = SourceRegistry.config(serverKey)
+        if (config?.enabled == true && config.kind == SourceKind.SUBSONIC) {
+            val related = SubsonicRepository.radio(trackId, limit = limit * 2)
+            val extra = QueueBuilder.extend(existing, related, limit)
+            if (extra.isEmpty()) return Result.success(emptyList())
+            return Result.success(extra.map {
+                it.copy(
+                    radioName = seedSong.radioName,
+                    playbackSource = seedSong.playbackSource,
+                    playbackSourceType = seedSong.playbackSourceType,
+                    playbackSourceId = seedSong.playbackSourceId,
+                ).asQueueEntry(QueueTier.AUTOPLAY)
+            })
+        }
+    }
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.

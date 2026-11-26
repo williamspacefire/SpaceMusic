@@ -14,6 +14,7 @@ import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
@@ -764,6 +765,39 @@ object AppSettings {
     val webdavUsername = MutableStateFlow("")
     val webdavPassword = MutableStateFlow("")
 
+    // ── Catalogue mode ──────────────────────────────────────────────────
+
+    /**
+     * Which catalogue the browsable surfaces draw from — see
+     * [CatalogueMode]. YouTube is the default and the historical behaviour;
+     * Subsonic re-points home, search, mixes and library at the user's own
+     * server, with YouTube answering everything it can't.
+     *
+     * A mode, not a source toggle: sources are switched where sources live
+     * (the Sources screen), and a source turned off there is out of the
+     * substitution walk entirely. This setting says which catalogue drives
+     * the screens.
+     */
+    val catalogueMode = MutableStateFlow(CatalogueMode.YOUTUBE)
+
+    // ── AudioMuse-AI ────────────────────────────────────────────────────
+
+    /**
+     * An AudioMuse-AI server that analyses the Subsonic library and enriches
+     * it with recommendations, moods, text search and an LLM chat playlist.
+     *
+     * Blank URL means unconfigured; the recommendation features that read it
+     * simply don't appear. The URL and API key are ordinary settings — the
+     * key guards an analysis service, not the music account, and the server
+     * URL is already something a listener types into a browser.
+     */
+    val audiomuseUrl = MutableStateFlow("")
+    val audiomuseApiKey = MutableStateFlow("")
+
+    /** Whether to scope AudioMuse's answers to the first enabled Subsonic server's library. */
+    val audiomuseEnabled: Boolean
+        get() = audiomuseUrl.value.isNotBlank()
+
     // ── SMB ───────────────────────────────────────────────────────────────
 
     /**
@@ -1205,6 +1239,9 @@ object AppSettings {
         localMusicFolderUri.value = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
         webdavUrl.value = prefs.getString(KEY_WEBDAV_URL, "").orEmpty()
         webdavUsername.value = prefs.getString(KEY_WEBDAV_USERNAME, "").orEmpty()
+        catalogueMode.value = CatalogueMode.of(prefs.getString(KEY_CATALOGUE_MODE, null))
+        audiomuseUrl.value = normalizeServerUrl(prefs.getString(KEY_AUDIOMUSE_URL, "").orEmpty())
+        audiomuseApiKey.value = prefs.getString(KEY_AUDIOMUSE_API_KEY, "").orEmpty()
         webdavPassword.value = authStore.webdavPassword.orEmpty()
         smbHost.value = prefs.getString(KEY_SMB_HOST, "").orEmpty()
         smbShare.value = prefs.getString(KEY_SMB_SHARE, "").orEmpty()
@@ -2171,6 +2208,43 @@ object AppSettings {
         publishWebDavAuth()
     }
 
+    fun setCatalogueMode(value: CatalogueMode) {
+        catalogueMode.value = value
+        prefs.edit().putString(KEY_CATALOGUE_MODE, value.name).apply()
+    }
+
+    /**
+     * Switches to the Subsonic catalogue only when a Subsonic source is
+     * actually configured and enabled, and says so rather than switching
+     * blindly — a home feed that turns empty because the mode pointed at a
+     * library that isn't there is a screen that looks broken.
+     */
+    fun setSubsonicCatalogue(): Boolean {
+        val ready = SourceRegistry.active()
+            .any { it.kind == SourceKind.SUBSONIC }
+        if (ready) setCatalogueMode(CatalogueMode.SUBSONIC)
+        return ready
+    }
+
+    fun setAudiomuseUrl(value: String) {
+        val normalized = normalizeServerUrl(value)
+        audiomuseUrl.value = normalized
+        prefs.edit().putString(KEY_AUDIOMUSE_URL, normalized).apply()
+    }
+
+    fun setAudiomuseApiKey(value: String) {
+        audiomuseApiKey.value = value.trim()
+        prefs.edit().putString(KEY_AUDIOMUSE_API_KEY, value.trim()).apply()
+    }
+
+    fun clearAudiomuse() {
+        setAudiomuseUrl("")
+        setAudiomuseApiKey("")
+    }
+
+    /** A server address as the user typed it, minus the ways it varies. */
+    private fun normalizeServerUrl(value: String): String = value.trim().trimEnd('/')
+
     fun setWebDavUsername(value: String) {
         val normalized = value.trim()
         webdavUsername.value = normalized
@@ -2516,6 +2590,9 @@ object AppSettings {
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"
     private const val KEY_LOCAL_MUSIC_FOLDER_URI = "local_music_folder_uri"
     private const val KEY_WEBDAV_URL = "webdav_url"
+    private const val KEY_CATALOGUE_MODE = "catalogue_mode"
+    private const val KEY_AUDIOMUSE_URL = "audiomuse_url"
+    private const val KEY_AUDIOMUSE_API_KEY = "audiomuse_api_key"
     private const val KEY_WEBDAV_USERNAME = "webdav_username"
     private const val KEY_SMB_HOST = "smb_host"
     private const val KEY_SMB_SHARE = "smb_share"

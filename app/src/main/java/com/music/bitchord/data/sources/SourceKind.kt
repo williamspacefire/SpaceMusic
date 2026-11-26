@@ -138,6 +138,36 @@ enum class SourceKind(
     ),
 
     /**
+     * A self-hosted Subsonic-compatible server — Navidrome above all, but
+     * any server that speaks the API: Airsonic, Gonic, LMS, Supersonic's
+     * test suite.
+     *
+     * Unlike every other kind here, this one is not a *substitute* the
+     * resolver consults when a YouTube track needs a better stream — a
+     * Subsonic library is the user's own collection, browsable as a
+     * catalogue in its own right with its own artists, albums and
+     * playlists. It still plays the substitution game (a YouTube row that
+     * names a recording this library holds is served the library's own
+     * FLAC), but the home feed, search and library screens also draw from
+     * it directly when it is the chosen catalogue — see
+     * [CatalogueMode][com.music.bitchord.data.settings.CatalogueMode].
+     *
+     * Rank sits *above* YouTube and below the user's addons: a library the
+     * user curated is worth asking before a public catalogue, but an addon
+     * they deliberately configured for quality still outranks it.
+     */
+    SUBSONIC(
+        label = "Navidrome / Subsonic",
+        detail = "Your own Subsonic-compatible server (Navidrome, Airsonic, …). Full catalogue: " +
+            "artists, albums, playlists, starred tracks and radio, streamed as the files are stored.",
+        labels = listOf("FLAC", "Lossless", "Hi-Res", "Self-hosted"),
+        needsServer = true,
+        canServeLossless = true,
+        worthPrefetching = true,
+        rank = 1,
+    ),
+
+    /**
      * The source the app was built on, listed here so it always has a fixed
      * place: second, behind the module source. It cannot be removed — see
      * [SourceRegistry]. Nothing else in the app can supply a home feed, a

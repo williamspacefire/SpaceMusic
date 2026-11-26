@@ -139,6 +139,22 @@ class AuthStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_SMB_PASSWORD, value).apply()
 
     /**
+     * The Subsonic server password, keyed by the source config's id: more than
+     * one server can be configured, and each keeps its own credentials.
+     *
+     * The config itself — URL, username, label — lives in the sources store,
+     * which a settings export can carry; the password lives here, which no
+     * export ever does, exactly as WebDAV's and SMB's are split.
+     */
+    fun subsonicPassword(configId: String): String? =
+        prefs.getString(KEY_SUBSONIC_PASSWORD_PREFIX + configId, null)
+
+    fun setSubsonicPassword(configId: String, value: String?) = prefs.edit().apply {
+        if (value.isNullOrEmpty()) remove(KEY_SUBSONIC_PASSWORD_PREFIX + configId)
+        else putString(KEY_SUBSONIC_PASSWORD_PREFIX + configId, value)
+    }.apply()
+
+    /**
      * The channel the listener chose to act as, if they chose one.
      *
      * Stored beside the cookie rather than in the plain settings because it is
@@ -247,6 +263,7 @@ class AuthStore(context: Context) {
         private const val KEY_DISCORD_TOKEN = "discord_token"
         private const val KEY_WEBDAV_PASSWORD = "webdav_password"
         private const val KEY_SMB_PASSWORD = "smb_password"
+        private const val KEY_SUBSONIC_PASSWORD_PREFIX = "subsonic_password_"
         private const val SETTING_PREFIX = "setting."
     }
 }
