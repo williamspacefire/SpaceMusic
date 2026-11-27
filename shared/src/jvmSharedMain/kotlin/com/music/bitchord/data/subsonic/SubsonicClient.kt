@@ -215,8 +215,8 @@ class SubsonicClient(
             "getAlbumList2.view",
             listOf(
                 "type" to "byYear",
-                "from" to from.toString(),
-                "to" to to.toString(),
+                "fromYear" to from.toString(),
+                "toYear" to to.toString(),
                 "size" to size.toString(),
             ),
         ).albumList2?.album.orEmpty()

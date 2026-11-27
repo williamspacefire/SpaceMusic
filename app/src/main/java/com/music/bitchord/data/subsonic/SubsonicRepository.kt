@@ -34,6 +34,8 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SubsonicSource
 import kotlinx.coroutines.async
+import java.time.LocalTime
+import java.time.LocalDate
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 
@@ -1077,12 +1079,10 @@ object SubsonicRepository {
                     ),
                     label,
                 )
-                val supermix = artists.take(SUPERMX_ARTISTS)
-                    .joinToString(",") { it.artistId.orEmpty() }
-                    .ifEmpty { "starred" }
+                val supermix = supermixSpec(artists)
 
                 buildList {
-                    add(mix("My Supermix", "Your artists, blended by AudioMuse", cover(artists.firstOrNull()), "My Supermix", "artists:$supermix"))
+                    add(mix("My Supermix", "Your artists, blended by AudioMuse", cover(artists.firstOrNull()), "My Supermix", supermix))
                     add(mix("Discover Mix", "The rest of your library", songCover(random.await().firstOrNull()), "Discover Mix", "random"))
                     add(mix("New Release Mix", "Added to your library lately", cover(newest.await().firstOrNull()), "New Release Mix", "albums:newest"))
                     add(mix("Replay Mix", "What you have been playing", cover(recent.await().firstOrNull()), "Replay Mix", "albums:recent"))
@@ -1148,74 +1148,124 @@ object SubsonicRepository {
                 suspend fun <T> read(block: suspend () -> List<T>): List<T> =
                     runCatching { block() }.getOrDefault(emptyList())
 
-                val newest = async { read { subsonic.albums(type = "newest", size = 6) } }
+                val newest = async { read { subsonic.albums(type = "newest", size = 30) } }
                 val recent = async { read { subsonic.albums(type = "recent", size = 20) } }
                 val frequent = async { read { subsonic.albums(type = "frequent", size = 20) } }
-                val random = async { read { subsonic.randomSongs(1) } }
-                awaitAll(newest, recent, frequent, random)
+                val starred = async { read { subsonic.starred() } }
+                val thisYear = LocalDate.now().year
+                val releasedThisYear = async { read { subsonic.albumsByYear(thisYear, thisYear, size = 20) } }
+                awaitAll(newest, recent, frequent, starred, releasedThisYear)
 
+                val added = newest.await()
                 val played = recent.await() + frequent.await()
                 val artists = played
-                    .filter { it.artistId != null && it.artist.isNotBlank() && isAnArtist(it.artist) }
+                    .filter { it.artistId != null && isAnArtist(it.artist) }
                     .distinctBy { it.artistId }
                 fun covers(albums: List<SubsonicAlbum>): List<String> =
-                    albums.mapNotNull { it.coverArt?.let(subsonic::coverArtUrl) }
+                    albums.mapNotNull { it.coverArt?.let(subsonic::coverArtUrl) }.distinct()
                 fun mix(label: String, spec: String) = SubsonicSongs.mixBrowseId(label, spec)
-                val mood = moodForHour(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+                fun station(kind: TopPickKind, label: String, spec: String) =
+                    TopPick(kind = kind, browseId = mix(label, spec))
+                fun mixCard(title: String, subtitle: String, label: String, spec: String, images: List<String>) =
+                    TopPick(
+                        kind = TopPickKind.NEW_RELEASE_MIX,
+                        title = title,
+                        subtitle = subtitle,
+                        images = images,
+                        browseId = mix(label, spec),
+                    )
+                fun artistStation(album: SubsonicAlbum): TopPick {
+                    val name = album.artist
+                    return TopPick(
+                        kind = TopPickKind.ARTIST_AND_SIMILAR,
+                        artistName = name,
+                        images = covers(played.filter { it.artistId == album.artistId }).take(3),
+                        browseId = mix("$name & Similar", "artist:${album.artistId}:$name"),
+                    )
+                }
 
-                buildList {
-                    newest.await().take(LATEST_RELEASES).forEach { album ->
-                        add(
-                            TopPick(
-                                kind = TopPickKind.LATEST_RELEASE,
-                                title = album.name,
-                                subtitle = "Album · ${album.year ?: ""}".trimEnd(' ', '·'),
-                                artistName = album.artist,
-                                images = covers(listOf(album)),
-                                browseId = albumBrowseId(album.id),
-                            ),
-                        )
-                    }
-                    artists.take(ARTIST_STATIONS).forEach { album ->
-                        val name = album.artist
-                        add(
-                            TopPick(
-                                kind = TopPickKind.ARTIST_AND_SIMILAR,
-                                artistName = album.artist,
-                                images = covers(played.filter { it.artistId == album.artistId }).distinct().take(3),
-                                browseId = mix("$name & Similar", "artist:${album.artistId}:$name"),
-                            ),
-                        )
-                    }
-                    add(
-                        TopPick(
-                            kind = TopPickKind.NEW_RELEASE_MIX,
-                            title = "New Releases",
-                            subtitle = "The latest additions to your library",
-                            images = covers(newest.await().take(2)),
-                            browseId = mix("New Release Mix", "albums:newest"),
-                        ),
+                // "New from" alternates its two meanings of new: an album the
+                // listener added this week, then one released this year, and
+                // so on. Whichever list runs short lends its place to the
+                // other; with neither, the library's latest additions do.
+                val weekAgo = LocalDate.now().minusDays(NEW_THIS_WEEK_DAYS)
+                val addedThisWeek = added.filter { album ->
+                    runCatching { LocalDate.parse(album.created.orEmpty().take(10)) }
+                        .getOrNull()
+                        ?.let { !it.isBefore(weekAgo) } == true
+                }
+                val releases = alternate(addedThisWeek, releasedThisYear.await())
+                    .distinctBy { it.id }
+                    .take(LATEST_RELEASES)
+                    .ifEmpty { added.take(LATEST_RELEASES) }
+                val newFrom = releases.map { album ->
+                    TopPick(
+                        kind = TopPickKind.LATEST_RELEASE,
+                        title = album.name,
+                        subtitle = "Album · ${album.year ?: ""}".trimEnd(' ', '·'),
+                        artistName = album.artist,
+                        images = covers(listOf(album)),
+                        browseId = albumBrowseId(album.id),
                     )
-                    add(
-                        TopPick(
-                            kind = TopPickKind.DISCOVERY_STATION,
-                            images = listOfNotNull(
-                                random.await().firstOrNull()?.coverArt?.let(subsonic::coverArtUrl),
-                            ),
-                            browseId = mix("Discover Mix", "random"),
-                        ),
-                    )
-                    add(
+                }
+                val stations = artists.take(ARTIST_STATIONS).map(::artistStation)
+                val byHour = moodForHour(LocalTime.now().hour)
+                val moods = (listOf(byHour) + TOP_PICK_MOODS.filter { it != byHour })
+                    .map { mood ->
                         TopPick(
                             kind = TopPickKind.MOOD,
                             mood = mood,
                             browseId = mix(mood.name.lowercase().replace('_', ' '), "clap:${moodQuery(mood)}"),
+                        )
+                    }
+                val liked = starred.await()
+
+                // Dealt out rather than grouped, so the row never runs four
+                // moods or three releases in a row as it scrolls.
+                deal(
+                    newFrom,
+                    stations,
+                    listOf(station(TopPickKind.PERSONAL_STATION, "My Supermix", supermixSpec(artists))),
+                    moods,
+                    listOf(
+                        mixCard("New Releases", "Added to your library lately", "New Release Mix", "albums:newest", covers(added.take(2))),
+                        mixCard("Replay Mix", "What you have been playing", "Replay Mix", "albums:recent", covers(recent.await().take(2))),
+                        mixCard(
+                            "Liked Music", "Your starred songs", "Liked Music", "starred",
+                            liked.firstOrNull()?.coverArt?.let { listOf(subsonic.coverArtUrl(it)) }.orEmpty(),
                         ),
-                    )
-                }
+                    ),
+                    listOf(station(TopPickKind.DISCOVERY_STATION, "Discover Mix", "random")),
+                )
             }
         }.getOrDefault(emptyList())
     }
+
+    /** The moods a Top Picks row carries, the hour's own first — see [moodForHour]. */
+    private val TOP_PICK_MOODS = listOf(
+        TopPickMood.ENERGY, TopPickMood.RELAX, TopPickMood.FEEL_GOOD,
+        TopPickMood.PARTY, TopPickMood.FEELING_BLUE, TopPickMood.FOCUS,
+    )
+
+    /** One card from each list in turn, the shorter lists dropping out as they run dry. */
+    private fun <T> deal(vararg lists: List<T>): List<T> {
+        val result = mutableListOf<T>()
+        var round = 0
+        while (result.size < lists.sumOf { it.size }) {
+            lists.forEach { list -> list.getOrNull(round)?.let(result::add) }
+            round++
+        }
+        return result
+    }
+
+    /** The elements of [first] and [second] in turn, each other — see the Top Picks' "New from". */
+    private fun <T> alternate(first: List<T>, second: List<T>): List<T> = deal(first, second)
+
+    /** The tracks behind "My Supermix": the artists played most, or the starred songs with none. */
+    private fun supermixSpec(artists: List<SubsonicAlbum>): String =
+        artists.take(SUPERMX_ARTISTS).joinToString(",") { it.artistId.orEmpty() }.ifEmpty { "starred" }
+            .let { if (it == "starred") it else "artists:$it" }
+
 
     /** An album filed under no one in particular makes no artist's mix. */
     private val NOT_AN_ARTIST = setOf("various artists", "various", "va", "[various artists]", "multiple artists")
@@ -1228,7 +1278,8 @@ object SubsonicRepository {
     private const val ARTIST_MIXES = 8
     private const val SUPERMX_ARTISTS = 3
     private const val LATEST_RELEASES = 2
-    private const val ARTIST_STATIONS = 2
+    private const val ARTIST_STATIONS = 3
+    private const val NEW_THIS_WEEK_DAYS = 7L
     private const val EXPLORE_GENRES = 12
 
     // ── Ids ─────────────────────────────────────────────────────────────
