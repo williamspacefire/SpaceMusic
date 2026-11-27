@@ -1779,7 +1779,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun refresh(feed: Feed) {
         if (feed in _refreshing.value) return
-        if ((feed == Feed.LIBRARY || feed == Feed.MIXES) && !_signedIn.value) return
+        // The library's feeds are the server's own — no account is involved,
+        // and a pull must not be refused for the lack of one.
+        if ((feed == Feed.LIBRARY || feed == Feed.MIXES) && !_signedIn.value && !libraryCatalogue()) return
         val identity = listenerKey()
         _refreshing.value = _refreshing.value + feed
         viewModelScope.launch {
@@ -1979,7 +1981,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _homeRecentlyPlayedLoading.value = _signedIn.value
         // The Subsonic catalogue has its own feed — see [loadLibraryHome].
         if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            loadLibraryHome(identity, generation)
+            viewModelScope.launch { loadLibraryHome(identity, generation) }
             return
         }
         // The core feed plus one browse per supplement. Recently played is left
@@ -2139,33 +2141,33 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * [generation] is the load this answers for; a later one makes its
      * results stale, exactly as for YouTube's feed.
      */
-    private fun loadLibraryHome(identity: String?, generation: Long, seed: Long = picksRotation) {
+    private suspend fun loadLibraryHome(identity: String?, generation: Long, seed: Long = picksRotation) {
         if (_home.value !is UiState.Success) _home.value = UiState.Loading
         val withAudiomuse = SubsonicRepository.audiomuse() != null
         _homePendingShelves.value = if (withAudiomuse) 2 else 1
-        viewModelScope.launch {
-            try {
-                SubsonicRepository.home()
-                    .onSuccess { feed ->
-                        if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
-                        homeSeenTitles.clear()
-                        homeContinuation = null
-                        val shelves = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-                        _home.value = UiState.Success(shelves)
-                        // The row above the feed: the library's own picks,
-                        // rotated by [seed] — the hour's own until a pull
-                        // asks for a different reading of the same library.
-                        _topPicks.value = SubsonicRepository.topPicks(seed)
+        try {
+            SubsonicRepository.home()
+                .onSuccess { feed ->
+                    if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
+                    homeSeenTitles.clear()
+                    homeContinuation = null
+                    val shelves = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+                    _home.value = UiState.Success(shelves)
+                    // The row above the feed: the library's own picks,
+                    // rotated by [seed] — the hour's own until a pull
+                    // asks for a different reading of the same library.
+                    _topPicks.value = SubsonicRepository.topPicks(seed)
+                }
+                .onFailure { failure ->
+                    if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
+                        _home.value = UiState.Error(failure.friendly())
                     }
-                    .onFailure { failure ->
-                        if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
-                            _home.value = UiState.Error(failure.friendly())
-                        }
-                    }
-            } finally {
-                homeShelfRequestSettled(identity, generation)
-            }
+                }
+        } finally {
+            homeShelfRequestSettled(identity, generation)
         }
+        // AudioMuse's shelves are asked beside the wait rather than inside
+        // it: the page shows without them, and they slot in when they land.
         if (!withAudiomuse) return
         viewModelScope.launch {
             try {
