@@ -2715,47 +2715,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@collectLatest
                 }
 
-                // The library's catalogue is searched on the library's server
-                // and nowhere else: every filter, with no account involved
-                // and nothing asked of YouTube. An empty answer is an empty
-                // answer — there is no larger catalogue to fall back to.
-                if (libraryCatalogue()) {
-                    val rows = SubsonicRepository.search(request.query, request.filter)
-                        .getOrDefault(emptyList())
-                    if (request.requestId != newestRequestId.get()) return@collectLatest
-                    _results.value = if (rows.isEmpty()) {
-                        UiState.Error(text(R.string.no_results))
-                    } else {
-                        UiState.Success(rows)
-                    }
-                    return@collectLatest
-                }
-
-                if (request.filter.requiresAuth && !_signedIn.value) {
-                    _results.value = UiState.Error(text(R.string.library_sign_in_description))
-                    return@collectLatest
-                }
-
-                // Search is YouTube's alone. A module is a *substitution*
-                // layer, not a catalogue to browse: it never has cover art,
-                // radio, related tracks or an album page, so its rows arrived
-                // in the results list looking like YouTube's and then behaved
-                // nothing like them. Every track found here takes the ordinary
-                // YouTube path and is handed to the module at playback time —
-                // see [SourceResolver.substituteForYouTube] — which upgrades
-                // the ones it holds without any of them having to be a
-                // separate row to pick between.
-                // Signed in whenever there is an account: YouTube ranks a
-                // search by the listener's history, and an anonymous one is
-                // what filled results with songs the user never plays.
-                val result = YtMusicRepository.searchPage(request.query, request.filter, anonymous = false)
-                // A search that has been superseded shouldn't land on screen,
-                // whether it succeeded or failed.
+                // Search is the library's alone: every filter, with no
+                // account involved. Without a server there is nothing to
+                // search and the page says so; the onboarding is the way to
+                // fix that.
+                val rows = SubsonicRepository.search(request.query, request.filter)
+                    .getOrDefault(emptyList())
                 if (request.requestId != newestRequestId.get()) return@collectLatest
-                _results.value = result.fold(
-                    onSuccess = { page -> published(page, key, request.requestId) },
-                    onFailure = { failure -> UiState.Error(failure.friendly()) },
-                )
+                _results.value = if (rows.isEmpty()) {
+                    UiState.Error(text(R.string.no_results))
+                } else {
+                    UiState.Success(rows)
+                }
             }
     }
 
@@ -2865,14 +2836,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _typeaheadResults.value = libraryRows.take(TYPEAHEAD_MAX_RESULTS)
                     return@collectLatest
                 }
-                val result = YtMusicRepository.searchTypeahead(input).getOrNull()
-                // If the field moved on, drop the result silently.
-                if (_query.value != input) {
-                    _typeaheadResults.value = emptyList()
-                    return@collectLatest
-                }
-                // Cap results so the dropdown doesn't grow unbounded.
-                _typeaheadResults.value = result?.rows.orEmpty().take(TYPEAHEAD_MAX_RESULTS)
             }
     }
 

@@ -37,6 +37,13 @@
     <string name="library_sync_last">Last sync %1$s</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>
     <string name="library_sync_never">Never</string>
+    <string name="onboarding_server_title">Connect your music server</string>
+    <string name="onboarding_server_detail">BitChord plays your own library. Add your Navidrome or Subsonic server — albums, artists, playlists and radio all come from it.</string>
+    <string name="onboarding_add_server">Add Navidrome / Subsonic</string>
+    <string name="onboarding_audiomuse_title">Better recommendations</string>
+    <string name="onboarding_audiomuse_detail">AudioMuse-AI listens to your library and powers the mixes, moods and radio with what it hears. Optional — your server alone already does everything.</string>
+    <string name="onboarding_add_audiomuse">Add AudioMuse-AI</string>
+    <string name="onboarding_skip">Skip</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
     <string name="addon_blocked_title">Can\'t play this song</string>

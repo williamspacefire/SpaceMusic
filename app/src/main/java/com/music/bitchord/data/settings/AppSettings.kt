@@ -212,6 +212,10 @@ object AppSettings {
     /** How often the Subsonic library syncs itself — see [SyncPeriodicity]. */
     val subsonicSyncPeriodicity = MutableStateFlow(SyncPeriodicity.DAILY)
 
+    /** The first-run steps the listener chose to skip, remembered so they stay skipped. */
+    val subsonicOnboardingSkipped = MutableStateFlow(false)
+    val audiomuseOnboardingSkipped = MutableStateFlow(false)
+
     val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
     val audioQualityCellular = MutableStateFlow(AudioQuality.LOSSLESS)
 
@@ -1088,6 +1092,8 @@ object AppSettings {
         subsonicSyncPeriodicity.value = SyncPeriodicity.entries.firstOrNull {
             it.name == prefs.getString(KEY_SUBSONIC_SYNC_PERIODICITY, null)
         } ?: SyncPeriodicity.DAILY
+        subsonicOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_SERVER_SKIPPED, false)
+        audiomuseOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_AUDIOMUSE_SKIPPED, false)
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
         upgradeLengthSlackSeconds.value = prefs.getInt(
@@ -2218,6 +2224,24 @@ object AppSettings {
         publishWebDavAuth()
     }
 
+    fun skipSubsonicOnboarding() {
+        subsonicOnboardingSkipped.value = true
+        prefs.edit()
+            .putBoolean(KEY_ONBOARDING_SERVER_SKIPPED, true)
+            .putBoolean(KEY_ONBOARDING_COMPLETE, true)
+            .apply()
+        onboardingComplete.value = true
+    }
+
+    fun skipAudiomuseOnboarding() {
+        audiomuseOnboardingSkipped.value = true
+        prefs.edit()
+            .putBoolean(KEY_ONBOARDING_AUDIOMUSE_SKIPPED, true)
+            .putBoolean(KEY_ONBOARDING_COMPLETE, true)
+            .apply()
+        onboardingComplete.value = true
+    }
+
     fun setSubsonicSyncPeriodicity(value: SyncPeriodicity) {
         subsonicSyncPeriodicity.value = value
         prefs.edit().putString(KEY_SUBSONIC_SYNC_PERIODICITY, value.name).apply()
@@ -2506,6 +2530,8 @@ object AppSettings {
     private const val KEY_QUALITY_LEGACY = "audio_quality"
     private const val KEY_QUALITY_WIFI = "audio_quality_wifi"
     private const val KEY_SUBSONIC_SYNC_PERIODICITY = "subsonic_sync_periodicity"
+    private const val KEY_ONBOARDING_SERVER_SKIPPED = "onboarding_server_skipped"
+    private const val KEY_ONBOARDING_AUDIOMUSE_SKIPPED = "onboarding_audiomuse_skipped"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"

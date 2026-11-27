@@ -214,13 +214,14 @@ object SourceRegistry {
             .filter { kind -> stored.none { it.kind == kind } }
             .map { SourceConfig(kind = it) }
 
-        // The retired built-in module is removed, while a custom module entered
-        // by the user is preserved.
+        // The retired built-ins are removed: the module, and YouTube — whose
+        // source left the app entirely, so a stored config for it is a relic
+        // rather than a choice — while a custom module entered by the user is
+        // preserved.
         return seeded
-            .filterNot { it.kind == SourceKind.MODULE }
+            .filterNot { it.kind == SourceKind.MODULE || it.kind == SourceKind.YOUTUBE }
             .map { config ->
                 when {
-                    config.kind == SourceKind.YOUTUBE && !config.enabled -> config.copy(enabled = true)
                     config.kind == SourceKind.JIOSAAVN && forceJioSaavnOff -> config.copy(enabled = false)
                     else -> config
                 }
@@ -492,26 +493,16 @@ object SourceRegistry {
         configs.value.any { it.kind == SourceKind.SUBSONIC && it.enabled && it.isComplete }
 
     /**
-     * Whether YouTube's own streams may be reached right now.
+     * Whether YouTube's streams may be reached for audio. No, unqualified.
      *
-     * No, for as long as [hasLibrary] holds — with no switch to flip back.
-     * The earlier arrangement made this the user's toggle, and it failed two
-     * ways: the toggle was easy to leave on without noticing, and with it on
-     * a track the library didn't hold in the exact shape asked for was handed
-     * to YouTube and played from there, on an app meant to play only the
-     * library. So the rule is not a setting any more: a configured library
-     * is the whole of the audio, and YouTube keeps only the work it is still
-     * asked for — metadata and popularity rankings, which never open a
-     * stream. Every path that would hand YouTube a request asks here first.
-     *
-     * An unread registry (before [init]) answers yes: the startup sequence
-     * must not treat half-open state as "no YouTube anywhere".
+     * The source, its config and the switch that governed it are gone: what
+     * remains of YouTube in this app is the one thing the library cannot
+     * answer — which of an artist's songs are the popular ones — and that
+     * never opens a stream. Every path that would hand YouTube a playback
+     * request still asks here first, and the answer below is what keeps them
+     * closed, for installs old and new alike.
      */
-    fun youtubeEnabled(): Boolean =
-        !::prefs.isInitialized || (!hasLibrary() && youTubeConfigEnabled())
-
-    private fun youTubeConfigEnabled(): Boolean =
-        configs.value.firstOrNull { it.kind == SourceKind.YOUTUBE }?.enabled ?: true
+    fun youtubeEnabled(): Boolean = false
 
     /**
      * Puts the addons in [orderedIds], which is the order they will be asked in.
@@ -721,7 +712,7 @@ object SourceRegistry {
             .build()
             .toString()
 
-    private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN, SourceKind.YOUTUBE)
+    private val BUILT_IN_KINDS = listOf(SourceKind.JIOSAAVN)
 
     private const val KEY_SOURCES = "sources"
     /** One-shot migration: existing users must explicitly opt in again. */

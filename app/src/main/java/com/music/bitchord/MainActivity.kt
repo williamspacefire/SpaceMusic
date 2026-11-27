@@ -375,7 +375,7 @@ import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
 import com.music.bitchord.ui.screens.SearchScreen
 import com.music.bitchord.data.settings.SongSort
-import com.music.bitchord.ui.onboarding.OnboardingScreen
+import com.music.bitchord.ui.onboarding.LibraryOnboardingScreen
 import com.music.bitchord.ui.replay.ReplayScreen
 import com.music.bitchord.ui.replay.cards
 import com.music.bitchord.ui.replay.ReplayShareSheet
@@ -847,12 +847,8 @@ private fun BitChordApp(
     // The modal player owns light status glyphs and its own contrast scrim.
     // Every other surface follows the theme; Replay's page and stories remain
     // dark artwork either way. So is the welcome, drawn over all of it.
+    // The old welcome's completion marker, still gating the update dialog.
     val onboardingComplete by AppSettings.onboardingComplete.collectAsStateWithLifecycle()
-    // Held through the slide away as well, so the glyphs don't turn dark over
-    // the mesh while it is still on its way off the screen.
-    val onboardingShown = remember { MutableTransitionState(!onboardingComplete) }
-    onboardingShown.targetState = !onboardingComplete
-    val onboardingVisible = onboardingShown.currentState || onboardingShown.targetState
 
     // ---- Navigation ----
     // One back stack for every page: the routes pushed over the tabs, and the
@@ -883,7 +879,7 @@ private fun BitChordApp(
     }
 
     SystemBarIcons(
-        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null && !onboardingVisible,
+        dark = !darkTheme && !showNowPlaying && route != AppRoute.Replay && replayStory == null,
     )
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
@@ -5739,26 +5735,12 @@ private fun BitChordApp(
             }
         }
 
-        // ---- Welcome (once; under the sign-in WebView it can open) ----
-        // There from the first frame, so no way in; on the way out it drops
-        // like a dismissed sheet onto the app it was standing in front of.
-        AnimatedVisibility(
-            visibleState = onboardingShown,
-            enter = EnterTransition.None,
-            exit = slideOutVertically(
-                tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
-            ) { it },
-        ) {
-            OnboardingScreen(
-                signedIn = signedIn,
-                initialName = remember {
-                    ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
-                },
-                onNameChosen = ListenTogether::setNickname,
-                onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                onFinish = AppSettings::setOnboardingComplete,
-            )
-        }
+        // ---- Welcome (once; the server first, then the recommender) ----
+        // There from the first frame, so no way in.
+        WelcomeOverlay(
+            onAddServer = { addingSubsonic = true },
+            onAddAudioMuse = { showAudiomuseEditor = true },
+        )
 
         // ---- Google sign-in (full screen WebView) ----
         webSession?.let { mode ->
@@ -6428,13 +6410,38 @@ private val explainedDownloadExclusions = java.util.Collections.synchronizedSet(
  * its tracks; YouTube's watch page for anything else.
  */
 private suspend fun trackLinksOf(videoId: String): Song? =
-    if (SubsonicRepository.owns(videoId)) {
-        SubsonicRepository.trackLinks(videoId)
-    } else {
-        YtMusicRepository.trackLinks(videoId).getOrNull()
-    }
+    if (SubsonicRepository.owns(videoId)) SubsonicRepository.trackLinks(videoId) else null
 
 private val OnboardingDismissEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
+
+/** The first-run welcome, raised over everything until both steps are answered or skipped. */
+@Composable
+private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) {
+    val serverSkipped by AppSettings.subsonicOnboardingSkipped.collectAsStateWithLifecycle()
+    val audioMuseSkipped by AppSettings.audiomuseOnboardingSkipped.collectAsStateWithLifecycle()
+    val audioMuseConfigured = AppSettings.audiomuseUrl.collectAsStateWithLifecycle().value.isNotBlank()
+    val serverConfigured = SourceRegistry.hasLibrary()
+    val showServerStep = !serverConfigured && !serverSkipped
+    val showAudioMuseStep = serverConfigured && !audioMuseConfigured && !audioMuseSkipped
+    AnimatedVisibility(
+        visible = showServerStep || showAudioMuseStep,
+        enter = EnterTransition.None,
+        exit = slideOutVertically(
+            tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
+        ) { it },
+    ) {
+        LibraryOnboardingScreen(
+            showServerStep = showServerStep,
+            showAudioMuseStep = showAudioMuseStep,
+            onAddServer = onAddServer,
+            onAddAudioMuse = onAddAudioMuse,
+            onSkip = {
+                if (showServerStep) AppSettings.skipSubsonicOnboarding()
+                else AppSettings.skipAudiomuseOnboarding()
+            },
+        )
+    }
+}
 
 private fun tween(durationMillis: Int) =
     androidx.compose.animation.core.tween<Float>(durationMillis)

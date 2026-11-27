@@ -598,12 +598,21 @@ class SourcesTest {
     }
 
     @Test
-    fun `JioSaavn is off by default on a fresh install`() {
+    fun `JioSaavn is off by default on a fresh install, and YouTube is not seeded at all`() {
         assertFalse(SourceConfig(kind = SourceKind.JIOSAAVN).enabled)
         val sources = SourceRegistry.sourcesForInit(emptyList(), forceJioSaavnOff = true)
 
         assertFalse(sources.single { it.kind == SourceKind.JIOSAAVN }.enabled)
-        assertTrue(sources.single { it.kind == SourceKind.YOUTUBE }.enabled)
+        assertTrue(sources.none { it.kind == SourceKind.YOUTUBE })
+    }
+
+    @Test
+    fun `a stored YouTube config is dropped, not restored`() {
+        val sources = SourceRegistry.sourcesForInit(
+            listOf(SourceConfig(kind = SourceKind.YOUTUBE, enabled = true)),
+            forceJioSaavnOff = true,
+        )
+        assertTrue(sources.none { it.kind == SourceKind.YOUTUBE })
     }
 
     @Test
