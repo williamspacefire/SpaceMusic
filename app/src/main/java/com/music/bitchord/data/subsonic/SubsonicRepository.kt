@@ -586,40 +586,95 @@ object SubsonicRepository {
      * the caller merges them with YouTube's own results however the mode
      * says.
      */
-    suspend fun search(query: String): Result<List<SearchResult>> = runCatching {
+    /**
+     * The library's own answer to a search, as the app's search-row shapes.
+     *
+     * [filter] says which shapes: songs, artists or albums each come from the
+     * one search3 call, with the other two asked for at zero; playlists are
+     * not something the API searches, so the listener's own are matched by
+     * name. [SearchFilter.ALL] and [SearchFilter.LIBRARY] ask for everything
+     * — the listener's library *is* what a "Library" search should look
+     * through. A filter the library has nothing to answer (Videos) answers
+     * with nothing, which the screen shows as no results.
+     */
+    suspend fun search(
+        query: String,
+        filter: SearchFilter = SearchFilter.ALL,
+    ): Result<List<SearchResult>> = runCatching {
         if (query.isBlank()) return@runCatching emptyList()
         val subsonic = client() ?: return@runCatching emptyList()
         val key = serverKey(subsonic)
-        val results = subsonic.search(query, songCount = 25, artistCount = 12, albumCount = 12)
+        val everything = filter == SearchFilter.ALL || filter == SearchFilter.LIBRARY
+        val songs = everything || filter == SearchFilter.SONGS
+        val albums = everything || filter == SearchFilter.ALBUMS
+        val artists = everything || filter == SearchFilter.ARTISTS
+        val playlists = everything || filter == SearchFilter.PLAYLISTS
 
-        val songs = results.song.map { row ->
-            SearchResult.Track(SubsonicSongs.songOf(row, key, subsonic))
+        val results = coroutineScope {
+            val found = async {
+                runCatching {
+                    subsonic.search(
+                        query,
+                        songCount = if (songs) SEARCH_SONGS else 0,
+                        artistCount = if (artists) SEARCH_ARTISTS else 0,
+                        albumCount = if (albums) SEARCH_ALBUMS else 0,
+                    )
+                }.getOrNull()
+            }
+            val lists = async {
+                if (!playlists) emptyList()
+                else runCatching { subsonic.playlists() }.getOrDefault(emptyList())
+                    .filter { it.name.contains(query, ignoreCase = true) }
+            }
+            awaitAll(found, lists)
+            found.await() to lists.await()
         }
-        val albums = results.album.map { album ->
+        val page = results.first
+        val track = { row: SubsonicSong -> SearchResult.Track(SubsonicSongs.songOf(row, key, subsonic)) }
+        val album = { it: SubsonicAlbum ->
             SearchResult.Browse(
                 BrowseItem(
-                    browseId = albumBrowseId(album.id),
-                    title = album.name,
-                    subtitle = album.artist,
-                    thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
+                    browseId = albumBrowseId(it.id),
+                    title = it.name,
+                    subtitle = it.artist,
+                    thumbnailUrl = it.coverArt?.let { subsonic.coverArtUrl(it) },
                     type = BrowseType.ALBUM,
                 ),
             )
         }
-        val artists = results.artist.map { artist ->
+        val artist = { it: SubsonicArtist ->
             SearchResult.Browse(
                 BrowseItem(
-                    browseId = artistBrowseId(artist.id),
-                    title = artist.name,
-                    subtitle = "${artist.albumCount} albums",
-                    thumbnailUrl = artist.artistImageUrl
-                        ?: artist.coverArt?.let { subsonic.coverArtUrl(it) },
+                    browseId = artistBrowseId(it.id),
+                    title = it.name,
+                    subtitle = "${it.albumCount} albums",
+                    thumbnailUrl = it.artistImageUrl ?: it.coverArt?.let { subsonic.coverArtUrl(it) },
                     type = BrowseType.ARTIST,
                 ),
             )
         }
-        songs + albums + artists
+        val playlist = { it: SubsonicPlaylist ->
+            SearchResult.Browse(
+                BrowseItem(
+                    browseId = playlistBrowseId(it.id),
+                    title = it.name,
+                    subtitle = playlistSubtitle(it),
+                    thumbnailUrl = it.coverArt?.let { subsonic.coverArtUrl(it) },
+                    type = BrowseType.PLAYLIST,
+                ),
+            )
+        }
+        buildList {
+            if (songs) page?.song?.forEach { add(track(it)) }
+            if (artists) page?.artist?.forEach { add(artist(it)) }
+            if (albums) page?.album?.forEach { add(album(it)) }
+            results.second.forEach { add(playlist(it)) }
+        }
     }
+
+    private const val SEARCH_SONGS = 25
+    private const val SEARCH_ARTISTS = 12
+    private const val SEARCH_ALBUMS = 12
 
     // ── Explore (genres) ────────────────────────────────────────────────
 

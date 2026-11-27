@@ -1799,6 +1799,10 @@ private fun BitChordApp(
      * current queue playing. It then replaces the queue the way [startRadio]
      * does, and AutoPlay carries it on past its last track.
      */
+    /** Whether the browsable screens are drawing on the user's own server. */
+    val libraryCatalogue = AppSettings.catalogueMode.value.isSubsonic &&
+        SubsonicRepository.activeSource() != null
+
     val openTopPick: (TopPick, String) -> Unit = { pick, label ->
         val browseId = pick.browseId
         // A library mix names its tracks by a spec; the queue behind it is
@@ -3722,6 +3726,13 @@ private fun BitChordApp(
                                 query = query,
                                 onQueryChange = viewModel::onQueryChange,
                                 filter = filter,
+                                // A library holds no videos, so the filter
+                                // that asks for them is not offered.
+                                filters = if (libraryCatalogue) {
+                                    SearchFilter.entries.filterNot { it == SearchFilter.VIDEOS }
+                                } else {
+                                    SearchFilter.entries
+                                },
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 onFilterChange = viewModel::onFilterChange,
@@ -3855,7 +3866,10 @@ private fun BitChordApp(
                                 sourceSwitcher = {
                                     SegmentedControl(
                                         options = listOf(
-                                            stringResource(R.string.search_source_youtube),
+                                            stringResource(
+                                                if (libraryCatalogue) R.string.search_source_server
+                                                else R.string.search_source_youtube,
+                                            ),
                                             stringResource(R.string.library),
                                             stringResource(R.string.search_source_addons),
                                         ),

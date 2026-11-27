@@ -2687,30 +2687,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     return@collectLatest
                 }
 
-                if (request.filter.requiresAuth && !_signedIn.value) {
-                    _results.value = UiState.Error(text(R.string.library_sign_in_description))
-                    return@collectLatest
-                }
-
-                // The Subsonic catalogue's own search: the library's rows
-                // — what the listener owns is the answer they are looking
-                // for — in the same result shapes the page already renders.
-                // YouTube answers only with what it is still asked for here:
-                // artists and albums as pages to open, never a track, because
-                // its streams are not played while the library stands in.
-                if (AppSettings.catalogueMode.value.isSubsonic &&
-                    SubsonicRepository.activeSource() != null &&
-                    !request.filter.requiresAuth
-                ) {
-                    val libraryRows = SubsonicRepository.search(request.query)
+                // The library's catalogue is searched on the library's server
+                // and nowhere else: every filter, with no account involved
+                // and nothing asked of YouTube. An empty answer is an empty
+                // answer — there is no larger catalogue to fall back to.
+                if (libraryCatalogue()) {
+                    val rows = SubsonicRepository.search(request.query, request.filter)
                         .getOrDefault(emptyList())
-                    val rows = libraryRows.ifEmpty { metadataOnly(request.query, request.filter) }
                     if (request.requestId != newestRequestId.get()) return@collectLatest
                     _results.value = if (rows.isEmpty()) {
                         UiState.Error(text(R.string.no_results))
                     } else {
                         UiState.Success(rows)
                     }
+                    return@collectLatest
+                }
+
+                if (request.filter.requiresAuth && !_signedIn.value) {
+                    _results.value = UiState.Error(text(R.string.library_sign_in_description))
                     return@collectLatest
                 }
 
@@ -2737,31 +2731,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
     }
 
-    /**
-     * YouTube's artists and albums for a query, with every track left out.
-     *
-     * Metadata for the library's catalogue: an artist or an album the server
-     * doesn't hold still has a page to open, and its track list plays from the
-     * server wherever it holds the songs.
-     */
-    private suspend fun metadataOnly(query: String, filter: SearchFilter): List<SearchResult> {
-        val wanted = when (filter) {
-            SearchFilter.ALL, SearchFilter.ALBUMS, SearchFilter.ARTISTS -> filter
-            else -> return emptyList()
-        }
-        return YtMusicRepository.searchPage(query, wanted, anonymous = false)
-            .getOrNull()
-            ?.rows
-            .orEmpty()
-            .filterIsInstance<SearchResult.Browse>()
-            .filter { it.item.type == BrowseType.ALBUM || it.item.type == BrowseType.ARTIST }
-    }
-
-    /**
-     * Continues the visible search only when the list reaches its end. This is
-     * deliberately separate from the first-page request: waiting for every
-     * continuation was the reason a search sat on a spinner for seconds.
-     */
     fun loadMoreSearchResults() {
         val session = searchSession ?: return
         val token = session.continuation ?: return
