@@ -462,13 +462,25 @@ object SubsonicRepository {
                 val id = entityOf(browseId) ?: return null
                 val artist = SubsonicLibraryCache.artistById(id) ?: return null
                 val albums = SubsonicLibraryCache.albumsOfArtist(id)
+                // YouTube's ranking of this artist's songs, as the cache
+                // holds it: the popular ones first, each the server's own
+                // row, then whatever else the library holds. Without it the
+                // first album's tracks stand in, as the server-only page did.
+                val meta = SubsonicLibraryCache.ytArtistOf(id)
+                val own = SubsonicLibraryCache.cachedSongs().filter { it.artistId == id }
+                val ranked = meta?.popularIds.orEmpty()
+                    .mapNotNull { trackId -> own.firstOrNull { it.id == trackId } }
+                val rest = (own - ranked.toSet()).sortedBy { it.year ?: 9999 }
+                val artistRows = (ranked + rest).take(ARTIST_POPULAR_LIMIT * 2)
+                    .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
                 DetailPage(
                     browseId = browseId,
                     title = artist.name,
-                    subtitle = "${artist.albumCount} albums",
-                    thumbnailUrl = artist.artistImageUrl
+                    subtitle = meta?.monthlyListenerCount ?: "${artist.albumCount} albums",
+                    thumbnailUrl = meta?.thumbnailUrl
+                        ?: artist.artistImageUrl
                         ?: artist.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
-                    songs = songsOf(albums.firstOrNull()?.let { SubsonicLibraryCache.songsOfAlbum(it.id) }.orEmpty()),
+                    songs = UiState.Success(artistRows),
                     type = BrowseType.ARTIST,
                     sections = if (albums.isEmpty()) emptyList() else listOf(
                         HomeShelf(
@@ -484,6 +496,7 @@ object SubsonicRepository {
                             },
                         ),
                     ),
+                    description = meta?.description,
                 )
             }
             browseId.startsWith(PLAYLIST_PREFIX) -> {
@@ -687,6 +700,20 @@ object SubsonicRepository {
         val popular = page.songs.take(ARTIST_POPULAR_LIMIT)
             .mapNotNull { hit -> TrackMatcher.best(rows, TrackMatcher.targetOf(hit)) }
             .distinctBy { it.videoId }
+        // Kept with the offline library, so the artist page opens ranked
+        // from the cache and this network read is only a refresh.
+        SubsonicLibraryCache.storeYtArtist(
+            SubsonicLibraryCache.YtArtistMeta(
+                artistId = artist.id,
+                popularIds = popular.map { row ->
+                    // The server's own track id, out of the packed row id.
+                    SubsonicSongs.parsePackedId(row.videoId)?.second ?: row.videoId
+                },
+                thumbnailUrl = page.thumbnailUrl,
+                description = page.description,
+                monthlyListenerCount = page.monthlyListenerCount,
+            ),
+        )
         ArtistMetadata(
             popular = popular,
             thumbnailUrl = page.thumbnailUrl,

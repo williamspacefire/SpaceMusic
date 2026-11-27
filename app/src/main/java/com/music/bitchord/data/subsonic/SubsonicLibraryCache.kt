@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.TopPick
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -45,6 +46,7 @@ object SubsonicLibraryCache {
     private val songsByPlaylist = HashMap<String, List<SubsonicSong>>()
     @Volatile private var genres: List<String> = emptyList()
     @Volatile private var topPicks: List<TopPick> = emptyList()
+    private val ytArtists = HashMap<String, YtArtistMeta>()
     @Volatile private var loaded = false
 
     private val albumsFile get() = File(folder, "albums.json")
@@ -53,6 +55,7 @@ object SubsonicLibraryCache {
     private val playlistsFile get() = File(folder, "playlists.json")
     private val genresFile get() = File(folder, "genres.json")
     private val topPicksFile get() = File(folder, "top-picks.json")
+    private val ytArtistsFile get() = File(folder, "yt-artists.json")
     private val songsFolder get() = File(folder, "songs")
 
     /** When the cache was last filled, in epoch millis — 0 for never. */
@@ -95,6 +98,12 @@ object SubsonicLibraryCache {
                 }
                 if (topPicksFile.exists()) {
                     topPicks = json.decodeFromString(ListSerializer(TopPick.serializer()), topPicksFile.readText())
+                }
+                if (ytArtistsFile.exists()) {
+                    val rows = json.decodeFromString(
+                        ListSerializer(YtArtistMeta.serializer()), ytArtistsFile.readText(),
+                    )
+                    rows.forEach { ytArtists[it.artistId] = it }
                 }
                 songsFolder.listFiles().orEmpty().forEach { file ->
                     runCatching {
@@ -184,6 +193,30 @@ object SubsonicLibraryCache {
     }
 
     fun cachedTopPicks(): List<TopPick> = topPicks
+
+    /**
+     * What YouTube says about one library artist: which of the server's own
+     * tracks are its popular ones, in YouTube's order, plus the page's
+     * counts and words — so an artist page opens ranked from the cache and
+     * the network only refreshes it. [popularIds] are the server's track ids.
+     */
+    @Serializable
+    data class YtArtistMeta(
+        val artistId: String,
+        val popularIds: List<String> = emptyList(),
+        val thumbnailUrl: String? = null,
+        val description: String? = null,
+        val monthlyListenerCount: String? = null,
+    )
+
+    suspend fun storeYtArtist(meta: YtArtistMeta) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            ytArtists[meta.artistId] = meta
+            write(ytArtistsFile, encode(ytArtists.values.toList(), YtArtistMeta.serializer()))
+        }
+    }
+
+    fun ytArtistOf(artistId: String): YtArtistMeta? = ytArtists[artistId]
 
     suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
         lock.withLock {
