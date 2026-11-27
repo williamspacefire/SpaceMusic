@@ -18,6 +18,7 @@ import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
 import com.music.bitchord.data.settings.CatalogueMode
+import com.music.bitchord.data.subsonic.SubsonicLibraryCache
 import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.subsonic.SubsonicSync
 import com.music.bitchord.data.model.ArtistRef
@@ -2146,6 +2147,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (_home.value !is UiState.Success) _home.value = UiState.Loading
         val withAudiomuse = SubsonicRepository.audiomuse() != null
         _homePendingShelves.value = if (withAudiomuse) 2 else 1
+        // The last Top Picks row stands before the server is asked, so the
+        // shelf never waits on it — and never blanks when it doesn't answer.
+        SubsonicLibraryCache.ensureLoaded()
+        val cachedPicks = SubsonicLibraryCache.cachedTopPicks()
+        if (cachedPicks.isNotEmpty()) _topPicks.value = cachedPicks
         try {
             // The cache stands in the moment it has an answer, so a cold open
             // draws from disk; the server's answer replaces it when it lands.
@@ -3335,6 +3341,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             songs = UiState.Loading,
             type = resolved,
         )
+        // The cache's page lands first — the tracks, albums, biography the
+        // last sync held — so the page opens on content; the server's answer
+        // replaces it when it arrives. A late cache read can't overtake a
+        // server answer that is already on screen: it only fills Loading.
+        viewModelScope.launch {
+            SubsonicRepository.detailPageFromCache(browseId)?.let { cached ->
+                _detailStack.value = _detailStack.value.map { existing ->
+                    if (existing.browseId == browseId && existing.songs is UiState.Loading) {
+                        existing.copy(
+                            songs = cached.songs,
+                            sections = cached.sections,
+                            thumbnailUrl = cached.thumbnailUrl ?: existing.thumbnailUrl,
+                            title = cached.title.ifBlank { existing.title },
+                            subtitle = cached.subtitle.ifBlank { existing.subtitle },
+                            description = cached.description,
+                            monthlyListenerCount = cached.monthlyListenerCount,
+                            subscriberCountText = cached.subscriberCountText,
+                        )
+                    } else {
+                        existing
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             val page = SubsonicRepository.detailPage(browseId).getOrElse {
                 DetailPage(

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import com.music.bitchord.data.model.TopPick
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -43,6 +44,7 @@ object SubsonicLibraryCache {
     @Volatile private var playlists: List<SubsonicPlaylist> = emptyList()
     private val songsByPlaylist = HashMap<String, List<SubsonicSong>>()
     @Volatile private var genres: List<String> = emptyList()
+    @Volatile private var topPicks: List<TopPick> = emptyList()
     @Volatile private var loaded = false
 
     private val albumsFile get() = File(folder, "albums.json")
@@ -50,6 +52,7 @@ object SubsonicLibraryCache {
     private val starredFile get() = File(folder, "starred.json")
     private val playlistsFile get() = File(folder, "playlists.json")
     private val genresFile get() = File(folder, "genres.json")
+    private val topPicksFile get() = File(folder, "top-picks.json")
     private val songsFolder get() = File(folder, "songs")
 
     /** When the cache was last filled, in epoch millis — 0 for never. */
@@ -89,6 +92,9 @@ object SubsonicLibraryCache {
                 }
                 if (genresFile.exists()) {
                     genres = json.decodeFromString(ListSerializer(String.serializer()), genresFile.readText())
+                }
+                if (topPicksFile.exists()) {
+                    topPicks = json.decodeFromString(ListSerializer(TopPick.serializer()), topPicksFile.readText())
                 }
                 songsFolder.listFiles().orEmpty().forEach { file ->
                     runCatching {
@@ -164,6 +170,20 @@ object SubsonicLibraryCache {
             write(genresFile, encode(values, String.serializer()))
         }
     }
+
+    /**
+     * The last Top Picks row the server answered with, so the shelf opens
+     * before the server does and stands in when it never answers. Replaced
+     * by every successful read, whatever rotation named it.
+     */
+    suspend fun storeTopPicks(rows: List<TopPick>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            topPicks = rows
+            write(topPicksFile, encode(rows, TopPick.serializer()))
+        }
+    }
+
+    fun cachedTopPicks(): List<TopPick> = topPicks
 
     suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
         lock.withLock {

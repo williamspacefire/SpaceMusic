@@ -436,7 +436,7 @@ object SubsonicRepository {
     }
 
     /** The page as the cache can build it, or null when it holds nothing by this id. */
-    private suspend fun detailPageFromCache(browseId: String): DetailPage? {
+    suspend fun detailPageFromCache(browseId: String): DetailPage? {
         SubsonicLibraryCache.ensureLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
         val subsonic = client() ?: return null
@@ -1464,7 +1464,7 @@ object SubsonicRepository {
 
                 // Dealt out rather than grouped, so the row never runs four
                 // moods or three releases in a row as it scrolls.
-                deal(
+                val dealt = deal(
                     newFrom,
                     stations,
                     listOf(station(TopPickKind.PERSONAL_STATION, "My Supermix", supermixSpec(artists))),
@@ -1479,6 +1479,10 @@ object SubsonicRepository {
                     ),
                     listOf(station(TopPickKind.DISCOVERY_STATION, "Discover Mix", "random")),
                 )
+                // Kept for the next open: the shelf reads it before the server
+                // is asked, whatever rotation named it.
+                SubsonicLibraryCache.storeTopPicks(dealt)
+                dealt
             }
         }.getOrDefault(emptyList())
     }
