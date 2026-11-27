@@ -44,6 +44,9 @@ import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.AudioCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -872,6 +875,33 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // point is not being YouTube. Left unmeasured, as a party leaves every
         // track — see [SourceResolver.MIX_PARAM].
         if (SourceResolver.isPickedAddonRow(playbackUri)) return null
+        // A library track is measured from the server's own file: fetched
+        // whole, to disk, so the decoder can seek the regions it measures —
+        // the same request playback makes, read in one go. While it fetches
+        // the answer is null, and the analysis waits, exactly as it once
+        // waited on a YouTube match.
+        if (SubsonicRepository.owns(trackId)) {
+            sourceAnalysisUris[trackId]?.let { return it }
+            if (trackId in sourceResolutionAttempted) return null
+            if (!sourceResolutions.add(trackId)) return null
+            sourceResolutionScope.launch {
+                try {
+                    val file = downloadForAnalysis(trackId)
+                    if (file != null) {
+                        sourceAnalysisUris[trackId] = Uri.fromFile(file)
+                        Log.d(TAG, "Automix analysis for $trackId will use the server's file")
+                    } else {
+                        Log.d(TAG, "No server file for Automix analysis of $trackId")
+                    }
+                } catch (error: Throwable) {
+                    Log.d(TAG, "Server file failed for Automix analysis of $trackId: ${error.message}")
+                } finally {
+                    sourceResolutionAttempted.add(trackId)
+                    sourceResolutions.remove(trackId)
+                }
+            }
+            return null
+        }
         // Nor YouTube's Opus while YouTube is out as a source of audio — the
         // listener's library is all that is read, here as in playback. The
         // source's own stream is what gets measured, or the track goes
@@ -898,6 +928,44 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             }
         }
         return null
+    }
+
+    /**
+     * The server's file for one library track, as a local copy for the
+     * analyser to measure: an MP3 the server transcodes, read whole so the
+     * decoder can seek it. The folder keeps the last few — each analysis
+     * reads its file several times, and the next track's download drops the
+     * oldest. Null when the server cannot be reached or asked.
+     */
+    private val ANALYSIS_FOLDER = "automix-analysis"
+    private val ANALYSIS_FILES = 4
+
+    private suspend fun downloadForAnalysis(trackId: String): File? = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = SubsonicRepository.shareStreamUrl(trackId) ?: return@runCatching null
+            val folder = File(context.cacheDir, ANALYSIS_FOLDER).apply { mkdirs() }
+            folder.listFiles()
+                ?.sortedBy { it.lastModified() }
+                ?.dropLast(ANALYSIS_FILES - 1)
+                ?.forEach { it.delete() }
+            val file = File(folder, "${trackId.hashCode()}.mp3")
+            com.music.bitchord.data.Http.client.newCall(
+                okhttp3.Request.Builder().url(url).build(),
+            ).execute().use { delivered ->
+                check(delivered.isSuccessful) { "HTTP ${delivered.code}" }
+                delivered.body?.byteStream()?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                } ?: return@runCatching null
+            }
+            if (file.length() > 0) file else {
+                file.delete()
+                null
+            }
+        }.onFailure {
+            if (it !is kotlinx.coroutines.CancellationException) {
+                Log.d(TAG, "Server audio fetch for $trackId failed: ${it.message}")
+            }
+        }.getOrNull()
     }
 
     private suspend fun findYouTubeMatch(target: TrackMatcher.Target): com.music.bitchord.data.model.Song? {
