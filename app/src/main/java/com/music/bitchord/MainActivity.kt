@@ -2723,6 +2723,8 @@ private fun BitChordApp(
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
             signedIn = signedIn,
+            // A configured library stars its own tracks with no account at all.
+            canLike = signedIn || SourceRegistry.hasLibrary(),
             likeStatus = likeStatusOf(song),
             onToggleLike = { toggleLikeOf(song) },
             // The service owns both the queue and the Shuffle state. Keeping

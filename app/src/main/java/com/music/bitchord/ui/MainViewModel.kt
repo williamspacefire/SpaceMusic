@@ -1608,6 +1608,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         startSuggestPipeline()
         startTypeaheadMediaPipeline()
         loadHome()
+        // Which library tracks are already starred, so their hearts are full
+        // from the first frame rather than after the Library tab's first
+        // open. Waits for the registry, which opens off the main thread.
+        viewModelScope.launch {
+            SourceRegistry.configs.first { it.isNotEmpty() }
+            if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+                loadLibrary()
+            }
+        }
         // Explore waits for its tab (see [onExploreShown]): its category list
         // and the dozen-odd artwork browses after it went out at launch with
         // Home's own requests, to the same host, for a page not yet opened.

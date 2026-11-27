@@ -62,6 +62,7 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.ROW_ART_PX
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.webdav.WebDavUploads
 import com.music.bitchord.download.DownloadState
@@ -208,7 +209,11 @@ fun SongActionsMenu(
         // group is empty doesn't end on a stray line.
         var drawnAny = false
         fun startsGroup(): Boolean = drawnAny.also { drawnAny = true }
-        val canRate = isOffline || signedIn
+        // A library track's star is the server's own, as a device file's is
+        // the device's: neither is a YouTube rating, so neither needs the
+        // account. See [SubsonicRepository.toggleStar].
+        val isLibrary = !isOffline && SubsonicRepository.owns(song.videoId)
+        val canRate = isOffline || signedIn || isLibrary
         val shareAction = onShare?.takeIf { !isOffline }
 
         // Leads with the actions it is opened for most, as tiles: the rating

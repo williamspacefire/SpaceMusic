@@ -879,6 +879,12 @@ fun NowPlayingScreen(
     autoplayEnabled: Boolean,
     signedIn: Boolean,
     accountName: String?,
+    /**
+     * Whether the star may be drawn. [signedIn] on its own: the star is a
+     * YouTube rating, which needs the account — unless the app's catalogue is
+     * a library of the listener's own, whose star is the server's.
+     */
+    canLike: Boolean = signedIn,
     likeStatus: LikeStatus,
     onToggleLike: () -> Unit,
     onPlayPause: () -> Unit,
@@ -2534,6 +2540,7 @@ fun NowPlayingScreen(
                                     song = song,
                                     infoTransition = infoTransition,
                                     signedIn = signedIn,
+                                    canLike = canLike,
                                     likeStatus = likeStatus,
                                     showRevertCue = showRevertCue,
                                     onToggleLike = onToggleLike,
@@ -4259,7 +4266,7 @@ fun NowPlayingScreen(
                                 hazeState = playerHaze,
                                 overlayOpen = { overlayOpen.value },
                             ) {
-                                if (signedIn || song.localUri != null) {
+                                if (canLike || song.localUri != null) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
                                         icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,

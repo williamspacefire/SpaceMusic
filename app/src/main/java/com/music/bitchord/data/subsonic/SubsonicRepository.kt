@@ -856,7 +856,10 @@ object SubsonicRepository {
         val subsonic = source.client() ?: return false
         return runCatching {
             if (likedNow) subsonic.star(listOf(trackId)) else subsonic.unstar(listOf(trackId))
+            TrackLog.d(TAG, "${if (likedNow) "starred" else "unstarred"} $trackId on the server")
             true
+        }.onFailure {
+            TrackLog.w(TAG, "${if (likedNow) "star" else "unstar"} of $trackId failed: ${it.message}")
         }.getOrDefault(false)
     }
 
