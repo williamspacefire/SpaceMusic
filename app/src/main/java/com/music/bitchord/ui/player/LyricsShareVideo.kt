@@ -19,6 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -27,6 +28,7 @@ import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
 import com.music.bitchord.playback.AudioCache
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -298,6 +300,14 @@ private class ShareAudio(val factory: DataSource.Factory, val uri: Uri, val time
  * is, and has no audio when nothing matches. See [AudioCache.opusShareSource].
  */
 private suspend fun shareOpusFor(song: Song): Pair<DataSource.Factory, Uri>? {
+    // A track of the listener's own library is cut from the listener's own
+    // server, as it is played from. Matching it on YouTube first — the way
+    // every other non-YouTube row is read — fetched YouTube's audio for a
+    // file the listener owns, under a read the YouTube switch let through.
+    if (SubsonicRepository.owns(song.videoId)) {
+        val url = SubsonicRepository.shareStreamUrl(song.videoId) ?: return null
+        return DefaultHttpDataSource.Factory() to Uri.parse(url)
+    }
     val id = youTubeIdOf(song) ?: return null
     return AudioCache.opusShareSource(id)
 }

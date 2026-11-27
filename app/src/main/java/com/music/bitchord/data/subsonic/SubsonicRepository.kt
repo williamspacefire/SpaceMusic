@@ -1273,6 +1273,7 @@ object SubsonicRepository {
     private fun isAnArtist(name: String): Boolean =
         name.trim().trim('[', ']').lowercase() !in NOT_AN_ARTIST
 
+    private const val SHARE_KBPS = 320
     private const val MIX_ROWS = 40
     private const val ALBUMS_PER_MIX = 10
     private const val ARTIST_MIXES = 8
@@ -1381,6 +1382,19 @@ object SubsonicRepository {
                 ).joinToString(" · "),
             )
         }.getOrNull()
+    }
+
+    /**
+     * A direct, playable URL for one of this library's tracks, transcoded by
+     * the server to MP3 — for a reader that has to decode whatever the
+     * library holds, where a FLAC or an exotic codec would not be guaranteed
+     * to. The lyrics share video cuts its audio from this, as playback's own
+     * stream comes from the same place.
+     */
+    suspend fun shareStreamUrl(videoId: String): String? {
+        val (source, trackId) = sourceOf(videoId) ?: return null
+        val subsonic = source.client() ?: return null
+        return runCatching { subsonic.streamUrl(trackId, SHARE_KBPS, "mp3") }.getOrNull()
     }
 
     /**
