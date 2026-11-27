@@ -723,6 +723,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * registered, and people tap again.
      */
     fun setLike(videoId: String, status: LikeStatus) {
+        // A library track's heart is the server's own star — no YouTube
+        // account is involved, so the sign-in gate below is not this call's
+        // to enforce. [LikeState] paints it immediately either way, exactly
+        // as the YouTube path does. [SubsonicRepository.owns] rather than a
+        // bare parse: a `src:` key minted by any source parses, and another
+        // source's track must not star itself against the music server.
+        if (SubsonicRepository.owns(videoId)) {
+            val previous = likeStatusOf(videoId)
+            if (previous == status) return
+            LikeState.set(videoId, status)
+            libraryStale = true
+            viewModelScope.launch {
+                val held = SubsonicRepository.toggleStar(videoId, status == LikeStatus.LIKE)
+                if (held) {
+                    // An unstar leaves the Liked row at once, as the YouTube
+                    // path's un-like does; the refetch will agree with the
+                    // server either way.
+                    if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
+                } else {
+                    LikeState.set(videoId, previous)
+                }
+            }
+            return
+        }
         if (!requireSignIn()) return
         val previous = likeStatusOf(videoId)
         if (previous == status) return
@@ -2621,24 +2645,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 // The Subsonic catalogue's own search: the library's rows
-                // first — what the listener owns is the answer they are
-                // looking for — in the same result shapes the page already
-                // renders. YouTube still answers below through substitution
-                // when a queued row turns out to be a YouTube id.
+                // — what the listener owns is the answer they are looking
+                // for — in the same result shapes the page already renders.
+                // YouTube answers only with what it is still asked for here:
+                // artists and albums as pages to open, never a track, because
+                // its streams are not played while the library stands in.
                 if (AppSettings.catalogueMode.value.isSubsonic &&
                     SubsonicRepository.activeSource() != null &&
-                    request.filter in setOf(SearchFilter.ALL, SearchFilter.SONGS)
+                    !request.filter.requiresAuth
                 ) {
-                    val subsonicRows = SubsonicRepository.search(request.query)
+                    val libraryRows = SubsonicRepository.search(request.query)
                         .getOrDefault(emptyList())
+                    val rows = libraryRows.ifEmpty { metadataOnly(request.query, request.filter) }
                     if (request.requestId != newestRequestId.get()) return@collectLatest
-                    if (subsonicRows.isNotEmpty()) {
-                        _results.value = UiState.Success(subsonicRows)
-                        return@collectLatest
+                    _results.value = if (rows.isEmpty()) {
+                        UiState.Error(text(R.string.no_results))
+                    } else {
+                        UiState.Success(rows)
                     }
-                    // An empty library answer falls through to YouTube's,
-                    // which is the mode's promise: the fallback for what the
-                    // server doesn't hold.
+                    return@collectLatest
                 }
 
                 // Search is YouTube's alone. A module is a *substitution*
@@ -2662,6 +2687,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     onFailure = { failure -> UiState.Error(failure.friendly()) },
                 )
             }
+    }
+
+    /**
+     * YouTube's artists and albums for a query, with every track left out.
+     *
+     * Metadata for the library's catalogue: an artist or an album the server
+     * doesn't hold still has a page to open, and its track list plays from the
+     * server wherever it holds the songs.
+     */
+    private suspend fun metadataOnly(query: String, filter: SearchFilter): List<SearchResult> {
+        val wanted = when (filter) {
+            SearchFilter.ALL, SearchFilter.ALBUMS, SearchFilter.ARTISTS -> filter
+            else -> return emptyList()
+        }
+        return YtMusicRepository.searchPage(query, wanted, anonymous = false)
+            .getOrNull()
+            ?.rows
+            .orEmpty()
+            .filterIsInstance<SearchResult.Browse>()
+            .filter { it.item.type == BrowseType.ALBUM || it.item.type == BrowseType.ARTIST }
     }
 
     /**
@@ -2720,6 +2765,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .debounce(SUGGEST_DEBOUNCE_MS)
             .collectLatest { input ->
                 if (!stillWanted(input)) return@collectLatest
+                // With YouTube off its suggestion endpoint is off with it —
+                // the raw query stands in, and the library's own rows answer
+                // in the typeahead below. No completions are worth a call the
+                // listener has switched off.
+                if (!SourceRegistry.youtubeEnabled()) {
+                    _suggestions.value = listOf(input)
+                    return@collectLatest
+                }
                 val fetched = YtMusicRepository.searchSuggestions(input).getOrNull()
                     ?: return@collectLatest
                 // Asked again on the way back; the field is live throughout.
@@ -2750,6 +2803,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // typeahead dropdown under an already-committed search.
                 if (searchSubmitted) {
                     _typeaheadResults.value = emptyList()
+                    return@collectLatest
+                }
+                // The catalogue answers while it is Subsonic: its rows are
+                // the live suggestions, the same ones a submitted search
+                // would land on. YouTube's typeahead is not consulted, since
+                // what it suggests are its own streams.
+                if (AppSettings.catalogueMode.value.isSubsonic &&
+                    SubsonicRepository.activeSource() != null
+                ) {
+                    val libraryRows = SubsonicRepository.search(input).getOrDefault(emptyList())
+                    if (_query.value != input) {
+                        _typeaheadResults.value = emptyList()
+                        return@collectLatest
+                    }
+                    _typeaheadResults.value = libraryRows.take(TYPEAHEAD_MAX_RESULTS)
                     return@collectLatest
                 }
                 val result = YtMusicRepository.searchTypeahead(input).getOrNull()
@@ -3248,6 +3316,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         title = page.title.ifBlank { existing.title },
                         subtitle = page.subtitle.ifBlank { existing.subtitle },
                         description = page.description,
+                        monthlyListenerCount = page.monthlyListenerCount,
+                        subscriberCountText = page.subscriberCountText,
                     )
                 } else {
                     existing

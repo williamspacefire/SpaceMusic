@@ -29,14 +29,41 @@ import com.music.bitchord.data.sources.SourceTrackKeys
 object SubsonicSongs {
 
     /**
-     * The packed id of one track, on one server, as the app's rows carry it.
-     *
-     * Delegates to [SourceTrackKeys] shape by way of the registry's own
-     * minter — kept as a named function here so the call sites read as
-     * "a Subsonic row's packed id" rather than "a source key", and so the
-     * [parsePackedId] inverse lives beside it.
+     * How a Subsonic entity rides the app's browse ids. Prefixed so the
+     * detail router can tell a Subsonic page from a YouTube one, the same
+     * way `VL` marks a YouTube playlist — and declared here, on the row
+     * conversion, so a track's own [Song.artistId]/[Song.albumId] carry
+     * routable ids from the moment the row is built. The long-press menu
+     * opens those pages straight off the row; an unprefixed server id would
+     * fall through the router to YouTube and die as a browse that can't
+     * answer.
      */
-    fun packedId(serverId: String, trackId: String) = SourceTrackKeys.PREFIX + serverId + SourceTrackKeys.SEPARATOR + trackId
+    const val ALBUM_PREFIX = "ndal:"
+    const val ARTIST_PREFIX = "ndar:"
+    const val PLAYLIST_PREFIX = "ndpl:"
+    const val GENRE_PREFIX = "ndgn:"
+    const val MOOD_PREFIX = "ndmo:"
+
+    fun albumBrowseId(id: String) = ALBUM_PREFIX + id
+    fun artistBrowseId(id: String) = ARTIST_PREFIX + id
+    fun playlistBrowseId(id: String) = PLAYLIST_PREFIX + id
+    fun genreBrowseId(genre: String) = GENRE_PREFIX + genre
+    fun moodBrowseId(mood: String) = MOOD_PREFIX + mood
+
+    /** Whether a browse id names something a Subsonic repository can open. */
+    fun isSubsonicBrowseId(browseId: String): Boolean =
+        browseId.startsWith(ALBUM_PREFIX) ||
+            browseId.startsWith(ARTIST_PREFIX) ||
+            browseId.startsWith(PLAYLIST_PREFIX) ||
+            browseId.startsWith(GENRE_PREFIX) ||
+            browseId.startsWith(MOOD_PREFIX)
+
+    /**
+     * The packed id of one track, on one server, as the app's rows carry it —
+     * the shared `src:` form every source uses (see [SourceTrackKeys]).
+     */
+    fun packedId(serverId: String, trackId: String) =
+        SourceTrackKeys.PREFIX + serverId + SourceTrackKeys.SEPARATOR + trackId
 
     /**
      * The `(serverId, trackId)` inside a packed id, or null for anything
@@ -66,10 +93,12 @@ object SubsonicSongs {
         durationText = row.duration.takeIf { it > 0 }?.let { formatDuration(it) },
         artists = row.artist
             ?.takeIf { it.isNotBlank() }
-            ?.let { listOf(ArtistRef(name = it, browseId = row.artistId)) }
+            ?.let { name -> listOf(ArtistRef(name = name, browseId = row.artistId?.let(::artistBrowseId))) }
             ?: emptyList(),
-        artistId = row.artistId,
-        albumId = row.albumId,
+        // Prefixed so the row's own menu opens the library's pages — see
+        // the browse-id builders above.
+        artistId = row.artistId?.let(::artistBrowseId),
+        albumId = row.albumId?.let(::albumBrowseId),
         albumName = row.album,
         trackNumber = row.track,
         isExplicit = row.explicitStatus?.let { status ->

@@ -28,6 +28,7 @@ import com.music.bitchord.data.SongInfo
 import com.music.bitchord.data.SongInfoRepository
 import com.music.bitchord.data.compactCount
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 
@@ -50,6 +51,15 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
     val info by produceState<SongInfo?>(null, song, retry) {
         value = null
         value = SongInfoRepository.load(song)
+    }
+    // A library track's facts are the server's own — play count, year, genre,
+    // the stored file's format — and no YouTube page has them. Loaded beside
+    // [info], which for a `src:` id answers instantly with the album only.
+    val libraryTrack = remember(song.videoId) { SubsonicRepository.owns(song.videoId) }
+    val libraryFacts by produceState<LibraryFacts?>(null, song, retry) {
+        if (!libraryTrack) return@produceState
+        value = null
+        value = LibraryFacts(SubsonicRepository.songInfo(song.videoId), loaded = true)
     }
     val creditsScroll = rememberScrollState()
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -97,7 +107,9 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
             AlertRule()
             val surface = MaterialTheme.colorScheme.surface
             SubcomposeLayout(Modifier.fillMaxWidth()) { constraints ->
-                val rowsHeight = subcompose("rows") { SongInfoStandardRows(info, song) }
+                val rowsHeight = subcompose("rows") {
+                    if (libraryTrack) SongInfoLibraryRows(libraryFacts, song) else SongInfoStandardRows(info, song)
+                }
                     .first().measure(constraints).height
                 val body = subcompose("content") {
                     Box(Modifier.fillMaxWidth().height(rowsHeight.toDp())) {
@@ -119,7 +131,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
                                     }
                                 },
                         ) {
-                            SongInfoStandardRows(info, song)
+                            if (libraryTrack) SongInfoLibraryRows(libraryFacts, song) else SongInfoStandardRows(info, song)
                             info?.credits?.takeIf { it.isNotEmpty() }?.forEach { credit ->
                                 AlertRule(Modifier.padding(start = 16.dp))
                                 SongInfoCreditRow(role = credit.role, names = credit.text)
@@ -152,6 +164,37 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
                 AlertRule()
             }
             AlertAction(label = stringResource(R.string.done), emphasised = true, onClick = onDismiss)
+        }
+    }
+}
+
+/** The server's own answer about one of its tracks, and whether it came back. */
+private data class LibraryFacts(val facts: SubsonicRepository.SongFacts?, val loaded: Boolean)
+
+/**
+ * The rows a library track shows: the facts the server holds about its own
+ * file — where it sits, how often it has played, what it is stored as — in
+ * the same hairline rhythm as [SongInfoStandardRows]. While [state] is null
+ * the rows spin, exactly as the YouTube ones do while their page loads.
+ */
+@Composable
+private fun SongInfoLibraryRows(state: LibraryFacts?, song: Song) {
+    val unavailable = stringResource(R.string.song_info_unavailable)
+    val facts = state?.facts
+    val rows = listOf(
+        R.string.song_info_album to (facts?.album ?: song.albumName),
+        R.string.song_info_year to facts?.year?.toString(),
+        R.string.song_info_genre to facts?.genre,
+        R.string.song_info_plays to facts?.playCount?.let { count -> compactCount(count.toString()) },
+        R.string.song_info_format to facts?.format,
+    )
+    Column {
+        rows.forEachIndexed { index, (label, value) ->
+            if (index > 0) AlertRule(Modifier.padding(start = 16.dp))
+            SongInfoRow(
+                label = stringResource(label),
+                value = value ?: unavailable.takeIf { state?.loaded == true },
+            )
         }
     }
 }

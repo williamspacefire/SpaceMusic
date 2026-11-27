@@ -37,6 +37,7 @@ import com.music.bitchord.data.innertube.AndroidStreamHooks
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.stats.ArtistFacts
@@ -120,6 +121,15 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // nothing that runs after startup can see any of them half open.
         val backgroundInit = thread(name = "startup-init") {
             SourceRegistry.init(this, authStore)
+            // A configured library is the catalogue with nothing to switch
+            // back to: YouTube's browsable pages list its own streams, and
+            // those are no longer played — see SourceRegistry.youtubeEnabled.
+            // ...and the welcome screen, whose whole offer is signing in to
+            // YouTube, has nothing left to ask a listener who has a server.
+            if (SourceRegistry.hasLibrary()) {
+                AppSettings.setCatalogueMode(CatalogueMode.SUBSONIC)
+                AppSettings.setOnboardingComplete()
+            }
             AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
             // belong in a cache AudioCache's own limit and eviction policy were

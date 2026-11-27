@@ -238,7 +238,11 @@ fun SourcesScreen(
             // under a second heading would break the one thing this screen is
             // for.
             val addons = configs.filter { it.kind.isUserAdded }
+            // No YouTube row while a library stands in for it: the row's only
+            // control was its switch, and that is no longer the listener's to
+            // flip — see [SourceRegistry.youtubeEnabled].
             val fixed = configs.filterNot { it.kind.isUserAdded }
+                .filterNot { it.kind == SourceKind.YOUTUBE && !SourceRegistry.youtubeEnabled() }
                 .sortedBy { it.kind.rank }
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =
@@ -261,34 +265,12 @@ fun SourcesScreen(
                         // change, so a tap on them would open an empty editor.
                         onClick = if (config.kind.needsServer) ({ onEditSource(config) }) else null,
                         onChooseQuality = { onChooseSourceQuality(config) },
-                        // YouTube gets no switch until another catalogue can
-                        // stand in for it — see [SourceRegistry.setEnabled]
-                        // for the policy. Once a complete Subsonic library is
-                        // configured, the switch appears and "off" means off:
-                        // YouTube is out of the substitution walk entirely and
-                        // the library is all that plays.
-                        onToggle = if (config.kind == SourceKind.YOUTUBE && !SourceRegistry.youtubeDisablable()) {
-                            null
-                        } else {
-                            ({ enabled ->
-                                if (config.kind == SourceKind.JIOSAAVN && enabled && !config.enabled) {
-                                    onConfirmJioSaavn()
-                                } else {
-                                    SourceRegistry.setEnabled(config.id, enabled)
-                                    // Taking YouTube out is a statement about
-                                    // the whole app, not only the stream walk:
-                                    // the browsable screens that were drawing
-                                    // on it move to the library that replaces
-                                    // it, and back out when YouTube returns.
-                                    if (config.kind == SourceKind.YOUTUBE) {
-                                        if (enabled) {
-                                            AppSettings.setCatalogueMode(CatalogueMode.YOUTUBE)
-                                        } else {
-                                            AppSettings.setSubsonicCatalogue()
-                                        }
-                                    }
-                                }
-                            })
+                        onToggle = { enabled ->
+                            if (config.kind == SourceKind.JIOSAAVN && enabled && !config.enabled) {
+                                onConfirmJioSaavn()
+                            } else {
+                                SourceRegistry.setEnabled(config.id, enabled)
+                            }
                         },
                         handle = handle,
                     )
@@ -325,51 +307,6 @@ fun SourcesScreen(
 
             RowDivider()
             AddSubsonicRow(onClick = onAddSubsonic)
-
-            // The catalogue switch: which server's shelves, search results
-            // and library the app draws. Offered only once a Subsonic source
-            // exists — a switch that pointed at nothing would be the one
-            // control on this screen that could turn the app blank.
-            val subsonicReady = configs.any { it.kind == SourceKind.SUBSONIC && it.enabled && it.isComplete }
-            if (subsonicReady) {
-                val catalogue by AppSettings.catalogueMode.collectAsStateWithLifecycle()
-                RowDivider()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 60.dp)
-                        .padding(horizontal = ROW_INSET, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = SfIcons.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.size(ICON_SIZE),
-                    )
-                    Spacer(Modifier.width(ICON_GAP))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.subsonic_catalogue),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = stringResource(R.string.subsonic_catalogue_detail),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                        )
-                    }
-                    IosSwitch(
-                        checked = catalogue.isSubsonic,
-                        onCheckedChange = { wanted ->
-                            if (wanted) AppSettings.setSubsonicCatalogue()
-                            else AppSettings.setCatalogueMode(CatalogueMode.YOUTUBE)
-                        },
-                    )
-                }
-            }
         }
 
         // A personal library rather than a catalogue in the order above: it

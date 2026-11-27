@@ -39,6 +39,7 @@ import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AutomixPerformanceMode
 import com.music.bitchord.data.sources.SourceResolver
+import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.AudioCache
 import kotlinx.coroutines.CoroutineScope
@@ -871,6 +872,11 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // point is not being YouTube. Left unmeasured, as a party leaves every
         // track — see [SourceResolver.MIX_PARAM].
         if (SourceResolver.isPickedAddonRow(playbackUri)) return null
+        // Nor YouTube's Opus while YouTube is out as a source of audio — the
+        // listener's library is all that is read, here as in playback. The
+        // source's own stream is what gets measured, or the track goes
+        // unmeasured when it will not decode.
+        if (!SourceRegistry.youtubeEnabled()) return playbackUri
         sourceAnalysisUris[trackId]?.let { return it }
         if (trackId in sourceResolutionAttempted) return null
         if (!sourceResolutions.add(trackId)) return null

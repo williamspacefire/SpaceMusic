@@ -256,6 +256,10 @@ object SourceRegistry {
     fun active(): List<MusicSource> {
         val unverified = AddonAuth.standingRefusal() != null
         return enabledConfigs(configs.value)
+            // YouTube is no source at all while a library stands in for it —
+            // not for playback, not for downloads, not as the last leg of a
+            // fallback. See [youtubeEnabled].
+            .filterNot { it.kind == SourceKind.YOUTUBE && !youtubeEnabled() }
             // Not in the walk at all while it would be refused anyway: an addon
             // that asked for a lossless output costs nothing — not even a timed
             // out search — while there isn't one. See [SourceConfig.checkValidLossless].
@@ -474,37 +478,40 @@ object SourceRegistry {
      */
     fun setEnabled(configId: String, enabled: Boolean) {
         val target = config(configId) ?: return
-        if (!enabled && target.kind == SourceKind.YOUTUBE && !youtubeDisablable()) return
         publish(configs.value.map { if (it.id == configId) it.copy(enabled = enabled) else it })
     }
 
     /**
-     * Whether the YouTube row may show its off position: some complete
-     * catalogue other than YouTube is configured, enabled, and can serve as
-     * the app's whole library.
+     * Whether a complete Subsonic library is configured and switched on.
      *
-     * Read live by the sources screen (which draws the switch only when this
-     * says yes) and by [setEnabled] (which enforces the same rule for any
-     * caller that sets the flag directly).
+     * Not a row on the sources screen but a fact about the app: a listener
+     * who has pointed it at their own server has a catalogue of their own,
+     * and from that moment YouTube stops being a source of audio here.
      */
-    fun youtubeDisablable(): Boolean =
+    fun hasLibrary(): Boolean =
         configs.value.any { it.kind == SourceKind.SUBSONIC && it.enabled && it.isComplete }
 
     /**
-     * Whether YouTube's own streams and catalogue may be reached right now.
+     * Whether YouTube's own streams may be reached right now.
      *
-     * This is the user's switch ([setEnabled]), not an outage or a ceiling: it
-     * says the listener took YouTube out of the app on purpose — leaving their
-     * own library as the whole catalogue — and every path that would quietly
-     * hand YouTube a request has to ask here first, or the switch would be a
-     * label rather than an off.
+     * No, for as long as [hasLibrary] holds — with no switch to flip back.
+     * The earlier arrangement made this the user's toggle, and it failed two
+     * ways: the toggle was easy to leave on without noticing, and with it on
+     * a track the library didn't hold in the exact shape asked for was handed
+     * to YouTube and played from there, on an app meant to play only the
+     * library. So the rule is not a setting any more: a configured library
+     * is the whole of the audio, and YouTube keeps only the work it is still
+     * asked for — metadata and popularity rankings, which never open a
+     * stream. Every path that would hand YouTube a request asks here first.
      *
      * An unread registry (before [init]) answers yes: the startup sequence
      * must not treat half-open state as "no YouTube anywhere".
      */
     fun youtubeEnabled(): Boolean =
-        !::prefs.isInitialized ||
-            configs.value.firstOrNull { it.kind == SourceKind.YOUTUBE }?.enabled ?: true
+        !::prefs.isInitialized || (!hasLibrary() && youTubeConfigEnabled())
+
+    private fun youTubeConfigEnabled(): Boolean =
+        configs.value.firstOrNull { it.kind == SourceKind.YOUTUBE }?.enabled ?: true
 
     /**
      * Puts the addons in [orderedIds], which is the order they will be asked in.

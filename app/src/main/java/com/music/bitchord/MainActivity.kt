@@ -289,6 +289,7 @@ import com.music.bitchord.ui.components.backdrop.backdrops.snapshotBackdropSourc
 import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.ui.components.ChoiceAlert
 import com.music.bitchord.ui.components.ListenBrainzTokenAlert
@@ -2059,7 +2060,7 @@ private fun BitChordApp(
         val session = controller ?: return@LaunchedEffect
         when (request) {
             is LinkRequest.Track -> {
-                val song = YtMusicRepository.trackLinks(request.videoId).getOrNull()
+                val song = trackLinksOf(request.videoId)
                 if (song == null) {
                     Toast.makeText(
                         context,
@@ -2594,7 +2595,7 @@ private fun BitChordApp(
         val current = player.song ?: return@LaunchedEffect
         if (current.albumId != null && current.artistId != null) return@LaunchedEffect
         linksLoading = true
-        links = YtMusicRepository.trackLinks(current.videoId).getOrNull()
+        links = trackLinksOf(current.videoId)
         linksLoading = false
     }
     val playerSong = player.song?.let { current ->
@@ -3571,7 +3572,14 @@ private fun BitChordApp(
                                 isPlaying = player.isPlaying,
                                 title = stringResource(R.string.listen_now),
                                 signedIn = signedIn,
-                                onSignIn = { webSession = WebSessionMode.SIGN_IN },
+                                // No sign-in banner while the catalogue is the
+                                // listener's own server: the account it offers
+                                // is YouTube's, whose audio is not played here.
+                                onSignIn = if (AppSettings.catalogueMode.value.isSubsonic) {
+                                    null
+                                } else {
+                                    { webSession = WebSessionMode.SIGN_IN }
+                                },
                                 onItemClick = { item, shelfTitle ->
                                     val song = shelfSong(item)
                                     // Hoisted because ShelfItem lives in :shared, and
@@ -4528,7 +4536,7 @@ private fun BitChordApp(
             LaunchedEffect(heldSong.videoId, needsLinks) {
                 if (!needsLinks) return@LaunchedEffect
                 menuLinksLoading = true
-                menuLinks = YtMusicRepository.trackLinks(heldSong.videoId).getOrNull()
+                menuLinks = trackLinksOf(heldSong.videoId)
                 menuLinksLoading = false
             }
             val song = menuLinks?.takeIf { needsLinks && it.videoId == heldSong.videoId }?.let { extra ->
@@ -4847,7 +4855,9 @@ private fun BitChordApp(
                     null
                 },
                 upgradeQualityInProgress = fromPlayer && song.videoId in qualityUpgradesInFlight,
-                onToggleAudioVersion = onToggleVersion,
+                // Swapping a library track for YouTube's video of it is a
+                // YouTube stream by another name, so the row goes with the source.
+                onToggleAudioVersion = onToggleVersion.takeIf { SourceRegistry.youtubeEnabled() },
                 isAudioVersion = menuIsAudioVersion,
                 audioVersionMissing = song.videoId in missingVersions,
                 // Hidden outright when there's no real YouTube id behind
@@ -6341,6 +6351,17 @@ private fun BitChordApp(
 private val explainedDownloadExclusions = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
 /** UIKit's sheet curve: leaves at once, settles long — a sheet let go of, not pushed. */
+/**
+ * Where a track's album and artist pages are. The server's own row for one of
+ * its tracks; YouTube's watch page for anything else.
+ */
+private suspend fun trackLinksOf(videoId: String): Song? =
+    if (SubsonicRepository.owns(videoId)) {
+        SubsonicRepository.trackLinks(videoId)
+    } else {
+        YtMusicRepository.trackLinks(videoId).getOrNull()
+    }
+
 private val OnboardingDismissEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 private fun tween(durationMillis: Int) =

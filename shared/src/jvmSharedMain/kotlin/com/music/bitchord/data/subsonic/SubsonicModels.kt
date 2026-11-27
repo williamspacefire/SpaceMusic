@@ -169,6 +169,15 @@ data class SubsonicSong(
     val samplingRate: Int? = null,
     /** Navidrome: explicitness of the track, "t"/"f"/"c" (clean). */
     val explicitStatus: String? = null,
+    /** How many times the library has played this track — the server's own count. */
+    val playCount: Long? = null,
+    /**
+     * When the listener starred this track, as the API's ISO 8601 timestamp —
+     * absent on a track that isn't starred. A date, not a flag: read it as
+     * "starred" by its presence, since a Boolean here would fail the whole
+     * response the first time a starred track came back in one.
+     */
+    val starred: String? = null,
 )
 
 @Serializable

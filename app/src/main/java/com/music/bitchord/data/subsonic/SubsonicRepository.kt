@@ -2,6 +2,10 @@ package com.music.bitchord.data.subsonic
 
 import com.music.bitchord.data.audiomuse.AudioMuseClient
 import com.music.bitchord.data.audiomuse.AudioMuseTrack
+import com.music.bitchord.data.sources.TrackMatcher
+import com.music.bitchord.data.model.SearchFilter
+import com.music.bitchord.data.model.ArtistPage
+import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.subsonic.SubsonicAlbum
 import com.music.bitchord.data.subsonic.SubsonicArtistIndex
@@ -20,6 +24,7 @@ import com.music.bitchord.data.model.ShelfLayout
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SubsonicSource
 import kotlinx.coroutines.async
@@ -113,7 +118,8 @@ object SubsonicRepository {
                                     title = row.title,
                                     subtitle = row.artist.orEmpty(),
                                     thumbnailUrl = row.coverArt?.let { subsonic.coverArtUrl(it) },
-                                    videoId = null,
+                                    // The packed id, or the row taps into nothing.
+                                    videoId = SubsonicSongs.packedId(key, row.id),
                                     browseId = null,
                                 )
                             },
@@ -250,18 +256,27 @@ object SubsonicRepository {
             ?: throw NoSuchElementException("artist not found")
         val info = runCatching { subsonic.artistInfo(artist.id) }.getOrNull()
         val albums = artist.album
-        // The API has no per-artist song list beyond the albums, so the
-        // first album's tracks in release order are the page's song rows —
-        // the artist's own catalogue, from where a listener would start.
-        val songs = albums.firstOrNull()
-            ?.let { first -> subsonic.album(first.id)?.song.orEmpty() }
-            .orEmpty()
-            .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+        // YouTube still knows one thing the server doesn't: which of an
+        // artist's songs are the popular ones. Its ranking is read here and
+        // answered with the library's own rows, so the order is YouTube's
+        // and every track on the page is the server's — see [artistMetadata].
+        val metadata = artistMetadata(artist, subsonic, key)
+        val songs = metadata?.popular.orEmpty()
+            // With no ranking to show, the first album's tracks in release
+            // order are the page's song rows — the API has no per-artist
+            // song list beyond the albums.
+            .ifEmpty {
+                albums.firstOrNull()
+                    ?.let { first -> subsonic.album(first.id)?.song.orEmpty() }
+                    .orEmpty()
+                    .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+            }
         return DetailPage(
             browseId = browseId,
             title = artist.name,
-            subtitle = "${artist.albumCount} albums",
+            subtitle = metadata?.monthlyListenerCount ?: "${artist.albumCount} albums",
             thumbnailUrl = artist.artistImageUrl
+                ?: metadata?.thumbnailUrl
                 ?: artist.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
             songs = UiState.Success(songs),
             type = BrowseType.ARTIST,
@@ -283,9 +298,66 @@ object SubsonicRepository {
                     ),
                 )
             },
-            description = info?.biography,
+            description = info?.biography ?: metadata?.description,
+            monthlyListenerCount = metadata?.monthlyListenerCount,
         )
     }
+
+    /** What YouTube adds to a library artist's page. */
+    private data class ArtistMetadata(
+        val popular: List<Song>,
+        val thumbnailUrl: String?,
+        val description: String?,
+        val monthlyListenerCount: String?,
+    )
+
+    /**
+     * The artist's popular ranking, as the library's own tracks.
+     *
+     * YouTube's artist page lists its songs most-played first. Each of them is
+     * matched — by [TrackMatcher], on title, artist and length — against the
+     * server's songs by the same artist, and only the ones held are kept, in
+     * YouTube's order. A track the library lacks is left out rather than
+     * shown as a YouTube row that could not play. Nothing here opens a
+     * stream; it is the metadata YouTube is still asked for.
+     */
+    private suspend fun artistMetadata(
+        artist: SubsonicArtist,
+        subsonic: SubsonicClient,
+        key: String,
+    ): ArtistMetadata? = runCatching {
+        val page = youtubeArtistPage(artist.name) ?: return@runCatching null
+        val byArtist = runCatching {
+            subsonic.search(artist.name, songCount = 200, artistCount = 0, albumCount = 0).song
+                .filter { it.artistId == artist.id }
+        }.getOrDefault(emptyList())
+        val rows = byArtist.map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+        val popular = page.songs.take(ARTIST_POPULAR_LIMIT)
+            .mapNotNull { hit -> TrackMatcher.best(rows, TrackMatcher.targetOf(hit)) }
+            .distinctBy { it.videoId }
+        ArtistMetadata(
+            popular = popular,
+            thumbnailUrl = page.thumbnailUrl,
+            description = page.description,
+            monthlyListenerCount = page.monthlyListenerCount,
+        )
+    }.getOrNull()
+
+    /** The artist's YouTube page, found by name — or null when it has none. */
+    private suspend fun youtubeArtistPage(name: String): ArtistPage? {
+        val browseId = YtMusicRepository.searchPage(name, SearchFilter.ARTISTS)
+            .getOrNull()
+            ?.rows
+            .orEmpty()
+            .filterIsInstance<SearchResult.Browse>()
+            .map { it.item }
+            .firstOrNull { it.title.equals(name, ignoreCase = true) }
+            ?.browseId
+            ?: return null
+        return YtMusicRepository.artistPage(browseId).getOrNull()
+    }
+
+    private const val ARTIST_POPULAR_LIMIT = 20
 
     // ── Search ──────────────────────────────────────────────────────────
 
@@ -518,32 +590,24 @@ object SubsonicRepository {
 
     // ── Ids ─────────────────────────────────────────────────────────────
 
-    /**
-     * How a Subsonic entity rides the app's browse ids. Prefixed so the
-     * detail router can tell a Subsonic page from a YouTube one, the same
-     * way `VL` marks a YouTube playlist.
-     */
-    const val ALBUM_PREFIX = "ndal:"
-    const val ARTIST_PREFIX = "ndar:"
-    const val PLAYLIST_PREFIX = "ndpl:"
-    const val GENRE_PREFIX = "ndgn:"
-    const val MOOD_PREFIX = "ndmo:"
+    // The prefixes and their builders live on the shared row conversion —
+    // see SubsonicSongs — so a track's artistId/albumId are routable from
+    // the moment the row exists. Re-exported here because this object is
+    // what the screens name.
+    val ALBUM_PREFIX = SubsonicSongs.ALBUM_PREFIX
+    val ARTIST_PREFIX = SubsonicSongs.ARTIST_PREFIX
+    val PLAYLIST_PREFIX = SubsonicSongs.PLAYLIST_PREFIX
+    val GENRE_PREFIX = SubsonicSongs.GENRE_PREFIX
+    val MOOD_PREFIX = SubsonicSongs.MOOD_PREFIX
 
-    fun albumBrowseId(id: String) = ALBUM_PREFIX + id
-    fun artistBrowseId(id: String) = ARTIST_PREFIX + id
-    fun playlistBrowseId(id: String) = PLAYLIST_PREFIX + id
-    fun genreBrowseId(genre: String) = GENRE_PREFIX + genre
-    fun moodBrowseId(mood: String) = MOOD_PREFIX + mood
+    fun albumBrowseId(id: String) = SubsonicSongs.albumBrowseId(id)
+    fun artistBrowseId(id: String) = SubsonicSongs.artistBrowseId(id)
+    fun playlistBrowseId(id: String) = SubsonicSongs.playlistBrowseId(id)
+    fun genreBrowseId(genre: String) = SubsonicSongs.genreBrowseId(genre)
+    fun moodBrowseId(mood: String) = SubsonicSongs.moodBrowseId(mood)
+    fun isSubsonicBrowseId(browseId: String) = SubsonicSongs.isSubsonicBrowseId(browseId)
 
-    /** Whether a browse id names something this repository can open. */
-    fun isSubsonicBrowseId(browseId: String): Boolean =
-        browseId.startsWith(ALBUM_PREFIX) ||
-            browseId.startsWith(ARTIST_PREFIX) ||
-            browseId.startsWith(PLAYLIST_PREFIX) ||
-            browseId.startsWith(GENRE_PREFIX) ||
-            browseId.startsWith(MOOD_PREFIX)
-
-    /** The `(serverKey, entity id)` a browse id carries, or null. */
+    /** The entity id a browse id carries, or null. */
     fun entityOf(browseId: String): String? = when {
         browseId.startsWith(ALBUM_PREFIX) -> browseId.removePrefix(ALBUM_PREFIX)
         browseId.startsWith(ARTIST_PREFIX) -> browseId.removePrefix(ARTIST_PREFIX)
@@ -552,6 +616,101 @@ object SubsonicRepository {
         browseId.startsWith(MOOD_PREFIX) -> browseId.removePrefix(MOOD_PREFIX)
         else -> null
     }
+
+    // ── Stars and song facts ─────────────────────────────────────────────
+
+    /**
+     * Whether a row is one of this library's own. A `src:` key minted by any
+     * source parses — see [SubsonicSongs.parsePackedId] — so the key's server
+     * is looked up and asked whether it is an enabled Subsonic one, the same
+     * check the scrobbler and the autoplay seed make.
+     */
+    fun owns(videoId: String): Boolean = sourceOf(videoId) != null
+
+    /**
+     * The source one packed row came from, with the track id its server knows
+     * it by — or null when the row belongs to another kind of source. The row
+     * names its own server rather than falling back to [activeSource], which
+     * is the first enabled one and not necessarily the one this track is on.
+     */
+    private fun sourceOf(videoId: String): Pair<SubsonicSource, String>? {
+        val (serverId, trackId) = SubsonicSongs.parsePackedId(videoId) ?: return null
+        val config = SourceRegistry.config(serverId)
+            ?.takeIf { it.kind == SourceKind.SUBSONIC && it.enabled }
+            ?: return null
+        // The registry's warm instance when it has one — its client is kept,
+        // so cover-art URLs and the connection stay stable — falling back to
+        // a fresh one for a config that has not been published yet.
+        val source = (SourceRegistry.instance(serverId) as? SubsonicSource) ?: SubsonicSource(config)
+        return source to trackId
+    }
+
+    /**
+     * Stars or unstars one of this library's own tracks, on the server it came
+     * from. Answers whether the server took it — the heart on a row paints
+     * straight from this, and LikeState keeps it painted until the library
+     * refetches.
+     */
+    suspend fun toggleStar(videoId: String, likedNow: Boolean): Boolean {
+        val (source, trackId) = sourceOf(videoId) ?: return false
+        val subsonic = source.client() ?: return false
+        return runCatching {
+            if (likedNow) subsonic.star(listOf(trackId)) else subsonic.unstar(listOf(trackId))
+            true
+        }.getOrDefault(false)
+    }
+
+    /**
+     * The library's own facts about one track: play count, release year,
+     * genre — the Song Info a server can answer that YouTube cannot.
+     */
+    suspend fun songInfo(videoId: String): SongFacts? {
+        val (source, trackId) = sourceOf(videoId) ?: return null
+        val subsonic = source.client() ?: return null
+        return runCatching {
+            val row = subsonic.call("getSong.view", listOf("id" to trackId)).song ?: return@runCatching null
+            SongFacts(
+                album = row.album,
+                playCount = row.playCount ?: 0L,
+                starred = row.starred != null,
+                year = row.year,
+                genre = row.genre,
+                format = listOfNotNull(
+                    row.suffix?.uppercase(),
+                    row.bitRate?.let { "${it}kbps" },
+                    row.bitDepth?.let { "$it-bit" },
+                    row.samplingRate?.let { "%.1fkHz".format(it / 1000.0) },
+                ).joinToString(" · "),
+            )
+        }.getOrNull()
+    }
+
+    /**
+     * The album and artist pages one of this library's tracks belongs to, as
+     * the row the server holds for it — the same answer [toggleStar]'s row
+     * gives, for a track that reached the screen without them. A row off a
+     * home shelf carries only its id; this is what lets its menu open the
+     * album and the artist, where YouTube's watch page answered before.
+     */
+    suspend fun trackLinks(videoId: String): Song? {
+        val (source, trackId) = sourceOf(videoId) ?: return null
+        val subsonic = source.client() ?: return null
+        return runCatching {
+            val row = subsonic.call("getSong.view", listOf("id" to trackId)).song
+                ?: return@runCatching null
+            SubsonicSongs.songOf(row, source.config.id, subsonic)
+        }.getOrNull()
+    }
+
+    /** What the library knows about one of its tracks, for Song Info. */
+    data class SongFacts(
+        val album: String?,
+        val playCount: Long,
+        val starred: Boolean,
+        val year: Int?,
+        val genre: String?,
+        val format: String?,
+    )
 
     /**
      * The packed server key that [SubsonicSongs] rows carry — the active
