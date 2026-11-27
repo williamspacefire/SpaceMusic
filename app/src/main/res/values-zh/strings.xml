@@ -794,7 +794,6 @@
     <string name="audiomuse_detail">来自分析了你媒体库的 AudioMuse-AI 服务器的推荐、情绪和聊天播放列表</string>
     <string name="audiomuse_disconnect">断开 AudioMuse-AI</string>
     <string name="audiomuse_url_description">你的 AudioMuse-AI 地址，例如 https://audiomuse.example.com</string>
-    <string name="catalogue_navidrome">Navidrome</string>
     <string name="subsonic_catalogue">用作目录</string>
     <string name="subsonic_catalogue_detail">主页、搜索、探索和媒体库来自你的服务器；YouTube 补充它没有的内容</string>
     <string name="subsonic_url_description">服务器地址，与浏览器打开时的格式相同，例如 https://music.example.com</string>

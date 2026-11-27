@@ -482,7 +482,6 @@
     <string name="audiomuse_url_description">Your AudioMuse-AI address, e.g. https://audiomuse.example.com</string>
     <string name="audiomuse_api_key">API key (optional)</string>
     <string name="audiomuse_disconnect">Disconnect AudioMuse-AI</string>
-    <string name="catalogue_navidrome">Navidrome</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="after_this_song">After this song</string>
     <string name="always_on">Always on</string>

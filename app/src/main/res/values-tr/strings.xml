@@ -851,7 +851,6 @@
     <string name="audiomuse_detail">Kütüphaneni analiz eden bir AudioMuse-AI sunucusundan öneriler, ruh hâlleri ve sohbet çalma listeleri</string>
     <string name="audiomuse_disconnect">AudioMuse-AI bağlantısını kes</string>
     <string name="audiomuse_url_description">AudioMuse-AI adresin, örn. https://audiomuse.example.com</string>
-    <string name="catalogue_navidrome">Navidrome</string>
     <string name="subsonic_catalogue">Katalog olarak kullan</string>
     <string name="subsonic_catalogue_detail">Ana sayfa, arama, keşfet ve kütüphane sunucundan gelir; YouTube olmayanı tamamlar</string>
     <string name="subsonic_url_description">Sunucunun adresi, tarayıcının açacağı biçimde, örn. https://music.example.com</string>

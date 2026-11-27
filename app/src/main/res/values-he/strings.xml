@@ -824,7 +824,6 @@
     <string name="audiomuse_detail">המלצות, מצבי רוח ורשימות השמעה מצ\'אט משרת AudioMuse-AI שניתח את הספרייה שלך</string>
     <string name="audiomuse_disconnect">נתק את AudioMuse-AI</string>
     <string name="audiomuse_url_description">כתובת ה-AudioMuse-AI שלך, למשל https://audiomuse.example.com</string>
-    <string name="catalogue_navidrome">Navidrome</string>
     <string name="subsonic_catalogue">השתמש כקטלוג</string>
     <string name="subsonic_catalogue_detail">דף הבית, החיפוש, הסיור והספרייה מגיעים מהשרת שלך; YouTube משלים את מה שאין לו</string>
     <string name="subsonic_url_description">כתובת השרת כפי שדפדפן היה פותח אותה, למשל https://music.example.com</string>

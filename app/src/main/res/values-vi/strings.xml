@@ -320,7 +320,6 @@
     <string name="audiomuse_detail">Gợi ý, tâm trạng và danh sách phát qua trò chuyện từ máy chủ AudioMuse-AI đã phân tích thư viện của bạn</string>
     <string name="audiomuse_disconnect">Ngắt kết nối AudioMuse-AI</string>
     <string name="audiomuse_url_description">Địa chỉ AudioMuse-AI của bạn, vd. https://audiomuse.example.com</string>
-    <string name="catalogue_navidrome">Navidrome</string>
     <string name="subsonic_catalogue">Dùng làm danh mục</string>
     <string name="subsonic_catalogue_detail">Trang chủ, tìm kiếm, khám phá và thư viện lấy từ máy chủ của bạn; YouTube bổ sung những gì nó không có</string>
     <string name="subsonic_url_description">Địa chỉ máy chủ như trình duyệt sẽ mở, vd. https://music.example.com</string>

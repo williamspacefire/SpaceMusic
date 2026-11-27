@@ -816,7 +816,6 @@
     <string name="audiomuse_detail">Recommandations, ambiances et playlists par chat depuis un serveur AudioMuse-AI qui a analysé votre bibliothèque</string>
     <string name="audiomuse_disconnect">Déconnecter AudioMuse-AI</string>
     <string name="audiomuse_url_description">Votre adresse AudioMuse-AI, p. ex. https://audiomuse.example.com</string>
-    <string name="catalogue_navidrome">Navidrome</string>
     <string name="subsonic_catalogue">Utiliser comme catalogue</string>
     <string name="subsonic_catalogue_detail">Accueil, recherche, explorer et bibliothèque viennent de votre serveur ; YouTube complète ce qu\'il n\'a pas</string>
     <string name="subsonic_url_description">L\'adresse du serveur telle qu\'un navigateur l\'ouvrirait, p. ex. https://music.example.com</string>

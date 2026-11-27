@@ -941,7 +941,6 @@
     <string name="audiomuse_detail">ライブラリを解析した AudioMuse-AI サーバーからのレコメンド、ムード、チャットプレイリスト</string>
     <string name="audiomuse_disconnect">AudioMuse-AI を切断</string>
     <string name="audiomuse_url_description">AudioMuse-AI のアドレス（例：https://audiomuse.example.com）</string>
-    <string name="catalogue_navidrome">Navidrome</string>
     <string name="subsonic_catalogue">カタログとして使用</string>
     <string name="subsonic_catalogue_detail">ホーム、検索、探索、ライブラリはサーバーから取得。YouTube が足りない部分を補います</string>
     <string name="subsonic_url_description">ブラウザで開くのと同じ形式のサーバーアドレス（例：https://music.example.com）</string>
