@@ -195,7 +195,7 @@ class SubsonicClient(
                 "size" to size.toString(),
                 "offset" to offset.toString(),
             ),
-        ).albums?.album.orEmpty()
+        ).albumList2?.album.orEmpty()
 
     suspend fun playlists(): List<SubsonicPlaylist> = call("getPlaylists.view").playlists?.playlist.orEmpty()
 
@@ -213,7 +213,7 @@ class SubsonicClient(
                 "count" to count.toString(),
                 "offset" to offset.toString(),
             ),
-        ).songs?.song.orEmpty()
+        ).songsByGenre?.song.orEmpty()
 
     /** The mixed search the search box runs, capped per list. */
     suspend fun search(

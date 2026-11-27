@@ -1,6 +1,7 @@
 package com.music.bitchord.data.subsonic
 
 import com.music.bitchord.data.audiomuse.AudioMuseClient
+import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.audiomuse.AudioMuseTrack
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.data.model.SearchFilter
@@ -8,6 +9,7 @@ import com.music.bitchord.data.model.ArtistPage
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.BrowseItem
 import com.music.bitchord.data.subsonic.SubsonicAlbum
+import com.music.bitchord.data.subsonic.SubsonicGenre
 import com.music.bitchord.data.subsonic.SubsonicArtistIndex
 import com.music.bitchord.data.subsonic.SubsonicPlaylist
 import com.music.bitchord.data.subsonic.SubsonicSong
@@ -55,6 +57,8 @@ import kotlinx.coroutines.coroutineScope
  * and nothing here fails — the features that need AudioMuse simply don't
  * appear.
  */
+private const val TAG = "BitChord"
+
 object SubsonicRepository {
 
     /**
@@ -91,8 +95,13 @@ object SubsonicRepository {
     // ── Home ─────────────────────────────────────────────────────────────
 
     /**
-     * The home feed of the user's own library: starred tracks, recently
-     * added and recently played albums, and their playlists.
+     * The home feed of the user's own library, as the app's own shelves.
+     *
+     * Everything here is the server's own accounting — what was played
+     * lately and most, what was starred, what each genre holds — so the page
+     * is one round of parallel reads and lands at once. What AudioMuse can
+     * add on top arrives separately in [homeWithAudiomuse], and is slotted in
+     * under the first shelf when it does.
      *
      * Shape-compatible with [com.music.bitchord.data.YtMusicRepository.home]
      * so the home screen consumes either without branching.
@@ -102,85 +111,230 @@ object SubsonicRepository {
             ?: return@runCatching HomeFeed(shelves = emptyList(), continuation = null)
         val key = serverKey(subsonic)
         coroutineScope {
-            val newest = async<List<SubsonicAlbum>> { runCatching { subsonic.albums(type = "newest", size = 14) }.getOrDefault(emptyList()) }
-            val recent = async<List<SubsonicAlbum>> { runCatching { subsonic.albums(type = "recent", size = 14) }.getOrDefault(emptyList()) }
-            val playlists = async<List<SubsonicPlaylist>> { runCatching { subsonic.playlists() }.getOrDefault(emptyList()) }
-            val starred = async<List<SubsonicSong>> { runCatching { subsonic.starred() }.getOrDefault(emptyList()) }
-            awaitAll(newest, recent, playlists, starred)
+            suspend fun albums(type: String, size: Int): List<SubsonicAlbum> =
+                runCatching { subsonic.albums(type = type, size = size) }.getOrDefault(emptyList())
+
+            val newest = async { albums("newest", 14) }
+            val recent = async { albums("recent", 14) }
+            val frequent = async { albums("frequent", 10) }
+            val random = async { albums("random", 10) }
+            val playlists = async { runCatching { subsonic.playlists() }.getOrDefault(emptyList()) }
+            val starred = async { runCatching { subsonic.starred() }.getOrDefault(emptyList()) }
+            val genres = async { runCatching { subsonic.genres() }.getOrDefault(emptyList()) }
+            awaitAll(newest, recent, frequent, random, playlists, starred, genres)
 
             val shelves = buildList {
-                starred.await().takeIf { it.isNotEmpty() }?.let { songs ->
-                    add(
-                        HomeShelf(
-                            title = "Starred",
-                            items = songs.take(10).map { row ->
-                                ShelfItem(
-                                    title = row.title,
-                                    subtitle = row.artist.orEmpty(),
-                                    thumbnailUrl = row.coverArt?.let { subsonic.coverArtUrl(it) },
-                                    // The packed id, or the row taps into nothing.
-                                    videoId = SubsonicSongs.packedId(key, row.id),
-                                    browseId = null,
-                                )
-                            },
-                            layout = ShelfLayout.LIST,
-                        ),
-                    )
-                }
-                playlists.await().takeIf { it.isNotEmpty() }?.let { list ->
-                    add(
-                        HomeShelf(
-                            title = "Playlists",
-                            items = list.map { playlist ->
-                                ShelfItem(
-                                    title = playlist.name,
-                                    subtitle = playlistSubtitle(playlist),
-                                    thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
-                                    videoId = null,
-                                    browseId = playlistBrowseId(playlist.id),
-                                )
-                            },
-                        ),
-                    )
-                }
-                newest.await().takeIf { it.isNotEmpty() }?.let { albums ->
-                    add(
-                        HomeShelf(
-                            title = "Recently added",
-                            items = albums.map { album ->
-                                ShelfItem(
-                                    title = album.name,
-                                    subtitle = album.artist,
-                                    thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
-                                    videoId = null,
-                                    browseId = albumBrowseId(album.id),
-                                )
-                            },
-                        ),
-                    )
-                }
-                recent.await().takeIf { it.isNotEmpty() }?.let { albums ->
-                    add(
-                        HomeShelf(
-                            title = "Recently played",
-                            items = albums.map { album ->
-                                ShelfItem(
-                                    title = album.name,
-                                    subtitle = album.artist,
-                                    thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
-                                    videoId = null,
-                                    browseId = albumBrowseId(album.id),
-                                )
-                            },
-                        ),
-                    )
-                }
+                quickPicks(subsonic, key, starred.await(), recent.await())?.let(::add)
+                artists(subsonic, recent.await(), frequent.await())?.let(::add)
+                playlistShelf(subsonic, playlists.await())?.let(::add)
+                albumShelf("Recently played", recent.await(), subsonic)?.let(::add)
+                albumShelf("Most played", frequent.await(), subsonic)?.let(::add)
+                genreShelf(genres.await())?.let(::add)
+                albumShelf("Recently added", newest.await(), subsonic)?.let(::add)
+                albumShelf("Rediscover your library", random.await(), subsonic)?.let(::add)
+                starredShelf(subsonic, key, starred.await())?.let(::add)
             }
+            TrackLog.d(TAG, "library home: " + shelves.joinToString { "${it.title}=${it.items.size}" })
             HomeFeed(shelves = shelves, continuation = null)
         }
     }
 
-    // ── Browse pages ─────────────────────────────────────────────────────
+    /**
+     * What AudioMuse adds to [home]: a mix for each mood it found in this
+     * collection, and the tracks that sound like the artist played most
+     * lately. Both are its own analysis of the listener's files, which is
+     * what no amount of server accounting can say.
+     *
+     * Kept apart from [home] because the text search behind a mix takes
+     * seconds: the page shows without these and gains them in place.
+     */
+    suspend fun homeWithAudiomuse(): List<HomeShelf> {
+        val subsonic = client() ?: return emptyList()
+        val key = serverKey(subsonic)
+        val muse = audiomuse() ?: return emptyList()
+        return runCatching {
+            coroutineScope {
+                val mixes = async { moodMixes(muse, subsonic, key) }
+                val sounds = async { soundsLike(muse, subsonic, key) }
+                awaitAll(mixes, sounds)
+                listOfNotNull(mixes.await(), sounds.await())
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** "Made for you": one card per AudioMuse mood, each opening as a mix page. */
+    private suspend fun moodMixes(
+        muse: AudioMuseClient,
+        subsonic: SubsonicClient,
+        key: String,
+    ): HomeShelf? = runCatching {
+        coroutineScope {
+            val moods = muse.moods().entries
+                .map { (mood, _) -> mood.replaceFirstChar(Char::uppercase) }
+                .sorted()
+                .take(MIX_CARDS)
+            val items = moods.map { mood ->
+                async {
+                    val found = muse.searchByText("$mood songs", limit = 6)
+                    ShelfItem(
+                        title = "$mood mix",
+                        subtitle = "AudioMuse · ${found.size} songs",
+                        // The first track's cover stands in for the mix's own.
+                        thumbnailUrl = found.firstOrNull()?.rowAsSong(subsonic, key)?.thumbnailUrl,
+                        videoId = null,
+                        browseId = SubsonicSongs.mixBrowseId("$mood mix", "$mood songs"),
+                    )
+                }
+            }.awaitAll()
+            HomeShelf(title = "Made for you", items = items, layout = ShelfLayout.CARDS)
+                .takeIf { it.items.isNotEmpty() }
+        }
+    }.getOrNull()
+
+    /** "Sounds like …": AudioMuse's blend of the artist played most lately. */
+    private suspend fun soundsLike(
+        muse: AudioMuseClient,
+        subsonic: SubsonicClient,
+        key: String,
+    ): HomeShelf? {
+        val recent = runCatching { subsonic.albums(type = "recent", size = 14) }.getOrDefault(emptyList())
+        val seed = recent.firstNotNullOfOrNull { album ->
+            album.artistId?.let { it to album.artist }
+        } ?: return null
+        val songs = runCatching {
+            muse.alchemy(addArtistIds = listOf(seed.first), n = SOUNDS_LIKE_ROWS)
+                .mapNotNull { track -> track.rowAsSong(subsonic, key) }
+        }.getOrDefault(emptyList())
+        return songShelf("Sounds like ${seed.second}", songs, ShelfLayout.LIST)
+    }
+
+    /**
+     * "Quick picks": a track off each album played lately, then the starred
+     * ones — the two lists that say what this listener is into right now.
+     */
+    private suspend fun quickPicks(
+        subsonic: SubsonicClient,
+        key: String,
+        starred: List<SubsonicSong>,
+        recent: List<SubsonicAlbum>,
+    ): HomeShelf? = coroutineScope {
+        val played = recent.take(QUICK_PICK_ALBUMS)
+            .map { album ->
+                async {
+                    runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList())
+                }
+            }
+            .awaitAll()
+            .mapNotNull { it.firstOrNull() }
+        val songs = (played + starred).distinctBy { it.id }.take(QUICK_PICK_ROWS)
+            .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+        songShelf("Quick picks", songs, ShelfLayout.LIST)
+    }
+
+    private fun starredShelf(subsonic: SubsonicClient, key: String, starred: List<SubsonicSong>): HomeShelf? {
+        val items = starred.take(10).map { row ->
+            ShelfItem(
+                title = row.title,
+                subtitle = row.artist.orEmpty(),
+                thumbnailUrl = row.coverArt?.let { subsonic.coverArtUrl(it) },
+                // The packed id, or the row taps into nothing.
+                videoId = SubsonicSongs.packedId(key, row.id),
+                browseId = null,
+            )
+        }
+        return (HomeShelf(title = "Starred", items = items, layout = ShelfLayout.LIST))
+            .takeIf { items.isNotEmpty() }
+    }
+
+    private fun playlistShelf(subsonic: SubsonicClient, list: List<SubsonicPlaylist>): HomeShelf? {
+        val items = list.map { playlist ->
+            ShelfItem(
+                title = playlist.name,
+                subtitle = playlistSubtitle(playlist),
+                thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
+                videoId = null,
+                browseId = playlistBrowseId(playlist.id),
+            )
+        }
+        return HomeShelf(title = "Playlists", items = items).takeIf { items.isNotEmpty() }
+    }
+
+    /** The artists behind the albums played lately and most, each once. */
+    private fun artists(
+        subsonic: SubsonicClient,
+        recent: List<SubsonicAlbum>,
+        frequent: List<SubsonicAlbum>,
+    ): HomeShelf? {
+        val items = (recent + frequent)
+            .filter { it.artistId != null }
+            .distinctBy { it.artistId }
+            .take(ARTIST_CARDS)
+            .map { album ->
+                ShelfItem(
+                    title = album.artist,
+                    subtitle = "Artist",
+                    thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
+                    videoId = null,
+                    browseId = album.artistId?.let(::artistBrowseId),
+                )
+            }
+        return HomeShelf(title = "Your artists", items = items).takeIf { items.isNotEmpty() }
+    }
+
+    private fun genreShelf(genres: List<SubsonicGenre>): HomeShelf? {
+        val items = genres
+            .filter { it.songCount > 0 }
+            .sortedByDescending { it.songCount }
+            .take(GENRE_CARDS)
+            .map { genre ->
+                ShelfItem(
+                    title = genre.value,
+                    subtitle = "${genre.songCount} songs",
+                    thumbnailUrl = null,
+                    videoId = null,
+                    browseId = genreBrowseId(genre.value),
+                )
+            }
+        return HomeShelf(title = "Genres", items = items, layout = ShelfLayout.CARDS)
+            .takeIf { items.isNotEmpty() }
+    }
+
+    private fun albumShelf(
+        title: String,
+        albums: List<SubsonicAlbum>,
+        subsonic: SubsonicClient,
+    ): HomeShelf? {
+        val items = albums.map { album ->
+            ShelfItem(
+                title = album.name,
+                subtitle = album.artist,
+                thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
+                videoId = null,
+                browseId = albumBrowseId(album.id),
+            )
+        }
+        return HomeShelf(title = title, items = items).takeIf { items.isNotEmpty() }
+    }
+
+    private fun songShelf(title: String, songs: List<Song>, layout: ShelfLayout): HomeShelf? {
+        val items = songs.map { song ->
+            ShelfItem(
+                title = song.title,
+                subtitle = song.artist,
+                thumbnailUrl = song.thumbnailUrl,
+                videoId = song.videoId,
+                browseId = null,
+            )
+        }
+        return HomeShelf(title = title, items = items, layout = layout).takeIf { items.isNotEmpty() }
+    }
+
+    private const val QUICK_PICK_ALBUMS = 8
+    private const val QUICK_PICK_ROWS = 12
+    private const val ARTIST_CARDS = 10
+    private const val GENRE_CARDS = 10
+    private const val MIX_CARDS = 8
+    private const val SOUNDS_LIKE_ROWS = 12
 
     /**
      * One artist, album or playlist page, as the app's detail router reads
@@ -203,6 +357,8 @@ object SubsonicRepository {
             browseId.startsWith(ALBUM_PREFIX) -> albumPage(subsonic, key, browseId)
             browseId.startsWith(PLAYLIST_PREFIX) -> playlistPage(subsonic, key, browseId)
             browseId.startsWith(ARTIST_PREFIX) -> artistPage(subsonic, key, browseId)
+            browseId.startsWith(MIX_PREFIX) -> mixPage(subsonic, key, browseId)
+            browseId.startsWith(GENRE_PREFIX) -> genrePage(subsonic, key, browseId)
             else -> throw NoSuchElementException("not a Subsonic browse id: $browseId")
         }
     }
@@ -302,6 +458,49 @@ object SubsonicRepository {
             monthlyListenerCount = metadata?.monthlyListenerCount,
         )
     }
+
+    /** A mix card's page: AudioMuse's answer to the text the card was made from. */
+    private suspend fun mixPage(
+        subsonic: SubsonicClient,
+        key: String,
+        browseId: String,
+    ): DetailPage {
+        val (label, query) = SubsonicSongs.mixOf(browseId)
+            ?: throw NoSuchElementException("not a mix: $browseId")
+        val muse = audiomuse() ?: throw NoSuchElementException("AudioMuse is not configured")
+        val songs = muse.searchByText(query, limit = MIX_PAGE_ROWS)
+            .mapNotNull { track -> track.rowAsSong(subsonic, key) }
+        return DetailPage(
+            browseId = browseId,
+            title = label,
+            subtitle = "AudioMuse · ${songs.size} songs",
+            thumbnailUrl = songs.firstOrNull()?.thumbnailUrl,
+            songs = UiState.Success(songs),
+            type = BrowseType.PLAYLIST,
+        )
+    }
+
+    /** A genre card's page: the library's own songs under that genre. */
+    private suspend fun genrePage(
+        subsonic: SubsonicClient,
+        key: String,
+        browseId: String,
+    ): DetailPage {
+        val genre = entityOf(browseId) ?: throw NoSuchElementException("not a genre: $browseId")
+        val songs = subsonic.songsByGenre(genre, count = GENRE_PAGE_ROWS)
+            .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+        return DetailPage(
+            browseId = browseId,
+            title = genre,
+            subtitle = "${songs.size} songs",
+            thumbnailUrl = songs.firstOrNull()?.thumbnailUrl,
+            songs = UiState.Success(songs),
+            type = BrowseType.PLAYLIST,
+        )
+    }
+
+    private const val MIX_PAGE_ROWS = 40
+    private const val GENRE_PAGE_ROWS = 60
 
     /** What YouTube adds to a library artist's page. */
     private data class ArtistMetadata(
@@ -599,6 +798,7 @@ object SubsonicRepository {
     val PLAYLIST_PREFIX = SubsonicSongs.PLAYLIST_PREFIX
     val GENRE_PREFIX = SubsonicSongs.GENRE_PREFIX
     val MOOD_PREFIX = SubsonicSongs.MOOD_PREFIX
+    val MIX_PREFIX = SubsonicSongs.MIX_PREFIX
 
     fun albumBrowseId(id: String) = SubsonicSongs.albumBrowseId(id)
     fun artistBrowseId(id: String) = SubsonicSongs.artistBrowseId(id)

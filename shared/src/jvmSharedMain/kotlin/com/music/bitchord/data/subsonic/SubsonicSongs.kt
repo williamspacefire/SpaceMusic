@@ -49,6 +49,18 @@ object SubsonicSongs {
     fun playlistBrowseId(id: String) = PLAYLIST_PREFIX + id
     fun genreBrowseId(genre: String) = GENRE_PREFIX + genre
     fun moodBrowseId(mood: String) = MOOD_PREFIX + mood
+    /** A mix as a page: the label the card shows, then the text it was asked for. */
+    const val MIX_PREFIX = "ndmx:"
+    private const val MIX_SEPARATOR = "|"
+    fun mixBrowseId(label: String, query: String) = MIX_PREFIX + label + MIX_SEPARATOR + query
+    /** The `(label, query)` a mix browse id carries, or null. */
+    fun mixOf(browseId: String): Pair<String, String>? {
+        if (!browseId.startsWith(MIX_PREFIX)) return null
+        val rest = browseId.removePrefix(MIX_PREFIX)
+        val cut = rest.indexOf(MIX_SEPARATOR)
+        if (cut <= 0) return null
+        return rest.substring(0, cut) to rest.substring(cut + 1)
+    }
 
     /** Whether a browse id names something a Subsonic repository can open. */
     fun isSubsonicBrowseId(browseId: String): Boolean =

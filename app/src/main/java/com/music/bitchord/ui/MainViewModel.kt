@@ -1959,26 +1959,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         homeSeenTitles.clear()
         _homeLoadingMore.value = false
         _homeRecentlyPlayedLoading.value = _signedIn.value
-        // The Subsonic catalogue has its own feed, and no supplements or
-        // recently-played shelves to wait on — the whole page is one answer
-        // from the user's own server.
+        // The Subsonic catalogue has its own feed — see [loadLibraryHome].
         if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            _homePendingShelves.value = 1
-            viewModelScope.launch {
-                try {
-                    SubsonicRepository.home()
-                        .onSuccess { feed ->
-                            if (isCurrentHomeLoad(identity, generation)) publishHomeShelves(feed.shelves)
-                        }
-                        .onFailure { failure ->
-                            if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
-                                _home.value = UiState.Error(failure.friendly())
-                            }
-                        }
-                } finally {
-                    homeShelfRequestSettled(identity, generation)
-                }
-            }
+            loadLibraryHome(identity, generation)
             return
         }
         // The core feed plus one browse per supplement. Recently played is left
@@ -2124,6 +2107,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * One of the parallel first-page requests has finished. Ignored once a newer
      * load has taken over, which has already reset the count for its own fan-out.
      */
+    /**
+     * The library's home feed, in two steps.
+     *
+     * The server's own shelves land first — one round of reads — so the page
+     * is never held up on the text search behind a mix. AudioMuse's shelves
+     * (see [SubsonicRepository.homeWithAudiomuse]) are slotted in under the
+     * first one as they arrive, where the mixes belong.
+     *
+     * [generation] is the load this answers for; a later one makes its
+     * results stale, exactly as for YouTube's feed.
+     */
+    private fun loadLibraryHome(identity: String?, generation: Long) {
+        if (_home.value !is UiState.Success) _home.value = UiState.Loading
+        val withAudiomuse = SubsonicRepository.audiomuse() != null
+        _homePendingShelves.value = if (withAudiomuse) 2 else 1
+        viewModelScope.launch {
+            try {
+                SubsonicRepository.home()
+                    .onSuccess { feed ->
+                        if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
+                        homeSeenTitles.clear()
+                        homeContinuation = null
+                        val shelves = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+                        _home.value = UiState.Success(shelves)
+                    }
+                    .onFailure { failure ->
+                        if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
+                            _home.value = UiState.Error(failure.friendly())
+                        }
+                    }
+            } finally {
+                homeShelfRequestSettled(identity, generation)
+            }
+        }
+        if (!withAudiomuse) return
+        viewModelScope.launch {
+            try {
+                val extra = SubsonicRepository.homeWithAudiomuse()
+                if (extra.isEmpty() || !isCurrentHomeLoad(identity, generation)) return@launch
+                val current = (_home.value as? UiState.Success)?.data ?: return@launch
+                val titles = extra.map { it.title.lowercase(Locale.ROOT) }
+                _home.value = UiState.Success(
+                    current.take(1) + extra + current.drop(1).filterNot { it.title.lowercase(Locale.ROOT) in titles },
+                )
+                homeSeenTitles.addAll(titles)
+            } finally {
+                homeShelfRequestSettled(identity, generation)
+            }
+        }
+    }
+
     private fun homeShelfRequestSettled(identity: String?, generation: Long) {
         if (!isCurrentHomeLoad(identity, generation)) return
         _homePendingShelves.value = (_homePendingShelves.value - 1).coerceAtLeast(0)
@@ -2151,16 +2185,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Refreshes the core feed without blanking the current Play page first. */
     private suspend fun refreshHome(identity: String?) = coroutineScope {
-        // The Subsonic catalogue has one answer and no recently-played
-        // supplement to wait on — the pull replaces the whole feed, same as
-        // the first load. See [loadHome] for the branch.
+        // The Subsonic catalogue loads in two steps and slots its own shelves
+        // in — see [loadLibraryHome], which keeps the current feed showing.
         if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            SubsonicRepository.home().onSuccess { feed ->
-                if (identity != listenerKey()) return@onSuccess
-                homeSeenTitles.clear()
-                homeContinuation = null
-                _home.value = UiState.Success(feed.shelves)
-            }
+            loadLibraryHome(listenerKey(), homeLoadGeneration.incrementAndGet())
             return@coroutineScope
         }
         val recent = if (_signedIn.value) async { YtMusicRepository.homeRecentlyPlayed() } else null
