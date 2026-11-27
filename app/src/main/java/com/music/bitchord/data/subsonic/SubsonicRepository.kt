@@ -1141,7 +1141,7 @@ object SubsonicRepository {
      * Radio page's tiles. A release opens its page; everything else starts
      * a station of the library's own tracks — see [mixSongs].
      */
-    suspend fun topPicks(): List<TopPick> {
+    suspend fun topPicks(seed: Long = 0): List<TopPick> {
         val subsonic = client() ?: return emptyList()
         return runCatching {
             coroutineScope {
@@ -1158,14 +1158,14 @@ object SubsonicRepository {
 
                 val added = newest.await()
                 val played = recent.await() + frequent.await()
+                val roll = java.util.Random(seed)
                 val artists = played
                     .filter { it.artistId != null && isAnArtist(it.artist) }
                     .distinctBy { it.artistId }
+                    .shuffled(roll)
                 fun covers(albums: List<SubsonicAlbum>): List<String> =
                     albums.mapNotNull { it.coverArt?.let(subsonic::coverArtUrl) }.distinct()
                 fun mix(label: String, spec: String) = SubsonicSongs.mixBrowseId(label, spec)
-                fun station(kind: TopPickKind, label: String, spec: String) =
-                    TopPick(kind = kind, browseId = mix(label, spec))
                 fun mixCard(title: String, subtitle: String, label: String, spec: String, images: List<String>) =
                     TopPick(
                         kind = TopPickKind.NEW_RELEASE_MIX,
@@ -1174,6 +1174,8 @@ object SubsonicRepository {
                         images = images,
                         browseId = mix(label, spec),
                     )
+                fun station(kind: TopPickKind, label: String, spec: String) =
+                    TopPick(kind = kind, browseId = mix(label, spec))
                 fun artistStation(album: SubsonicAlbum): TopPick {
                     val name = album.artist
                     return TopPick(
@@ -1185,19 +1187,22 @@ object SubsonicRepository {
                 }
 
                 // "New from" alternates its two meanings of new: an album the
-                // listener added this week, then one released this year, and
-                // so on. Whichever list runs short lends its place to the
-                // other; with neither, the library's latest additions do.
+                // listener added this week, then one released this year. The
+                // pool rotates by [seed], so a pull asks for different ones;
+                // with neither list holding anything, the latest additions do.
                 val weekAgo = LocalDate.now().minusDays(NEW_THIS_WEEK_DAYS)
                 val addedThisWeek = added.filter { album ->
                     runCatching { LocalDate.parse(album.created.orEmpty().take(10)) }
                         .getOrNull()
                         ?.let { !it.isBefore(weekAgo) } == true
                 }
-                val releases = alternate(addedThisWeek, releasedThisYear.await())
-                    .distinctBy { it.id }
-                    .take(LATEST_RELEASES)
-                    .ifEmpty { added.take(LATEST_RELEASES) }
+                val pool = alternate(addedThisWeek, releasedThisYear.await()).distinctBy { it.id }
+                val releases = if (pool.isEmpty()) {
+                    added.take(LATEST_RELEASES)
+                } else {
+                    val start = if (pool.size <= LATEST_RELEASES) 0 else roll.nextInt(pool.size)
+                    (pool + pool).drop(start).take(LATEST_RELEASES)
+                }
                 val newFrom = releases.map { album ->
                     TopPick(
                         kind = TopPickKind.LATEST_RELEASE,
@@ -1210,7 +1215,7 @@ object SubsonicRepository {
                 }
                 val stations = artists.take(ARTIST_STATIONS).map(::artistStation)
                 val byHour = moodForHour(LocalTime.now().hour)
-                val moods = (listOf(byHour) + TOP_PICK_MOODS.filter { it != byHour })
+                val moods = (listOf(byHour) + TOP_PICK_MOODS.filter { it != byHour }.shuffled(roll))
                     .map { mood ->
                         TopPick(
                             kind = TopPickKind.MOOD,

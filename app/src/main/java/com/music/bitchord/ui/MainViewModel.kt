@@ -2125,6 +2125,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * One of the parallel first-page requests has finished. Ignored once a newer
      * load has taken over, which has already reset the count for its own fan-out.
      */
+    /** The rotation the Top Picks row is on; the hour at first, a step per pull. */
+    private var picksRotation: Long = System.currentTimeMillis() / 3_600_000L
+
     /**
      * The library's home feed, in two steps.
      *
@@ -2136,7 +2139,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * [generation] is the load this answers for; a later one makes its
      * results stale, exactly as for YouTube's feed.
      */
-    private fun loadLibraryHome(identity: String?, generation: Long) {
+    private fun loadLibraryHome(identity: String?, generation: Long, seed: Long = picksRotation) {
         if (_home.value !is UiState.Success) _home.value = UiState.Loading
         val withAudiomuse = SubsonicRepository.audiomuse() != null
         _homePendingShelves.value = if (withAudiomuse) 2 else 1
@@ -2149,8 +2152,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         homeContinuation = null
                         val shelves = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
                         _home.value = UiState.Success(shelves)
-                        // The row above the feed: the library's own picks.
-                        _topPicks.value = SubsonicRepository.topPicks()
+                        // The row above the feed: the library's own picks,
+                        // rotated by [seed] — the hour's own until a pull
+                        // asks for a different reading of the same library.
+                        _topPicks.value = SubsonicRepository.topPicks(seed)
                     }
                     .onFailure { failure ->
                         if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {
@@ -2207,8 +2212,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refreshHome(identity: String?) = coroutineScope {
         // The Subsonic catalogue loads in two steps and slots its own shelves
         // in — see [loadLibraryHome], which keeps the current feed showing.
+        // A pull asks the picks for a different rotation than they showed.
         if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            loadLibraryHome(listenerKey(), homeLoadGeneration.incrementAndGet())
+            loadLibraryHome(listenerKey(), homeLoadGeneration.incrementAndGet(), ++picksRotation)
             return@coroutineScope
         }
         val recent = if (_signedIn.value) async { YtMusicRepository.homeRecentlyPlayed() } else null
