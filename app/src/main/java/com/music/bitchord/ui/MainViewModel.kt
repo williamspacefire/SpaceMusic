@@ -1823,15 +1823,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * may have changed; loads only the first time, or for a different listener.
      */
     fun onMixesShown() {
-        if (!_signedIn.value) return
+        if (!_signedIn.value && !libraryCatalogue()) return
         if (!mixesRequested || mixesRequestedFor != listenerKey()) loadMixes()
     }
 
+    /** Whether the browsable screens are drawing on the user's own server. */
+    private fun libraryCatalogue(): Boolean =
+        AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null
+
     private suspend fun fetchMixes(identity: String?) {
-        val state: UiState<List<KeyedMix>> = YtMusicRepository.mixedForYouKeyed().fold(
-            onSuccess = { UiState.Success(it) },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
+        // The library's mixes are the user's own: what they play, star and
+        // added, and what AudioMuse hears in it. No account is involved.
+        val state: UiState<List<KeyedMix>> = if (libraryCatalogue()) {
+            SubsonicRepository.mixes()
+                .takeIf { it.isNotEmpty() }
+                ?.let { UiState.Success(it) }
+                ?: UiState.Error(text(R.string.nothing_to_explore))
+        } else {
+            YtMusicRepository.mixedForYouKeyed().fold(
+                onSuccess = { UiState.Success(it) },
+                onFailure = { UiState.Error(it.friendly()) },
+            )
+        }
         // A switch while this was in flight has already asked for the new
         // listener's; this answer is for someone who is no longer here.
         if (identity == listenerKey()) _mixes.value = state
@@ -1842,18 +1855,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // and, when AudioMuse is configured, its mood clusters, which say
         // more about *this* collection than any public genre list can.
         if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            val moods = SubsonicRepository.audiomuseMoods()
-            val state = when {
-                moods != null && moods.isNotEmpty() ->
-                    UiState.Success(listOf(MoodGenreSection(title = "Moods", items = moods)))
-                else -> SubsonicRepository.moodsAndGenres().fold(
-                    onSuccess = { sections ->
-                        if (sections.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
-                        else UiState.Success(sections)
-                    },
-                    onFailure = { UiState.Error(it.friendly()) },
-                )
-            }
+            val state = SubsonicRepository.explore().fold(
+                onSuccess = { sections ->
+                    if (sections.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
+                    else UiState.Success(sections)
+                },
+                onFailure = { UiState.Error(it.friendly()) },
+            )
             _explore.value = state
             return
         }
@@ -1909,8 +1917,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (SubsonicRepository.isSubsonicBrowseId(item.browseId)) {
             viewModelScope.launch {
                 val songs = when {
-                    item.browseId.startsWith(SubsonicRepository.MOOD_PREFIX) ->
-                        SubsonicRepository.moodPlaylist(item.title, n = 30)
+                    // A mix's own tracks — a mood's, as the Radio page holds it.
+                    SubsonicRepository.isLibraryMix(item.browseId) ->
+                        SubsonicRepository.mixSongs(item.browseId).take(30)
                     else -> SubsonicRepository.moodSongs(item.title).getOrDefault(emptyList())
                 }
                 _moodGenreShelves.value = if (songs.isEmpty()) {
@@ -2140,6 +2149,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         homeContinuation = null
                         val shelves = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
                         _home.value = UiState.Success(shelves)
+                        // The row above the feed: the library's own picks.
+                        _topPicks.value = SubsonicRepository.topPicks()
                     }
                     .onFailure { failure ->
                         if (isCurrentHomeLoad(identity, generation) && _home.value !is UiState.Success) {

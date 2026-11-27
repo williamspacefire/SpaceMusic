@@ -39,6 +39,8 @@ data class SubsonicResponse(
     /** getAlbumList2's payload — named as the API names it, or no list would ever arrive. */
     @SerialName("albumList2") val albumList2: SubsonicAlbumList? = null,
     val song: SubsonicSong? = null,
+    /** getRandomSongs' payload — named as the API names it, see [albumList2]. */
+    @SerialName("randomSongs") val randomSongs: SubsonicSongList? = null,
     /** getSongsByGenre's payload — named as the API names it, see [albumList2]. */
     @SerialName("songsByGenre") val songsByGenre: SubsonicSongList? = null,
     val playlists: SubsonicPlaylists? = null,

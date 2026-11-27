@@ -17,6 +17,10 @@ import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeFeed
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.TopPickMood
+import com.music.bitchord.data.model.TopPickKind
+import com.music.bitchord.data.model.TopPick
+import com.music.bitchord.data.model.KeyedMix
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.MoodGenreSection
@@ -124,6 +128,7 @@ object SubsonicRepository {
             awaitAll(newest, recent, frequent, random, playlists, starred, genres)
 
             val shelves = buildList {
+                recents(subsonic, key, recent.await())?.let(::add)
                 quickPicks(subsonic, key, starred.await(), recent.await())?.let(::add)
                 artists(subsonic, recent.await(), frequent.await())?.let(::add)
                 playlistShelf(subsonic, playlists.await())?.let(::add)
@@ -162,34 +167,18 @@ object SubsonicRepository {
         }.getOrDefault(emptyList())
     }
 
-    /** "Made for you": one card per AudioMuse mood, each opening as a mix page. */
+    /** "Made for you": the mood mixes' flagships, each opening as a mix page. */
     private suspend fun moodMixes(
         muse: AudioMuseClient,
         subsonic: SubsonicClient,
         key: String,
-    ): HomeShelf? = runCatching {
-        coroutineScope {
-            val moods = muse.moods().entries
-                .map { (mood, _) -> mood.replaceFirstChar(Char::uppercase) }
-                .sorted()
-                .take(MIX_CARDS)
-            val items = moods.map { mood ->
-                async {
-                    val found = muse.searchByText("$mood songs", limit = 6)
-                    ShelfItem(
-                        title = "$mood mix",
-                        subtitle = "AudioMuse · ${found.size} songs",
-                        // The first track's cover stands in for the mix's own.
-                        thumbnailUrl = found.firstOrNull()?.rowAsSong(subsonic, key)?.thumbnailUrl,
-                        videoId = null,
-                        browseId = SubsonicSongs.mixBrowseId("$mood mix", "$mood songs"),
-                    )
-                }
-            }.awaitAll()
-            HomeShelf(title = "Made for you", items = items, layout = ShelfLayout.CARDS)
-                .takeIf { it.items.isNotEmpty() }
-        }
-    }.getOrNull()
+    ): HomeShelf? {
+        val items = moodMixCards(subsonic, key)
+            .filter { it.englishTitle.endsWith(" Supermix") }
+            .map { it.item }
+        return HomeShelf(title = "Made for you", items = items, layout = ShelfLayout.CARDS)
+            .takeIf { it.items.isNotEmpty() }
+    }
 
     /** "Sounds like …": AudioMuse's blend of the artist played most lately. */
     private suspend fun soundsLike(
@@ -206,6 +195,25 @@ object SubsonicRepository {
                 .mapNotNull { track -> track.rowAsSong(subsonic, key) }
         }.getOrDefault(emptyList())
         return songShelf("Sounds like ${seed.second}", songs, ShelfLayout.LIST)
+    }
+
+    /** "Recents": the albums played lately, track by track. */
+    private suspend fun recents(
+        subsonic: SubsonicClient,
+        key: String,
+        recent: List<SubsonicAlbum>,
+    ): HomeShelf? = coroutineScope {
+        val songs = recent.take(RECENT_ALBUMS)
+            .map { album ->
+                async {
+                    runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList())
+                }
+            }
+            .awaitAll()
+            .flatten()
+            .take(RECENT_ROWS)
+            .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+        songShelf(RECENTS_TITLE, songs, ShelfLayout.LIST)
     }
 
     /**
@@ -329,6 +337,10 @@ object SubsonicRepository {
         return HomeShelf(title = title, items = items, layout = layout).takeIf { items.isNotEmpty() }
     }
 
+    /** The home screen's own name for its lead list, which it lays out in two columns. */
+    private const val RECENTS_TITLE = "Recents"
+    private const val RECENT_ALBUMS = 3
+    private const val RECENT_ROWS = 12
     private const val QUICK_PICK_ALBUMS = 8
     private const val QUICK_PICK_ROWS = 12
     private const val ARTIST_CARDS = 10
@@ -357,7 +369,7 @@ object SubsonicRepository {
             browseId.startsWith(ALBUM_PREFIX) -> albumPage(subsonic, key, browseId)
             browseId.startsWith(PLAYLIST_PREFIX) -> playlistPage(subsonic, key, browseId)
             browseId.startsWith(ARTIST_PREFIX) -> artistPage(subsonic, key, browseId)
-            browseId.startsWith(MIX_PREFIX) -> mixPage(subsonic, key, browseId)
+            browseId.startsWith(MIX_PREFIX) -> mixPage(browseId, mixSongs(browseId))
             browseId.startsWith(GENRE_PREFIX) -> genrePage(subsonic, key, browseId)
             else -> throw NoSuchElementException("not a Subsonic browse id: $browseId")
         }
@@ -459,26 +471,18 @@ object SubsonicRepository {
         )
     }
 
-    /** A mix card's page: AudioMuse's answer to the text the card was made from. */
-    private suspend fun mixPage(
-        subsonic: SubsonicClient,
-        key: String,
+    /** A mix card's page: the mix's tracks, as a page — see [mixSongs]. */
+    private fun mixPage(
         browseId: String,
-    ): DetailPage {
-        val (label, query) = SubsonicSongs.mixOf(browseId)
-            ?: throw NoSuchElementException("not a mix: $browseId")
-        val muse = audiomuse() ?: throw NoSuchElementException("AudioMuse is not configured")
-        val songs = muse.searchByText(query, limit = MIX_PAGE_ROWS)
-            .mapNotNull { track -> track.rowAsSong(subsonic, key) }
-        return DetailPage(
-            browseId = browseId,
-            title = label,
-            subtitle = "AudioMuse · ${songs.size} songs",
-            thumbnailUrl = songs.firstOrNull()?.thumbnailUrl,
-            songs = UiState.Success(songs),
-            type = BrowseType.PLAYLIST,
-        )
-    }
+        songs: List<Song>,
+    ): DetailPage = DetailPage(
+        browseId = browseId,
+        title = SubsonicSongs.mixOf(browseId)?.first ?: "Mix",
+        subtitle = "${songs.size} songs",
+        thumbnailUrl = songs.firstOrNull()?.thumbnailUrl,
+        songs = UiState.Success(songs),
+        type = BrowseType.PLAYLIST,
+    )
 
     /** A genre card's page: the library's own songs under that genre. */
     private suspend fun genrePage(
@@ -757,35 +761,404 @@ object SubsonicRepository {
     }
 
     /**
-     * The moods AudioMuse found in this library, as explore buttons. Null
-     * when AudioMuse isn't configured — the server's genres answer then.
+     * The moods Explore offers, as its buttons — the library's own mixes by
+     * mood, each opening as a mix page. Null when AudioMuse isn't
+     * configured, and the server's genres answer then.
      */
     suspend fun audiomuseMoods(): List<MoodGenre>? {
+        val subsonic = client() ?: return null
+        val key = serverKey(subsonic)
         val muse = audiomuse() ?: return null
-        if (client() == null) return null
         return runCatching {
-            muse.moods().entries
-                .sortedByDescending { (_, clusters) -> clusters.sumOf { it.nSongs } }
-                .map { (mood, clusters) ->
-                    MoodGenre(
-                        title = mood.replaceFirstChar { it.uppercase() },
-                        browseId = moodBrowseId(mood),
-                        params = null,
-                    )
-                }
+            coroutineScope {
+                LIBRARY_MOODS.map { mood ->
+                    async {
+                        val query = mood.queries[0]
+                        val cover = muse.searchByText(query, limit = 1)
+                            .firstOrNull()
+                            ?.rowAsSong(subsonic, key)
+                            ?.thumbnailUrl
+                        MoodGenre(
+                            title = mood.name,
+                            browseId = SubsonicSongs.mixBrowseId("${mood.name} Supermix", "clap:$query"),
+                            params = null,
+                            thumbnailUrl = cover,
+                        )
+                    }
+                }.awaitAll()
+            }
         }.getOrNull()
     }
 
-    /** The tracks behind one AudioMuse mood, via the chat pipeline. */
-    suspend fun moodPlaylist(mood: String, n: Int = 30): List<Song> {
+    /**
+     * The Explore page: the mood mixes, then the library's genres — each
+     * a tile with the cover of one of its own songs, as the categories the
+     * page has always shown carried a playlist's.
+     */
+    suspend fun explore(): Result<List<MoodGenreSection>> = runCatching {
+        val subsonic = client() ?: return@runCatching emptyList()
+        val key = serverKey(subsonic)
+        coroutineScope {
+            val moods = async { runCatching { audiomuseMoods() }.getOrNull().orEmpty() }
+            val genres = async { moodsAndGenres().getOrDefault(emptyList()).flatMap { it.items } }
+            awaitAll(moods, genres)
+            val withCovers = genres.await().take(EXPLORE_GENRES).map { genre ->
+                async {
+                    val cover = runCatching { subsonic.songsByGenre(genre.title, count = 1) }
+                        .getOrDefault(emptyList())
+                        .firstOrNull()
+                        ?.let { SubsonicSongs.songOf(it, key, subsonic).thumbnailUrl }
+                    genre.copy(thumbnailUrl = cover)
+                }
+            }.awaitAll()
+            buildList {
+                moods.await().takeIf { it.isNotEmpty() }?.let { add(MoodGenreSection(title = "Moods", items = it)) }
+                if (withCovers.isNotEmpty()) add(MoodGenreSection(title = "Genres", items = withCovers))
+            }
+        }
+    }
+
+    // ── Mixes ───────────────────────────────────────────────────────────
+
+    /** A mood a mix can be asked for, as AudioMuse is asked for it. */
+    private class LibraryMood(val name: String, val queries: List<String>)
+
+    /** The moods, each with its flagship mix and the two behind it. */
+    private val LIBRARY_MOODS = listOf(
+        LibraryMood("Energy", listOf("high energy powerful songs", "energetic rock songs", "energetic driving songs")),
+        LibraryMood("Relax", listOf("relaxed calm songs", "calm acoustic songs", "mellow soft songs")),
+        LibraryMood("Feel Good", listOf("happy uplifting songs", "feel-good pop songs", "cheerful upbeat songs")),
+        LibraryMood("Party", listOf("party danceable songs", "dance hits", "fun upbeat party songs")),
+        LibraryMood("Feeling Blue", listOf("sad melancholic songs", "heartbreak sad songs", "lonely slow songs")),
+        LibraryMood("Focus", listOf("calm instrumental focus music", "ambient relaxed music", "quiet peaceful music")),
+    )
+
+    /** Whether a browse id names a mix of this library's own making. */
+    fun isLibraryMix(browseId: String): Boolean = SubsonicSongs.mixOf(browseId) != null
+
+    /**
+     * How AudioMuse is asked for a Find Your Mood station. Apple's moods
+     * are its vocabulary — "Feeling Blue" is a mood, not a colour — so each
+     * is put in the words a text search understands.
+     */
+    fun moodQuery(mood: TopPickMood): String = when (mood) {
+        TopPickMood.ENERGY -> LIBRARY_MOODS[0].queries[0]
+        TopPickMood.RELAX -> LIBRARY_MOODS[1].queries[0]
+        TopPickMood.FEEL_GOOD -> LIBRARY_MOODS[2].queries[0]
+        TopPickMood.PARTY, TopPickMood.SOCIAL, TopPickMood.WEEKEND -> LIBRARY_MOODS[3].queries[0]
+        TopPickMood.FEELING_BLUE, TopPickMood.HEARTBREAK -> LIBRARY_MOODS[4].queries[0]
+        TopPickMood.FOCUS, TopPickMood.WORK -> LIBRARY_MOODS[5].queries[0]
+        TopPickMood.FITNESS, TopPickMood.SPORTS, TopPickMood.MOTIVATION -> "energetic workout songs"
+        TopPickMood.CHILL, TopPickMood.ALONE_TIME, TopPickMood.HOME, TopPickMood.EVENING -> "chill laid-back songs"
+        TopPickMood.SLEEP, TopPickMood.WELLBEING -> "calm peaceful ambient songs"
+        TopPickMood.LOVE -> "romantic love songs"
+        TopPickMood.COMMUTING -> "upbeat driving songs"
+        TopPickMood.MORNING -> "happy morning songs"
+        TopPickMood.GAMING -> "energetic electronic songs"
+        TopPickMood.SUMMERTIME, TopPickMood.HOLIDAY -> "happy summery songs"
+        TopPickMood.OUTDOORS -> "adventurous upbeat songs"
+        TopPickMood.AFTER_HOURS, TopPickMood.EATING_COOKING -> "smooth jazzy songs"
+    }
+
+    /** The mood a Mood for You card carries, by the hour — as Apple Music's does. */
+    fun moodForHour(hour: Int): TopPickMood = when (hour) {
+        in 6..11 -> TopPickMood.MORNING
+        in 12..16 -> TopPickMood.FEEL_GOOD
+        in 17..20 -> TopPickMood.ENERGY
+        else -> TopPickMood.RELAX
+    }
+
+    /**
+     * The tracks behind a mix, in the order the mix was asked for.
+     *
+     * A mix names its tracks by a spec rather than holding them, so a card
+     * costs nothing until it is tapped and its queue is fetched then. Empty
+     * for anything that isn't a mix or when the server can't be reached.
+     */
+    suspend fun mixSongs(browseId: String): List<Song> {
+        val (_, spec) = SubsonicSongs.mixOf(browseId) ?: return emptyList()
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
-        val muse = audiomuse() ?: return emptyList()
+        return runCatching { mixSongs(spec, subsonic, key) }
+            .onFailure { TrackLog.w(TAG, "mix $spec failed", it) }
+            .getOrDefault(emptyList())
+    }
+
+    private suspend fun mixSongs(spec: String, subsonic: SubsonicClient, key: String): List<Song> =
+        coroutineScope {
+            val row: (SubsonicSong) -> Song = { SubsonicSongs.songOf(it, key, subsonic) }
+            // AudioMuse names tracks by id only, so each is looked up; in
+            // parallel, since a mix is asked for as a queue to play now.
+            suspend fun muse(block: suspend AudioMuseClient.() -> List<AudioMuseTrack>): List<Song> {
+                val client = audiomuse() ?: return emptyList()
+                val tracks = client.block()
+                val songs = tracks
+                    .map { track -> async { runCatching { track.rowAsSong(subsonic, key) }.getOrNull() } }
+                    .awaitAll()
+                    .filterNotNull()
+                return songs
+            }
+            val artistId = spec.substringAfter("artist:", "").substringBefore(':')
+            val artistName = spec.substringAfter("artist:", "").substringAfter(':', "")
+            suspend fun songsOfThisArtist(): List<Song> = runCatching {
+                subsonic.search(artistName, songCount = 200, artistCount = 0, albumCount = 0).song
+                    .filter { it.artistId == artistId }
+                    .map(row)
+            }.getOrDefault(emptyList())
+            when {
+                spec.startsWith("clap:") ->
+                    muse { searchByText(spec.removePrefix("clap:"), limit = MIX_ROWS) }
+
+                spec.startsWith("artists:") -> {
+                    val ids = spec.removePrefix("artists:").split(',').filter { it.isNotBlank() }
+                    when {
+                        ids.isEmpty() -> runCatching { subsonic.starred().map(row) }.getOrDefault(emptyList())
+                        else -> muse { alchemy(addArtistIds = ids, n = MIX_ROWS) }
+                    }
+                }
+
+                spec.startsWith("artist:") ->
+                    muse { alchemy(addArtistIds = listOf(artistId), n = MIX_ROWS) }
+                        // With no AudioMuse the artist's own catalogue is the mix.
+                        .ifEmpty { songsOfThisArtist().shuffled().take(MIX_ROWS) }
+
+                spec == "starred" -> runCatching { subsonic.starred().map(row) }.getOrDefault(emptyList())
+
+                spec.startsWith("albums:") -> {
+                    val type = spec.removePrefix("albums:")
+                    val albums = runCatching { subsonic.albums(type = type, size = ALBUMS_PER_MIX) }
+                        .getOrDefault(emptyList())
+                    albums.map { album ->
+                        async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) }
+                    }.awaitAll().flatten().map(row).take(MIX_ROWS)
+                }
+
+                spec.startsWith("year:") -> {
+                    val (from, to) = spec.removePrefix("year:").split(':').map { it.toIntOrNull() ?: 0 }
+                    val albums = runCatching { subsonic.albumsByYear(from, to, size = ALBUMS_PER_MIX) }
+                        .getOrDefault(emptyList())
+                    albums.map { album ->
+                        async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) }
+                    }.awaitAll().flatten().map(row).take(MIX_ROWS)
+                }
+
+                spec.startsWith("genre:") ->
+                    runCatching { subsonic.songsByGenre(spec.removePrefix("genre:"), count = 120).map(row) }
+                        .getOrDefault(emptyList())
+                        .shuffled()
+                        .take(MIX_ROWS)
+
+                spec == "random" -> runCatching { subsonic.randomSongs(MIX_ROWS).map(row) }.getOrDefault(emptyList())
+
+                else -> emptyList()
+            }
+        }
+
+    /**
+     * The mixes the Radio page is made of, as the app's own mix rows.
+     *
+     * Its tiles are named as they always were — My Supermix, the Discover and
+     * Replay mixes, Liked Music — so the page groups them exactly as it does
+     * YouTube's; only what fills them is different. Every one is the
+     * listener's own library: what they play most, what they added lately,
+     * what they starred, the artists they return to, and — where AudioMuse is
+     * connected — what their tracks sound like, blended by artist and asked
+     * for by mood.
+     */
+    suspend fun mixes(): List<KeyedMix> {
+        val subsonic = client() ?: return emptyList()
+        val key = serverKey(subsonic)
         return runCatching {
-            muse.chatPlaylist("a playlist of $mood songs", n).queryResults
-                .mapNotNull { track -> track.rowAsSong(subsonic, key) }
+            coroutineScope {
+                suspend fun <T> read(block: suspend () -> List<T>): List<T> =
+                    runCatching { block() }.getOrDefault(emptyList())
+
+                val recent = async { read { subsonic.albums(type = "recent", size = 30) } }
+                val frequent = async { read { subsonic.albums(type = "frequent", size = 30) } }
+                val newest = async { read { subsonic.albums(type = "newest", size = 10) } }
+                val archive = async { read { subsonic.albumsByYear(1900, 2015, size = 1) } }
+                val random = async { read { subsonic.randomSongs(1) } }
+                val starred = async { read { subsonic.starred() } }
+                val moods = async { if (audiomuse() != null) moodMixCards(subsonic, key) else emptyList() }
+                awaitAll(recent, frequent, newest, archive, random, starred, moods)
+
+                val artists = (recent.await() + frequent.await())
+                    .filter { it.artistId != null && it.artist.isNotBlank() && isAnArtist(it.artist) }
+                    .distinctBy { it.artistId }
+                    .take(ARTIST_MIXES)
+                fun cover(album: SubsonicAlbum?): String? =
+                    album?.coverArt?.let { subsonic.coverArtUrl(it) }
+                fun songCover(song: SubsonicSong?): String? =
+                    song?.coverArt?.let { subsonic.coverArtUrl(it) }
+                fun mix(
+                    title: String,
+                    subtitle: String,
+                    thumbnail: String?,
+                    label: String,
+                    spec: String,
+                ) = KeyedMix(
+                    ShelfItem(
+                        title = title,
+                        subtitle = subtitle,
+                        thumbnailUrl = thumbnail,
+                        videoId = null,
+                        browseId = SubsonicSongs.mixBrowseId(label, spec),
+                    ),
+                    label,
+                )
+                val supermix = artists.take(SUPERMX_ARTISTS)
+                    .joinToString(",") { it.artistId.orEmpty() }
+                    .ifEmpty { "starred" }
+
+                buildList {
+                    add(mix("My Supermix", "Your artists, blended by AudioMuse", cover(artists.firstOrNull()), "My Supermix", "artists:$supermix"))
+                    add(mix("Discover Mix", "The rest of your library", songCover(random.await().firstOrNull()), "Discover Mix", "random"))
+                    add(mix("New Release Mix", "Added to your library lately", cover(newest.await().firstOrNull()), "New Release Mix", "albums:newest"))
+                    add(mix("Replay Mix", "What you have been playing", cover(recent.await().firstOrNull()), "Replay Mix", "albums:recent"))
+                    add(mix("Archive Mix", "The older corners of your library", cover(archive.await().firstOrNull()), "Archive Mix", "year:1900:2015"))
+                    add(mix("Liked Music", "Your starred songs", songCover(starred.await().firstOrNull()), "Liked Music", "starred"))
+                    artists.forEach { album ->
+                        val name = album.artist
+                        add(
+                            mix(
+                                "$name Mix", "Mix",
+                                cover((recent.await() + frequent.await()).firstOrNull { it.artistId == album.artistId }),
+                                "$name Mix",
+                                "artist:${album.artistId}:$name",
+                            ),
+                        )
+                    }
+                    addAll(moods.await())
+                }
+            }
         }.getOrDefault(emptyList())
     }
+
+    /**
+     * The mood mixes, three per mood: its flagship and the two behind it.
+     * Named as the Radio page already reads them ("<Mood> Supermix",
+     * "<Mood> Mix 1"), so they land in a row of their own under their mood.
+     */
+    private suspend fun moodMixCards(subsonic: SubsonicClient, key: String): List<KeyedMix> =
+        runCatching {
+            coroutineScope {
+                LIBRARY_MOODS.flatMap { mood ->
+                    mood.queries.mapIndexed { index, query ->
+                        async {
+                            val label = if (index == 0) "${mood.name} Supermix" else "${mood.name} Mix $index"
+                            val cover = audiomuse()
+                                ?.searchByText(query, limit = 1)
+                                ?.firstOrNull()
+                                ?.rowAsSong(subsonic, key)
+                                ?.thumbnailUrl
+                            ShelfItem(
+                                title = label,
+                                subtitle = "AudioMuse",
+                                thumbnailUrl = cover,
+                                videoId = null,
+                                browseId = SubsonicSongs.mixBrowseId(label, "clap:$query"),
+                            ) to label
+                        }
+                    }
+                }.awaitAll().map { KeyedMix(it.first, it.second) }
+            }
+        }.getOrDefault(emptyList())
+
+    /**
+     * The Top Picks row, as the library can fill it: its newest additions,
+     * stations built on the artists played most, and the mixes behind the
+     * Radio page's tiles. A release opens its page; everything else starts
+     * a station of the library's own tracks — see [mixSongs].
+     */
+    suspend fun topPicks(): List<TopPick> {
+        val subsonic = client() ?: return emptyList()
+        return runCatching {
+            coroutineScope {
+                suspend fun <T> read(block: suspend () -> List<T>): List<T> =
+                    runCatching { block() }.getOrDefault(emptyList())
+
+                val newest = async { read { subsonic.albums(type = "newest", size = 6) } }
+                val recent = async { read { subsonic.albums(type = "recent", size = 20) } }
+                val frequent = async { read { subsonic.albums(type = "frequent", size = 20) } }
+                val random = async { read { subsonic.randomSongs(1) } }
+                awaitAll(newest, recent, frequent, random)
+
+                val played = recent.await() + frequent.await()
+                val artists = played
+                    .filter { it.artistId != null && it.artist.isNotBlank() && isAnArtist(it.artist) }
+                    .distinctBy { it.artistId }
+                fun covers(albums: List<SubsonicAlbum>): List<String> =
+                    albums.mapNotNull { it.coverArt?.let(subsonic::coverArtUrl) }
+                fun mix(label: String, spec: String) = SubsonicSongs.mixBrowseId(label, spec)
+                val mood = moodForHour(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+
+                buildList {
+                    newest.await().take(LATEST_RELEASES).forEach { album ->
+                        add(
+                            TopPick(
+                                kind = TopPickKind.LATEST_RELEASE,
+                                title = album.name,
+                                subtitle = "Album · ${album.year ?: ""}".trimEnd(' ', '·'),
+                                artistName = album.artist,
+                                images = covers(listOf(album)),
+                                browseId = albumBrowseId(album.id),
+                            ),
+                        )
+                    }
+                    artists.take(ARTIST_STATIONS).forEach { album ->
+                        val name = album.artist
+                        add(
+                            TopPick(
+                                kind = TopPickKind.ARTIST_AND_SIMILAR,
+                                artistName = album.artist,
+                                images = covers(played.filter { it.artistId == album.artistId }).distinct().take(3),
+                                browseId = mix("$name & Similar", "artist:${album.artistId}:$name"),
+                            ),
+                        )
+                    }
+                    add(
+                        TopPick(
+                            kind = TopPickKind.NEW_RELEASE_MIX,
+                            title = "New Releases",
+                            subtitle = "The latest additions to your library",
+                            images = covers(newest.await().take(2)),
+                            browseId = mix("New Release Mix", "albums:newest"),
+                        ),
+                    )
+                    add(
+                        TopPick(
+                            kind = TopPickKind.DISCOVERY_STATION,
+                            images = listOfNotNull(
+                                random.await().firstOrNull()?.coverArt?.let(subsonic::coverArtUrl),
+                            ),
+                            browseId = mix("Discover Mix", "random"),
+                        ),
+                    )
+                    add(
+                        TopPick(
+                            kind = TopPickKind.MOOD,
+                            mood = mood,
+                            browseId = mix(mood.name.lowercase().replace('_', ' '), "clap:${moodQuery(mood)}"),
+                        ),
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    /** An album filed under no one in particular makes no artist's mix. */
+    private val NOT_AN_ARTIST = setOf("various artists", "various", "va", "[various artists]", "multiple artists")
+
+    private fun isAnArtist(name: String): Boolean =
+        name.trim().trim('[', ']').lowercase() !in NOT_AN_ARTIST
+
+    private const val MIX_ROWS = 40
+    private const val ALBUMS_PER_MIX = 10
+    private const val ARTIST_MIXES = 8
+    private const val SUPERMX_ARTISTS = 3
+    private const val LATEST_RELEASES = 2
+    private const val ARTIST_STATIONS = 2
+    private const val EXPLORE_GENRES = 12
 
     // ── Ids ─────────────────────────────────────────────────────────────
 

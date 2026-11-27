@@ -197,6 +197,22 @@ class SubsonicClient(
             ),
         ).albumList2?.album.orEmpty()
 
+    /** The albums released between two years, oldest first. */
+    suspend fun albumsByYear(from: Int, to: Int, size: Int = 30): List<SubsonicAlbum> =
+        call(
+            "getAlbumList2.view",
+            listOf(
+                "type" to "byYear",
+                "from" to from.toString(),
+                "to" to to.toString(),
+                "size" to size.toString(),
+            ),
+        ).albumList2?.album.orEmpty()
+
+    /** Songs drawn at random from the whole library. */
+    suspend fun randomSongs(size: Int = 30): List<SubsonicSong> =
+        call("getRandomSongs.view", listOf("size" to size.toString())).randomSongs?.song.orEmpty()
+
     suspend fun playlists(): List<SubsonicPlaylist> = call("getPlaylists.view").playlists?.playlist.orEmpty()
 
     suspend fun playlist(id: String): SubsonicPlaylistWithInfo? =

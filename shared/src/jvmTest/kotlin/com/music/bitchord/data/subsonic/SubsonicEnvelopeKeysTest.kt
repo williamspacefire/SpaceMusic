@@ -21,6 +21,13 @@ class SubsonicEnvelopeKeysTest {
     }
 
     @Test
+    fun `a mix is one of the library's own pages, or it is routed to YouTube`() {
+        val id = SubsonicSongs.mixBrowseId("Energy Supermix", "clap:high energy powerful songs")
+        assertEquals(true, SubsonicSongs.isSubsonicBrowseId(id))
+        assertEquals("Energy Supermix" to "clap:high energy powerful songs", SubsonicSongs.mixOf(id))
+    }
+
+    @Test
     fun `getAlbumList2's list is read from the key the API sends`() {
         val response = decode(
             """{"subsonic-response":{"status":"ok","albumList2":{"album":[{"id":"a1","name":"Ultimate Volts","artist":"AC/DC"}]}}}""",

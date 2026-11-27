@@ -290,6 +290,7 @@ import com.music.bitchord.ui.components.isGlassSupported
 import com.music.bitchord.data.sources.SourceConfig
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.subsonic.SubsonicRepository
+import com.music.bitchord.data.subsonic.SubsonicSongs
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.ui.components.ChoiceAlert
 import com.music.bitchord.ui.components.ListenBrainzTokenAlert
@@ -1800,7 +1801,34 @@ private fun BitChordApp(
      */
     val openTopPick: (TopPick, String) -> Unit = { pick, label ->
         val browseId = pick.browseId
-        if (pick.kind == TopPickKind.LATEST_RELEASE && browseId != null) {
+        // A library mix names its tracks by a spec; the queue behind it is
+        // fetched here, as a station's always is when its card is tapped.
+        if (browseId != null && SubsonicRepository.isLibraryMix(browseId) &&
+            controller != null && !refusedByHost()
+        ) {
+            val request = ++playRequestGeneration
+            scope.launch {
+                val songs = SubsonicRepository.mixSongs(browseId)
+                if (request != playRequestGeneration) return@launch
+                val activeController = controller ?: return@launch
+                if (songs.isEmpty()) {
+                    Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val station = songs.map {
+                    it.copy(
+                        radioName = label,
+                        playbackSource = label,
+                        playbackSourceType = PlaybackSourceType.HOME,
+                        playbackSourceId = browseId,
+                    )
+                }
+                activeRadioSeed = null
+                activeController.beginRadioQueue()
+                activeController.playSongs(station, 0)
+                activeController.commitRadioQueue()
+            }
+        } else if (pick.kind == TopPickKind.LATEST_RELEASE && browseId != null) {
             viewModel.openDetail(
                 browseId = browseId,
                 title = pick.title,
@@ -1839,11 +1867,24 @@ private fun BitChordApp(
      * built with.
      */
     val playMood: (TopPickMood, String) -> Unit = { mood, title ->
-        val hints = topPicks?.firstOrNull { it.kind == TopPickKind.MOOD }?.hints
-        openTopPick(
-            if (hints != null) TopPicks.moodStation(mood, hints) else TopPicks.moodStation(mood),
-            title,
-        )
+        // The library's catalogue answers a mood with AudioMuse's own reading
+        // of it, asked of the listener's tracks — never a YouTube station.
+        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            openTopPick(
+                TopPick(
+                    kind = TopPickKind.MOOD,
+                    mood = mood,
+                    browseId = SubsonicSongs.mixBrowseId(title, "clap:${SubsonicRepository.moodQuery(mood)}"),
+                ),
+                title,
+            )
+        } else {
+            val hints = topPicks?.firstOrNull { it.kind == TopPickKind.MOOD }?.hints
+            openTopPick(
+                if (hints != null) TopPicks.moodStation(mood, hints) else TopPicks.moodStation(mood),
+                title,
+            )
+        }
     }
     val addToQueue: (Song) -> Unit = { song ->
         scope.launch {
@@ -3863,7 +3904,12 @@ private fun BitChordApp(
                             TAB_RADIO -> MixesScreen(
                                 title = radioLabel,
                                 state = mixesState,
-                                signedIn = signedIn,
+                                // The mixes are the library's own here, made
+                                // from what it holds rather than an account's.
+                                signedIn = signedIn || (
+                                    AppSettings.catalogueMode.value.isSubsonic &&
+                                        SubsonicRepository.activeSource() != null
+                                    ),
                                 listState = mixesListState,
                                 // A mix opens as the playlist it is, as its card
                                 // does on Home and in the web player.

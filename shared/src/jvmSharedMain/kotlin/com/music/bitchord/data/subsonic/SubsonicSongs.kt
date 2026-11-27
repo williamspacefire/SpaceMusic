@@ -49,11 +49,15 @@ object SubsonicSongs {
     fun playlistBrowseId(id: String) = PLAYLIST_PREFIX + id
     fun genreBrowseId(genre: String) = GENRE_PREFIX + genre
     fun moodBrowseId(mood: String) = MOOD_PREFIX + mood
-    /** A mix as a page: the label the card shows, then the text it was asked for. */
+    /**
+     * A mix as something to open: the label its card shows, then the spec
+     * that names its tracks — a text to ask AudioMuse, an artist to blend,
+     * an album list, the starred songs. See SubsonicRepository.mixSongs.
+     */
     const val MIX_PREFIX = "ndmx:"
     private const val MIX_SEPARATOR = "|"
     fun mixBrowseId(label: String, query: String) = MIX_PREFIX + label + MIX_SEPARATOR + query
-    /** The `(label, query)` a mix browse id carries, or null. */
+    /** The `(label, spec)` a mix browse id carries, or null. */
     fun mixOf(browseId: String): Pair<String, String>? {
         if (!browseId.startsWith(MIX_PREFIX)) return null
         val rest = browseId.removePrefix(MIX_PREFIX)
@@ -68,7 +72,8 @@ object SubsonicSongs {
             browseId.startsWith(ARTIST_PREFIX) ||
             browseId.startsWith(PLAYLIST_PREFIX) ||
             browseId.startsWith(GENRE_PREFIX) ||
-            browseId.startsWith(MOOD_PREFIX)
+            browseId.startsWith(MOOD_PREFIX) ||
+            browseId.startsWith(MIX_PREFIX)
 
     /**
      * The packed id of one track, on one server, as the app's rows carry it —
