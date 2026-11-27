@@ -19,7 +19,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.Clock
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.FileDataSource
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.drm.DrmSessionManagerProvider
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -29,6 +29,8 @@ import androidx.media3.transformer.DefaultAssetLoaderFactory
 import androidx.media3.transformer.DefaultDecoderFactory
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.data.subsonic.SubsonicRepository
+import com.music.bitchord.data.Http
+import okhttp3.Request
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -167,7 +169,7 @@ internal suspend fun exportLyricsVideo(
     }
 
     // Looked up once: for an addon or JioSaavn row it is a YouTube search.
-    val opus = timeline?.let { shareOpusFor(request.song) }?.let { (factory, uri) ->
+    val opus = timeline?.let { shareOpusFor(context, request.song) }?.let { (factory, uri) ->
         ShareAudio(factory, uri, timeline)
     }
 
@@ -299,14 +301,33 @@ private class ShareAudio(val factory: DataSource.Factory, val uri: Uri, val time
  * device) is matched to its YouTube recording first, the way Automix's analysis
  * is, and has no audio when nothing matches. See [AudioCache.opusShareSource].
  */
-private suspend fun shareOpusFor(song: Song): Pair<DataSource.Factory, Uri>? {
+private suspend fun shareOpusFor(context: Context, song: Song): Pair<DataSource.Factory, Uri>? {
     // A track of the listener's own library is cut from the listener's own
     // server, as it is played from. Matching it on YouTube first — the way
     // every other non-YouTube row is read — fetched YouTube's audio for a
     // file the listener owns, under a read the YouTube switch let through.
     if (SubsonicRepository.owns(song.videoId)) {
+        // Read whole, to a file, before the export: the transformer cuts the
+        // audio by seeking, and a stream over HTTP gave it nothing to seek
+        // (and, through redirects, sometimes nothing at all) — the video came
+        // out silent. A local MP3 is seekable, and the download is the same
+        // request playback makes, a few megabytes made once per export.
         val url = SubsonicRepository.shareStreamUrl(song.videoId) ?: return null
-        return DefaultHttpDataSource.Factory() to Uri.parse(url)
+        val file = File(File(context.cacheDir, SHARE_FOLDER), SHARE_AUDIO_FILE_NAME)
+        val ok = withContext(Dispatchers.IO) {
+            runCatching {
+                val response = Http.client.newCall(Request.Builder().url(url).build()).execute()
+                response.use { delivered ->
+                    check(delivered.isSuccessful) { "HTTP ${delivered.code}" }
+                    delivered.body?.byteStream()?.use { input ->
+                        file.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("empty body")
+                }
+                file.length() > 0
+            }.getOrDefault(false)
+        }
+        if (!ok) return null
+        return FileDataSource.Factory() to Uri.fromFile(file)
     }
     val id = youTubeIdOf(song) ?: return null
     return AudioCache.opusShareSource(id)
@@ -500,6 +521,8 @@ internal suspend fun saveVideoToGallery(context: Context, video: File, label: St
     }
 
 private const val SHARE_FOLDER = "shared"
+/** One export's server audio, rewritten by the next export of the same track. */
+private const val SHARE_AUDIO_FILE_NAME = "share-audio.mp3"
 private const val VIDEO_FILE_NAME = "lyrics.mp4"
 private const val VIDEO_MIME = "video/mp4"
 
