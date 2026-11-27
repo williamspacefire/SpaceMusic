@@ -4,6 +4,8 @@ import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.AudioQuality
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.sources.SourceKind
+import com.music.bitchord.data.sources.SourceResolver
+import com.music.bitchord.data.sources.StreamRequest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -24,8 +26,9 @@ class AudioQualityCeilingTest {
     }
 
     @Test
-    fun `high skips every source that can serve lossless and keeps JioSaavn`() {
-        lossless.forEach { assertFalse(it.name, AudioQuality.HIGH.permits(it)) }
+    fun `high skips every addon that can serve lossless and keeps JioSaavn`() {
+        lossless.filter { it != SourceKind.SUBSONIC }
+            .forEach { assertFalse(it.name, AudioQuality.HIGH.permits(it)) }
         assertTrue(AudioQuality.HIGH.permits(SourceKind.JIOSAAVN))
         assertTrue(AudioQuality.HIGH.permits(SourceKind.YOUTUBE))
     }
@@ -34,9 +37,25 @@ class AudioQualityCeilingTest {
     fun `medium and low leave YouTube alone`() {
         for (ceiling in listOf(AudioQuality.MEDIUM, AudioQuality.LOW)) {
             SourceKind.entries.forEach { kind ->
-                assertEquals("$ceiling/$kind", kind == SourceKind.YOUTUBE, ceiling.permits(kind))
+                val expected = kind == SourceKind.YOUTUBE || kind == SourceKind.SUBSONIC
+                assertEquals("$ceiling/$kind", expected, ceiling.permits(kind))
             }
         }
+    }
+
+    @Test
+    fun `the listener's server is asked on every rung, since it transcodes`() {
+        AudioQuality.entries.forEach { ceiling ->
+            assertTrue("$ceiling", ceiling.permits(SourceKind.SUBSONIC))
+        }
+    }
+
+    @Test
+    fun `each rung is a bitrate to ask the server for, and only lossless asks for the file as it is`() {
+        assertEquals(StreamRequest.Lossless, SourceResolver.requestForLibrary(AudioQuality.LOSSLESS))
+        assertEquals(StreamRequest.Capped(320), SourceResolver.requestForLibrary(AudioQuality.HIGH))
+        assertEquals(StreamRequest.Capped(192), SourceResolver.requestForLibrary(AudioQuality.MEDIUM))
+        assertEquals(StreamRequest.Capped(64), SourceResolver.requestForLibrary(AudioQuality.LOW))
     }
 
     @Test

@@ -44,6 +44,9 @@ class SubsonicException(
  * transport failure; the Android source layer turns that into the sources
  * screen's health states rather than letting it reach the UI as a crash.
  */
+/** What a stream is asked to be transcoded to, when a ceiling applies. */
+private const val DEFAULT_TRANSCODE = "mp3"
+
 class SubsonicClient(
     /** Server base, e.g. `https://listen.example.com` — trailing slashes trimmed. */
     baseUrl: String,
@@ -99,14 +102,23 @@ class SubsonicClient(
         return "$canonicalBase/rest/${endpoint.trimStart('/')}?$query"
     }
 
-    /** The playable stream for one track, at the quality [maxKbps] asks for. */
-    fun streamUrl(trackId: String, maxKbps: Int? = null): String = url(
+    /**
+     * The playable stream for one track, at the quality [maxKbps] asks for.
+     *
+     * With a ceiling the server transcodes, and [format] names what it
+     * transcodes to — MP3, which every player the app runs on decodes — rather
+     * than leaving it to the server's own default.
+     */
+    fun streamUrl(trackId: String, maxKbps: Int? = null, format: String? = null): String = url(
         "stream.view",
         buildMap {
             put("id", trackId)
             // 0 means "no ceiling" in the API; omitted entirely here for the
             // same effect, so the server plays the file as stored.
-            if (maxKbps != null && maxKbps > 0) put("maxBitRate", maxKbps.toString())
+            if (maxKbps != null && maxKbps > 0) {
+                put("maxBitRate", maxKbps.toString())
+                put("format", format ?: DEFAULT_TRANSCODE)
+            }
         },
     )
 

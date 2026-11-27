@@ -41,14 +41,18 @@ import kotlinx.coroutines.flow.asStateFlow
  * caps, and it is the only source that can answer at all when the ones
  * above it are skipped.
  */
-fun AudioQuality.permits(kind: SourceKind): Boolean = when (this) {
-    AudioQuality.LOSSLESS -> true
+fun AudioQuality.permits(kind: SourceKind): Boolean = when {
+    this == AudioQuality.LOSSLESS -> true
+    // The listener's own server is asked on every rung, lossless or not: it
+    // transcodes, so a lower ceiling is a bitrate to ask it for rather than a
+    // reason to take the library away and play the track from somewhere else.
+    kind == SourceKind.SUBSONIC -> true
     // No lossless answer is wanted here, and a source that can serve one is
-    // the slow half of the list: an addon fronting several catalogues walks
+    // the slow half of the list: an addon fronting several catalogues asks
     // all of them before it answers, which is seconds spent to land on a
     // transcode JioSaavn already has at 320.
-    AudioQuality.HIGH -> !kind.canServeLossless
-    AudioQuality.MEDIUM, AudioQuality.LOW -> kind == SourceKind.YOUTUBE
+    this == AudioQuality.HIGH -> !kind.canServeLossless
+    else -> kind == SourceKind.YOUTUBE
 }
 
 /**

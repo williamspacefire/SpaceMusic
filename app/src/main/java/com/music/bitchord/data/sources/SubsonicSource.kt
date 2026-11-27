@@ -9,6 +9,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "BitChord"
+/** What the server transcodes to under a ceiling — see [SubsonicClient.streamUrl]. */
+private const val TRANSCODED_CODEC = "mp3"
 
 /**
  * The user's own Subsonic-compatible server, as the source system sees it.
@@ -148,18 +150,42 @@ class SubsonicSource(
         // fresh so a file the library re-scanned is described as it now is.
         val row = runCatching { client.call("getSong.view", listOf("id" to trackId)).song }
             .getOrNull()
-        return try {
+        val stream = try {
             val url = client.streamUrl(trackId, maxKbps)
+            // What the server will serve, not only what it holds: under a
+            // ceiling a file thicker than it is transcoded, and describing
+            // that stream as the stored FLAC had the picker and the readout
+            // believe a lossless file was playing.
+            val stored = row?.let(SubsonicSongs::streamFormatOf)
+                ?: com.music.bitchord.data.sources.StreamFormat()
+            val transcoded = maxKbps != null && (row?.bitRate ?: 0) > maxKbps
             SourceStream(
                 url = url,
-                format = row?.let(SubsonicSongs::streamFormatOf)
-                    ?: com.music.bitchord.data.sources.StreamFormat(),
+                format = if (transcoded) {
+                    stored.copy(
+                        codec = TRANSCODED_CODEC,
+                        kbps = maxKbps,
+                        bitDepth = null,
+                        sampleRateHz = null,
+                        kbpsInferred = true,
+                    )
+                } else {
+                    stored
+                },
                 durationSec = row?.duration?.takeIf { it > 0 },
             )
         } catch (failure: Exception) {
             TrackLog.w(TAG, "Subsonic stream failed for $trackId: ${failure.message}")
             null
         }
+        if (stream != null) {
+            TrackLog.d(
+                TAG,
+                "server stream for $trackId: asked ${maxKbps?.let { "up to $it kbps" } ?: "for the file as stored" }" +
+                    " -> ${stream.format.codec} ${stream.format.kbps} kbps",
+            )
+        }
+        return stream
     }
 
     /** The row behind one track id, for the queue's own metadata read. */

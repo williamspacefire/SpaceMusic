@@ -71,6 +71,25 @@ object SourceResolver {
     }
 
     /**
+     * What the listener's server is asked for at a rung of the ceiling.
+     *
+     * The rungs were drawn for YouTube and JioSaavn, whose best is what it
+     * is; a Subsonic server is different in the one way that matters here —
+     * it transcodes. So every rung is a request it can answer: the ceiling
+     * becomes `maxBitRate`, and a file already thinner than that is played as
+     * stored. Lossless alone asks for the file as it is.
+     */
+    internal fun requestForLibrary(ceiling: AudioQuality): StreamRequest = when (ceiling) {
+        AudioQuality.LOSSLESS -> StreamRequest.Lossless
+        AudioQuality.HIGH -> StreamRequest.Capped(LIBRARY_HIGH_KBPS)
+        AudioQuality.MEDIUM -> StreamRequest.Capped(LIBRARY_MEDIUM_KBPS)
+        AudioQuality.LOW -> StreamRequest.Capped(ceiling.maxKbps)
+    }
+
+    private const val LIBRARY_HIGH_KBPS = 320
+    private const val LIBRARY_MEDIUM_KBPS = 192
+
+    /**
      * What to ask a source for on behalf of a file being kept.
      *
      * Reads [AppSettings.downloadQuality] and nothing else — not the ceilings,
@@ -208,6 +227,18 @@ object SourceResolver {
         // Resolve the pin only from the enabled list so Off means off for both
         // newly matched tracks and source-backed rows queued earlier.
         val pinned = active.firstOrNull { it.configId == configId }
+
+        // A track of the listener's own library is the server's alone. No
+        // other source is ranked above it, none stands in when it can't
+        // answer, and the ceiling is put to it as a transcode — see
+        // [requestForLibrary]. The ladder below exists to trade one source's
+        // copy for another's, and for a library track there is no other copy
+        // to want: what came back was YouTube's or an addon's rendition of a
+        // file the listener owns.
+        if (pinned?.kind == SourceKind.SUBSONIC) {
+            return attempt(pinned) { pinned.stream(trackId, requestForLibrary(AppSettings.effectiveAudioQuality)) }
+                ?.let { it.copy(sourceConfigId = pinned.configId) }
+        }
 
         // The upgrade path: with lossless asked for and the pinned source
         // unable to serve it, anything ranked above it that can is worth
