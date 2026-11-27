@@ -51,6 +51,8 @@ object SubsonicScrobbler {
         val (serverId, trackId) = SubsonicSongs.parsePackedId(song.videoId) ?: return
         if (announced == serverId to trackId) return
         announced = serverId to trackId
+        // Remembered as a recent play here, for the home feed's Recents.
+        SubsonicRecents.note(song.videoId)
         scope.launch(TrackLog.about(song.videoId)) {
             runCatching { report(serverId, trackId, submission = false) }
                 .onFailure { logIfWorthIt(it) }

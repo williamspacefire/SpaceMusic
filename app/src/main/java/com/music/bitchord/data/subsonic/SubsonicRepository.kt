@@ -197,22 +197,39 @@ object SubsonicRepository {
         return songShelf("Sounds like ${seed.second}", songs, ShelfLayout.LIST)
     }
 
-    /** "Recents": the albums played lately, track by track. */
+    /**
+     * "Recents": the tracks played most lately, one row per play — what the
+     * player itself heard, newest first, as read back from the server. Until
+     * it has heard any, the server's own idea of recent stands in: its most
+     * recently played albums, one track each, so no single album fills the
+     * shelf. See [SubsonicRecents].
+     */
     private suspend fun recents(
         subsonic: SubsonicClient,
         key: String,
         recent: List<SubsonicAlbum>,
     ): HomeShelf? = coroutineScope {
-        val songs = recent.take(RECENT_ALBUMS)
-            .map { album ->
-                async {
-                    runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList())
-                }
-            }
-            .awaitAll()
-            .flatten()
+        suspend fun track(id: String): Song? =
+            runCatching { subsonic.call("getSong.view", listOf("id" to id)).song }
+                .getOrNull()
+                ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
+
+        val played = SubsonicRecents.ids()
+            .filterNot { it.isBlank() }
+            .distinct()
             .take(RECENT_ROWS)
-            .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+            .map { id -> async { track(id) } }
+            .awaitAll()
+            .filterNotNull()
+        val songs = played.ifEmpty {
+            recent.take(RECENT_ROWS).map { album ->
+                async {
+                    runCatching { subsonic.album(album.id)?.song?.firstOrNull()?.id }
+                        .getOrNull()
+                        ?.let { track(it) }
+                }
+            }.awaitAll().filterNotNull()
+        }
         songShelf(RECENTS_TITLE, songs, ShelfLayout.LIST)
     }
 
@@ -339,7 +356,6 @@ object SubsonicRepository {
 
     /** The home screen's own name for its lead list, which it lays out in two columns. */
     private const val RECENTS_TITLE = "Recents"
-    private const val RECENT_ALBUMS = 3
     private const val RECENT_ROWS = 12
     private const val QUICK_PICK_ALBUMS = 8
     private const val QUICK_PICK_ROWS = 12

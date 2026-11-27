@@ -37,6 +37,7 @@ import com.music.bitchord.data.innertube.AndroidStreamHooks
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.subsonic.SubsonicRecents
 import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
@@ -121,6 +122,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         // nothing that runs after startup can see any of them half open.
         val backgroundInit = thread(name = "startup-init") {
             SourceRegistry.init(this, authStore)
+            SubsonicRecents.init(this)
             // A configured library is the catalogue with nothing to switch
             // back to: YouTube's browsable pages list its own streams, and
             // those are no longer played — see SourceRegistry.youtubeEnabled.
