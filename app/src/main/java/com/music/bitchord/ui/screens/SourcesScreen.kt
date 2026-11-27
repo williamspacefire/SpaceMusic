@@ -261,9 +261,13 @@ fun SourcesScreen(
                         // change, so a tap on them would open an empty editor.
                         onClick = if (config.kind.needsServer) ({ onEditSource(config) }) else null,
                         onChooseQuality = { onChooseSourceQuality(config) },
-                        // YouTube gets no switch at all — see
-                        // [SourceRegistry.setEnabled] for why one would be a lie.
-                        onToggle = if (config.kind == SourceKind.YOUTUBE) {
+                        // YouTube gets no switch until another catalogue can
+                        // stand in for it — see [SourceRegistry.setEnabled]
+                        // for the policy. Once a complete Subsonic library is
+                        // configured, the switch appears and "off" means off:
+                        // YouTube is out of the substitution walk entirely and
+                        // the library is all that plays.
+                        onToggle = if (config.kind == SourceKind.YOUTUBE && !SourceRegistry.youtubeDisablable()) {
                             null
                         } else {
                             ({ enabled ->
@@ -271,6 +275,18 @@ fun SourcesScreen(
                                     onConfirmJioSaavn()
                                 } else {
                                     SourceRegistry.setEnabled(config.id, enabled)
+                                    // Taking YouTube out is a statement about
+                                    // the whole app, not only the stream walk:
+                                    // the browsable screens that were drawing
+                                    // on it move to the library that replaces
+                                    // it, and back out when YouTube returns.
+                                    if (config.kind == SourceKind.YOUTUBE) {
+                                        if (enabled) {
+                                            AppSettings.setCatalogueMode(CatalogueMode.YOUTUBE)
+                                        } else {
+                                            AppSettings.setSubsonicCatalogue()
+                                        }
+                                    }
                                 }
                             })
                         },
@@ -1366,13 +1382,13 @@ internal fun SubsonicEditorAlert(
             com.music.bitchord.ui.components.EditorField(
                 value = username,
                 onChange = { username = it; status = null },
-                placeholder = stringResource(R.string.subsonic_username),
+                placeholder = stringResource(R.string.username),
                 keyboardType = KeyboardType.Text,
             ),
             com.music.bitchord.ui.components.EditorField(
                 value = password,
                 onChange = { password = it; status = null },
-                placeholder = stringResource(R.string.subsonic_password),
+                placeholder = stringResource(R.string.password),
                 keyboardType = KeyboardType.Password,
                 isPassword = true,
             ),

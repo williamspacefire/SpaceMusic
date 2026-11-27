@@ -836,6 +836,17 @@
     <string name="add_account">Добавить аккаунт</string>
 
     <string name="add_addon">Добавить плагин</string>
+    <string name="add_subsonic">Добавить Navidrome / Subsonic</string>
+    <string name="add_subsonic_detail">Ваш собственный музыкальный сервер: исполнители, альбомы, плейлисты и радио из вашей библиотеки</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">API-ключ (необязательно)</string>
+    <string name="audiomuse_detail">Рекомендации, настроения и плейлисты из чата от сервера AudioMuse-AI, проанализировавшего вашу библиотеку</string>
+    <string name="audiomuse_disconnect">Отключить AudioMuse-AI</string>
+    <string name="audiomuse_url_description">Ваш адрес AudioMuse-AI, напр. https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">Использовать как каталог</string>
+    <string name="subsonic_catalogue_detail">Главная, поиск, обзоры и библиотека берутся с вашего сервера; YouTube дополняет недостающее</string>
+    <string name="subsonic_url_description">Адрес сервера в том виде, в котором его открыл бы браузер, напр. https://music.example.com</string>
 
     <string name="add_addon_detail">Подключите BitChord к серверу плагина</string>
 

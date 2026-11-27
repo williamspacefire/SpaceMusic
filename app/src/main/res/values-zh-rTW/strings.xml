@@ -1536,4 +1536,15 @@
     <string name="drive_backup_row_subtitle">在你的所有裝置間備份並同步 Replay</string>
     <string name="drive_over_cellular">使用行動數據同步</string>
     <string name="drive_over_cellular_subtitle">關閉時，自動同步會等待 Wi-Fi</string>
+    <string name="add_subsonic">新增 Navidrome / Subsonic</string>
+    <string name="add_subsonic_detail">你自己的音樂伺服器：來自媒體庫的藝人、專輯、播放清單和電台</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">API 金鑰（選填）</string>
+    <string name="audiomuse_detail">來自分析了你媒體庫的 AudioMuse-AI 伺服器的推薦、心情和聊天播放清單</string>
+    <string name="audiomuse_disconnect">中斷 AudioMuse-AI</string>
+    <string name="audiomuse_url_description">你的 AudioMuse-AI 位址，例如 https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">用作目錄</string>
+    <string name="subsonic_catalogue_detail">首頁、搜尋、探索和媒體庫來自你的伺服器；YouTube 補充它沒有的內容</string>
+    <string name="subsonic_url_description">伺服器位址，與瀏覽器開啟時的格式相同，例如 https://music.example.com</string>
 </resources>

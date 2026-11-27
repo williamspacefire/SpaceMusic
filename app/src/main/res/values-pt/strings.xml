@@ -813,6 +813,17 @@
     <string name="add_account">Adicionar conta</string>
 
     <string name="add_addon">Adicionar extensão</string>
+    <string name="add_subsonic">Adicionar Navidrome / Subsonic</string>
+    <string name="add_subsonic_detail">Seu próprio servidor de música: artistas, álbuns, playlists e rádio da sua biblioteca</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">Chave de API (opcional)</string>
+    <string name="audiomuse_detail">Recomendações, moods e playlists por chat de um servidor AudioMuse-AI que analisou sua biblioteca</string>
+    <string name="audiomuse_disconnect">Desconectar AudioMuse-AI</string>
+    <string name="audiomuse_url_description">O endereço do seu AudioMuse-AI, p. ex. https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">Usar como catálogo</string>
+    <string name="subsonic_catalogue_detail">Início, busca, explorar e biblioteca vêm do seu servidor; o YouTube preenche o que ele não tiver</string>
+    <string name="subsonic_url_description">O endereço do servidor como um navegador o abriria, p. ex. https://music.example.com</string>
 
     <string name="add_addon_detail">Aponte o BitChord para um servidor de extensão que você hospeda ou recebeu um link</string>
 

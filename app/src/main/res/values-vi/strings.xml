@@ -313,6 +313,17 @@
     <string name="activity_playing">Đang phát</string>
     <string name="activity_watching">Đang xem</string>
     <string name="add_addon">Thêm tiện ích mở rộng</string>
+    <string name="add_subsonic">Thêm Navidrome / Subsonic</string>
+    <string name="add_subsonic_detail">Máy chủ nhạc của riêng bạn: nghệ sĩ, album, danh sách phát và radio từ thư viện của bạn</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">Khóa API (không bắt buộc)</string>
+    <string name="audiomuse_detail">Gợi ý, tâm trạng và danh sách phát qua trò chuyện từ máy chủ AudioMuse-AI đã phân tích thư viện của bạn</string>
+    <string name="audiomuse_disconnect">Ngắt kết nối AudioMuse-AI</string>
+    <string name="audiomuse_url_description">Địa chỉ AudioMuse-AI của bạn, vd. https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">Dùng làm danh mục</string>
+    <string name="subsonic_catalogue_detail">Trang chủ, tìm kiếm, khám phá và thư viện lấy từ máy chủ của bạn; YouTube bổ sung những gì nó không có</string>
+    <string name="subsonic_url_description">Địa chỉ máy chủ như trình duyệt sẽ mở, vd. https://music.example.com</string>
     <string name="add_addon_detail">Trỏ BitChord tới máy chủ tiện ích bạn tự lưu trữ hoặc được chia sẻ liên kết</string>
     <string name="add_to_queue">Thêm vào hàng đợi</string>
     <string name="after_this_song">Sau bài hát này</string>

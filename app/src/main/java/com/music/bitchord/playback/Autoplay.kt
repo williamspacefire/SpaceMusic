@@ -124,7 +124,14 @@ suspend fun loadAutoplayTracks(
             })
         }
     }
-    val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
+    val seed = if (SourceRegistry.youtubeEnabled()) {
+        youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
+    } else {
+        // YouTube switched off is off for the radio too: a YouTube-id seed
+        // has no station without it, and an empty answer leaves the queue as
+        // it is rather than filling it from the source the listener removed.
+        return Result.success(emptyList())
+    }
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.
     val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()

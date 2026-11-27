@@ -1568,6 +1568,14 @@ class PlaybackService : MediaLibraryService() {
                 mediaIdIn(dataSpec.uri)?.let { id -> runBlocking(about) { DirectSourceGate.awaitOpen(id) } }
                 val directYouTube =
                     dataSpec.uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1"
+                if (directYouTube && !SourceRegistry.youtubeEnabled()) {
+                    // A direct-YouTube request the switch turned off. The track
+                    // fails rather than coming back from the source the
+                    // listener removed — see [SourceRegistry.youtubeEnabled].
+                    throw java.io.IOException(
+                        "YouTube is switched off; not serving fallback for ${dataSpec.uri.getQueryParameter("n")}",
+                    )
+                }
                 val stream = runBlocking(about) {
                     withTimeout(RESOLVE_TIMEOUT_MS) {
                         if (directYouTube) {
@@ -1617,6 +1625,14 @@ class PlaybackService : MediaLibraryService() {
                 dataSpec.uri.getQueryParameter(AutomixAnalysisSource.OPUS_QUERY_PARAMETER),
             )
             if (!analysisRead) runBlocking(about) { DirectSourceGate.awaitOpen(videoId) }
+            // YouTube switched off is off, before any of its paths below: an
+            // explicit rollback, an analysis read and a cache refill are all
+            // "go to YouTube" in different clothes, and the switch means none
+            // of them may. The track fails here and the player skips it,
+            // which is the listener's chosen trade for taking YouTube out.
+            if (!SourceRegistry.youtubeEnabled() && !analysisRead) {
+                throw java.io.IOException("YouTube is switched off; not resolving $videoId")
+            }
             // An explicit rollback is not a preference for a different
             // candidate: it means this exact YouTube rendition, immediately.
             // Answer it before StreamChoice, the module race and a pending
@@ -4908,6 +4924,10 @@ class PlaybackService : MediaLibraryService() {
         error: PlaybackException,
     ): Boolean {
         val playbackUri = uri ?: return false
+        // YouTube switched off is not a fallback either — the ordinary
+        // retry/skip path takes over, rather than pulling a track back from
+        // the source the listener removed. See [SourceRegistry.youtubeEnabled].
+        if (!SourceRegistry.youtubeEnabled()) return false
         // A track the listener picked from an addon is that addon's or nothing:
         // a YouTube Opus copy under it is a different, lesser recording they
         // did not ask for. Let the ordinary retry/skip path deal with it.
@@ -4940,6 +4960,11 @@ class PlaybackService : MediaLibraryService() {
         keepComplete: Boolean,
         why: String,
     ): Boolean {
+        // The one gate both callers share: a switched-off YouTube cannot be
+        // the answer to a failed substitute or a wrong-length copy, and saying
+        // so here keeps them from re-introducing the source the listener
+        // removed. See [SourceRegistry.youtubeEnabled].
+        if (!SourceRegistry.youtubeEnabled()) return false
         val videoId = playbackUri.getQueryParameter("v")
         val fallback = item.toYouTubeFallbackMediaItem() ?: return false
         val mediaId = item.mediaId
@@ -6236,6 +6261,28 @@ class PlaybackService : MediaLibraryService() {
         videoId: String,
         target: TrackMatcher.Target,
     ): Resolved {
+        // YouTube switched off is off: the only remaining answer is a
+        // substitute, and a track nothing else holds fails rather than quietly
+        // coming back from the source the listener removed. Amiss here would
+        // turn the sources screen's switch into a label.
+        if (!SourceRegistry.youtubeEnabled()) {
+            val substitute = withTimeoutOrNull(SUBSTITUTE_TIMEOUT_MS) {
+                SourceResolver.substituteForYouTube(target)
+            } ?: throw java.io.IOException(
+                "YouTube is switched off and no enabled source holds '${target.title}'",
+            )
+            NerdStats.onSourceStream(
+                videoId,
+                substitute.format,
+                substitute.sourceConfigId?.let { SourceRegistry.config(it)?.displayName } ?: "Source",
+            )
+            NerdStats.recordSource(
+                videoId,
+                substitute.sourceConfigId?.let { SourceRegistry.config(it)?.displayName } ?: "Source",
+            )
+            StreamChoice.remember(videoId, substitute, substituted = true)
+            return Resolved.Module(substitute)
+        }
         // A substitute already broke this track once — see
         // [StreamChoice.refuseSubstitutes]. Racing the modules again would find
         // the same catalogue holding the same unplayable URL, so there is
@@ -6393,6 +6440,15 @@ class PlaybackService : MediaLibraryService() {
             .getOrNull()
         if (direct != null) return Resolved.Module(direct)
         val running = DirectSourceGate.stillLooking(videoId)
+        // YouTube switched off has no direct path left either: a lookup still
+        // running is the only answer, and when nothing is running there is
+        // nothing to play — the listener's chosen trade for taking YouTube out.
+        if (!SourceRegistry.youtubeEnabled()) {
+            return Resolved.Module(
+                running?.await()
+                    ?: throw java.io.IOException("YouTube is switched off and no source served '${target.title}'"),
+            )
+        }
         TrackLog.d(
             "BitChord",
             if (running != null) {

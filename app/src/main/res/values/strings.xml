@@ -475,8 +475,6 @@
     <string name="add_subsonic">Add Navidrome / Subsonic</string>
     <string name="add_subsonic_detail">Your own music server: artists, albums, playlists and radio from your library</string>
     <string name="subsonic_url_description">The server\'s address as a browser would open it, e.g. https://music.example.com</string>
-    <string name="subsonic_username">Username</string>
-    <string name="subsonic_password">Password</string>
     <string name="subsonic_catalogue">Use as catalogue</string>
     <string name="subsonic_catalogue_detail">Home, search, explore and library draw from your server; YouTube fills in what it doesn\'t hold</string>
     <string name="audiomuse">AudioMuse-AI</string>

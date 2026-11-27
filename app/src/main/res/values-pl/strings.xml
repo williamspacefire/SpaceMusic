@@ -846,6 +846,17 @@
     <string name="add_account">Dodaj konto</string>
 
     <string name="add_addon">Dodaj wtyczkę</string>
+    <string name="add_subsonic">Dodaj Navidrome / Subsonic</string>
+    <string name="add_subsonic_detail">Twój własny serwer muzyki: artyści, albumy, playlisty i radio z Twojej biblioteki</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">Klucz API (opcjonalnie)</string>
+    <string name="audiomuse_detail">Rekomendacje, nastroje i playlisty z czatu z serwera AudioMuse-AI, który przeanalizował Twoją bibliotekę</string>
+    <string name="audiomuse_disconnect">Odłącz AudioMuse-AI</string>
+    <string name="audiomuse_url_description">Twój adres AudioMuse-AI, np. https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">Używaj jako katalogu</string>
+    <string name="subsonic_catalogue_detail">Strona główna, wyszukiwanie, eksplorowanie i biblioteka pochodzą z Twojego serwera; YouTube uzupełnia braki</string>
+    <string name="subsonic_url_description">Adres serwera tak, jak otworzyłaby go przeglądarka, np. https://music.example.com</string>
 
     <string name="add_addon_detail">Wskaż serwer wtyczki, który hostujesz lub do którego masz link</string>
 

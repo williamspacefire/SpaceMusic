@@ -461,18 +461,50 @@ object SourceRegistry {
     /**
      * Turns one source on or off.
      *
-     * YouTube is not switchable and silently ignores a request to disable it.
-     * It is the only source that can supply a home feed, radio or related
-     * tracks, and nothing else holds the full catalogue — switching it off
-     * doesn't even stop it being played, because a YouTube-queued track whose
-     * substitutes all miss still falls back to it. A switch that cannot honour
-     * its own off position is worse than no switch, so it isn't offered one:
-     * see [SourcesScreen][com.music.bitchord.ui.screens.SourcesScreen].
+     * YouTube is switchable only once another catalogue can stand in for it —
+     * it is the only source that supplies a home feed, radio or related tracks
+     * out of the box, so a switch on a fresh install would offer an off
+     * position that leaves nothing to play and nothing to show. With a
+     * complete Subsonic library configured and enabled, that stops being
+     * true: the user's own server is the catalogue (see
+     * [CatalogueMode][com.music.bitchord.data.settings.CatalogueMode]), and a
+     * listener who wants YouTube out of the app entirely can now have exactly
+     * that. The switch refuses everywhere else rather than lying, the same
+     * policy it always had.
      */
     fun setEnabled(configId: String, enabled: Boolean) {
-        if (!enabled && config(configId)?.kind == SourceKind.YOUTUBE) return
+        val target = config(configId) ?: return
+        if (!enabled && target.kind == SourceKind.YOUTUBE && !youtubeDisablable()) return
         publish(configs.value.map { if (it.id == configId) it.copy(enabled = enabled) else it })
     }
+
+    /**
+     * Whether the YouTube row may show its off position: some complete
+     * catalogue other than YouTube is configured, enabled, and can serve as
+     * the app's whole library.
+     *
+     * Read live by the sources screen (which draws the switch only when this
+     * says yes) and by [setEnabled] (which enforces the same rule for any
+     * caller that sets the flag directly).
+     */
+    fun youtubeDisablable(): Boolean =
+        configs.value.any { it.kind == SourceKind.SUBSONIC && it.enabled && it.isComplete }
+
+    /**
+     * Whether YouTube's own streams and catalogue may be reached right now.
+     *
+     * This is the user's switch ([setEnabled]), not an outage or a ceiling: it
+     * says the listener took YouTube out of the app on purpose — leaving their
+     * own library as the whole catalogue — and every path that would quietly
+     * hand YouTube a request has to ask here first, or the switch would be a
+     * label rather than an off.
+     *
+     * An unread registry (before [init]) answers yes: the startup sequence
+     * must not treat half-open state as "no YouTube anywhere".
+     */
+    fun youtubeEnabled(): Boolean =
+        !::prefs.isInitialized ||
+            configs.value.firstOrNull { it.kind == SourceKind.YOUTUBE }?.enabled ?: true
 
     /**
      * Puts the addons in [orderedIds], which is the order they will be asked in.

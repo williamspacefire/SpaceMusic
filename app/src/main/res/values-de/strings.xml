@@ -808,6 +808,17 @@
     <string name="add_account">Konto hinzufügen</string>
 
     <string name="add_addon">Add-on hinzufügen</string>
+    <string name="add_subsonic">Navidrome / Subsonic hinzufügen</string>
+    <string name="add_subsonic_detail">Dein eigener Musikserver: Künstler, Alben, Playlists und Radio aus deiner Bibliothek</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">API-Schlüssel (optional)</string>
+    <string name="audiomuse_detail">Empfehlungen, Stimmungen und Chat-Playlists von einem AudioMuse-AI-Server, der deine Bibliothek analysiert hat</string>
+    <string name="audiomuse_disconnect">AudioMuse-AI trennen</string>
+    <string name="audiomuse_url_description">Deine AudioMuse-AI-Adresse, z. B. https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">Als Katalog verwenden</string>
+    <string name="subsonic_catalogue_detail">Startseite, Suche, Entdecken und Bibliothek kommen von deinem Server; YouTube füllt aus, was er nicht hat</string>
+    <string name="subsonic_url_description">Die Adresse des Servers, wie ein Browser sie öffnen würde, z. B. https://music.example.com</string>
 
     <string name="add_addon_detail">Verbinde BitChord mit einem Add-on-Server</string>
 

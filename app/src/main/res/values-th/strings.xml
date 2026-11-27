@@ -982,6 +982,17 @@
     <string name="player_theme_legacy_subtitle">Brings back the drifting colour blobs behind the player from v1.5</string>
 
     <string name="add_addon">Add an addon</string>
+    <string name="add_subsonic">เพิ่ม Navidrome / Subsonic</string>
+    <string name="add_subsonic_detail">เซิร์ฟเวอร์เพลงของคุณเอง: ศิลปิน อัลบั้ม เพลย์ลิสต์ และวิทยุจากคลังเพลงของคุณ</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">คีย์ API (ไม่บังคับ)</string>
+    <string name="audiomuse_detail">คำแนะนำ อารมณ์ และเพลย์ลิสต์จากแชทจากเซิร์ฟเวอร์ AudioMuse-AI ที่วิเคราะห์คลังเพลงของคุณแล้ว</string>
+    <string name="audiomuse_disconnect">ยกเลิกการเชื่อมต่อ AudioMuse-AI</string>
+    <string name="audiomuse_url_description">ที่อยู่ AudioMuse-AI ของคุณ เช่น https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">ใช้เป็นแคตตาล็อก</string>
+    <string name="subsonic_catalogue_detail">หน้าแรก การค้นหา สำรวจ และคลังเพลงมาจากเซิร์ฟเวอร์ของคุณ YouTube เติมส่วนที่ไม่มี</string>
+    <string name="subsonic_url_description">ที่อยู่เซิร์ฟเวอร์ตามรูปแบบที่เบราว์เซอร์เปิด เช่น https://music.example.com</string>
 
     <string name="add_addon_detail">Point BitChord at an addon server you host or were given a link to</string>
 

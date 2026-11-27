@@ -787,6 +787,17 @@
     <string name="add_account">Tambah akun</string>
 
     <string name="add_addon">Tambah addon</string>
+    <string name="add_subsonic">Tambahkan Navidrome / Subsonic</string>
+    <string name="add_subsonic_detail">Server musik Anda sendiri: artis, album, daftar putar, dan radio dari pustaka Anda</string>
+    <string name="audiomuse">AudioMuse-AI</string>
+    <string name="audiomuse_api_key">Kunci API (opsional)</string>
+    <string name="audiomuse_detail">Rekomendasi, suasana hati, dan daftar putar obrolan dari server AudioMuse-AI yang telah menganalisis pustaka Anda</string>
+    <string name="audiomuse_disconnect">Putuskan AudioMuse-AI</string>
+    <string name="audiomuse_url_description">Alamat AudioMuse-AI Anda, mis. https://audiomuse.example.com</string>
+    <string name="catalogue_navidrome">Navidrome</string>
+    <string name="subsonic_catalogue">Gunakan sebagai katalog</string>
+    <string name="subsonic_catalogue_detail">Beranda, pencarian, jelajahi, dan pustaka diambil dari server Anda; YouTube melengkapi yang tidak tersedia</string>
+    <string name="subsonic_url_description">Alamat server seperti yang akan dibuka peramban, mis. https://music.example.com</string>
 
     <string name="add_addon_detail">Arahkan BitChord ke server addon yang Anda miliki atau bagikan tautan</string>
 
