@@ -1,0 +1,228 @@
+package com.music.bitchord.data.subsonic
+
+import android.content.Context
+import com.music.bitchord.data.TrackLog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import java.io.File
+
+/**
+ * The listener's library, kept on the device.
+ *
+ * The app spoke to the server for every screen, so each one loaded at the
+ * server's pace and none worked without it. This is the floor the screens
+ * stand on: artists, albums, every track's metadata, the starred songs and
+ * the playlists, written as JSON under [folder] and held in memory once read.
+ * [SubsonicSync] fills it; the browsable surfaces read it first and reach the
+ * server to refresh, so a cold open draws from disk and a dead server costs
+ * nothing but freshness.
+ *
+ * Cover art rides with it by a different door: cover URLs are minted with a
+ * stable salt (see [SubsonicClient.coverArtUrl]), so the image loader's disk
+ * cache holds what has been displayed and a URL from this metadata keeps
+ * working offline. Songs are stored per album, so a sync writes its
+ * increments without rewriting the whole library.
+ */
+object SubsonicLibraryCache {
+
+    private const val TAG = "BitChord"
+    private val json = Json { ignoreUnknownKeys = true }
+
+    private lateinit var folder: File
+    private val lock = Mutex()
+
+    @Volatile private var artists: List<SubsonicArtist> = emptyList()
+    @Volatile private var albums: List<SubsonicAlbum> = emptyList()
+    private val songsByAlbum = HashMap<String, List<SubsonicSong>>()
+    @Volatile private var starred: List<SubsonicSong> = emptyList()
+    @Volatile private var playlists: List<SubsonicPlaylist> = emptyList()
+    private val songsByPlaylist = HashMap<String, List<SubsonicSong>>()
+    @Volatile private var genres: List<String> = emptyList()
+    @Volatile private var loaded = false
+
+    private val albumsFile get() = File(folder, "albums.json")
+    private val artistsFile get() = File(folder, "artists.json")
+    private val starredFile get() = File(folder, "starred.json")
+    private val playlistsFile get() = File(folder, "playlists.json")
+    private val genresFile get() = File(folder, "genres.json")
+    private val songsFolder get() = File(folder, "songs")
+
+    /** When the cache was last filled, in epoch millis — 0 for never. */
+    @Volatile var lastSyncAt: Long = 0L
+        private set
+
+    fun init(context: Context) {
+        folder = File(context.filesDir, "subsonic-library").apply { mkdirs() }
+        lastSyncAt = File(folder, "last-sync").let { marker ->
+            // Any value that is not a sane epoch millis — one an earlier
+            // build wrote as something else — reads as never.
+            marker.takeIf { it.exists() }
+                ?.readText()
+                ?.trim()
+                ?.toLongOrNull()
+                ?.takeIf { it in 1_000_000_000_000L..9_999_999_999_999L }
+                ?: 0L
+        }
+    }
+
+    /** Reads what is on disk into memory, once, off the main thread. */
+    suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (loaded || !::folder.isInitialized) return@withLock
+            runCatching {
+                if (artistsFile.exists()) {
+                    artists = json.decodeFromString(ListSerializer(SubsonicArtist.serializer()), artistsFile.readText())
+                }
+                if (albumsFile.exists()) {
+                    albums = json.decodeFromString(ListSerializer(SubsonicAlbum.serializer()), albumsFile.readText())
+                }
+                if (starredFile.exists()) {
+                    starred = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), starredFile.readText())
+                }
+                if (playlistsFile.exists()) {
+                    playlists = json.decodeFromString(ListSerializer(SubsonicPlaylist.serializer()), playlistsFile.readText())
+                }
+                if (genresFile.exists()) {
+                    genres = json.decodeFromString(ListSerializer(String.serializer()), genresFile.readText())
+                }
+                songsFolder.listFiles().orEmpty().forEach { file ->
+                    runCatching {
+                        val rows = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), file.readText())
+                        rows.firstOrNull()?.albumId?.let { songsByAlbum[it] = rows }
+                    }.onFailure { TrackLog.w(TAG, "unreadable cache songs ${file.name}") }
+                }
+                File(folder, "playlists-songs").listFiles().orEmpty().forEach { file ->
+                    runCatching {
+                        songsByPlaylist[file.nameWithoutExtension] =
+                            json.decodeFromString(ListSerializer(SubsonicSong.serializer()), file.readText())
+                    }.onFailure { TrackLog.w(TAG, "unreadable cached playlist ${file.name}") }
+                }
+                loaded = true
+            }.onFailure { TrackLog.w(TAG, "library cache unreadable: ${it.message}") }
+        }
+    }
+
+    private fun write(file: File, text: String) {
+        file.parentFile?.mkdirs()
+        file.writeText(text)
+    }
+
+    private inline fun <reified T> encode(list: List<T>, serializer: kotlinx.serialization.KSerializer<T>): String =
+        json.encodeToString(ListSerializer(serializer), list)
+
+    suspend fun storeArtists(rows: List<SubsonicArtist>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            artists = rows
+            write(artistsFile, encode(rows, SubsonicArtist.serializer()))
+        }
+    }
+
+    suspend fun storeAlbums(rows: List<SubsonicAlbum>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            albums = rows
+            write(albumsFile, encode(rows, SubsonicAlbum.serializer()))
+        }
+    }
+
+    /** Stores one album's tracks; the album's own row rides along if it changed. */
+    suspend fun storeSongs(albumId: String, rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            songsByAlbum[albumId] = rows
+            write(File(songsFolder, "${albumId.urlSafe()}.json"), encode(rows, SubsonicSong.serializer()))
+        }
+    }
+
+    suspend fun storeStarred(rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            starred = rows
+            write(starredFile, encode(rows, SubsonicSong.serializer()))
+        }
+    }
+
+    suspend fun storePlaylists(rows: List<SubsonicPlaylist>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            playlists = rows
+            write(playlistsFile, encode(rows, SubsonicPlaylist.serializer()))
+        }
+    }
+
+    suspend fun storePlaylistSongs(playlistId: String, rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            songsByPlaylist[playlistId] = rows
+            write(File(folder, "playlists-songs/${playlistId.urlSafe()}.json"), encode(rows, SubsonicSong.serializer()))
+        }
+    }
+
+    suspend fun storeGenres(values: List<String>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            genres = values
+            write(genresFile, encode(values, String.serializer()))
+        }
+    }
+
+    suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            lastSyncAt = at
+            write(File(folder, "last-sync"), at.toString())
+        }
+    }
+
+    /** An album id as a file name — ids are base62 but the encoding is the server's to change. */
+    private fun String.urlSafe() = replace(Regex("[^A-Za-z0-9_-]"), "_")
+
+    // ── Reads ───────────────────────────────────────────────────────────
+
+    fun hasData(): Boolean = loaded && albums.isNotEmpty()
+    fun cachedAlbums(): List<SubsonicAlbum> = albums
+    fun cachedArtists(): List<SubsonicArtist> = artists
+    fun cachedGenres(): List<String> = genres
+    fun cachedStarred(): List<SubsonicSong> = starred
+    fun cachedPlaylists(): List<SubsonicPlaylist> = playlists
+    fun albumById(id: String): SubsonicAlbum? = albums.firstOrNull { it.id == id }
+    fun artistById(id: String): SubsonicArtist? = artists.firstOrNull { it.id == id }
+    fun albumsOfArtist(artistId: String): List<SubsonicAlbum> = albums.filter { it.artistId == artistId }
+    fun songsOfAlbum(albumId: String): List<SubsonicSong> = songsByAlbum[albumId].orEmpty()
+    fun songsOfPlaylist(playlistId: String): List<SubsonicSong> = songsByPlaylist[playlistId].orEmpty()
+
+    /** Every track the cache holds — the songs list of each album it synced. */
+    fun cachedSongs(): List<SubsonicSong> = songsByAlbum.values.flatten()
+
+    /** The albums sorted as [type] would have them, where the cache can answer. */
+    fun albumsAsListed(type: String, size: Int): List<SubsonicAlbum> {
+        val byCreated = { a: SubsonicAlbum -> a.created.orEmpty() }
+        val listed = when (type) {
+            "newest" -> albums.sortedByDescending(byCreated)
+            "recent" -> albums.sortedByDescending(byCreated)
+            "frequent" -> albums.sortedByDescending(byCreated)
+            "random" -> albums.shuffled()
+            "alphabeticalByName" -> albums.sortedBy { it.name.lowercase() }
+            else -> albums
+        }
+        return listed.take(size)
+    }
+
+    fun albumsByYear(from: Int, to: Int, size: Int): List<SubsonicAlbum> =
+        albums.filter { (it.year ?: 0) in from..to }.take(size)
+
+    fun songsByGenre(genre: String, count: Int): List<SubsonicSong> =
+        cachedSongs().filter { it.genre.equals(genre, ignoreCase = true) }.shuffled().take(count)
+
+    fun randomSongs(size: Int): List<SubsonicSong> = cachedSongs().shuffled().take(size)
+
+    fun searchSongs(query: String, limit: Int): List<SubsonicSong> =
+        cachedSongs().filter { it.title.contains(query, ignoreCase = true) }.take(limit)
+
+    fun searchAlbums(query: String, limit: Int): List<SubsonicAlbum> =
+        albums.filter { it.name.contains(query, ignoreCase = true) }.take(limit)
+
+    fun searchArtists(query: String, limit: Int): List<SubsonicArtist> =
+        artists.filter { it.name.contains(query, ignoreCase = true) }.take(limit)
+
+    fun playlistsByName(query: String): List<SubsonicPlaylist> =
+        playlists.filter { it.name.contains(query, ignoreCase = true) }
+}

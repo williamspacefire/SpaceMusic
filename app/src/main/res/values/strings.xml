@@ -32,6 +32,11 @@
     <string name="local_music">Local Music</string>
     <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_server" translatable="false">Server</string>
+    <string name="library_sync">Library sync</string>
+    <string name="library_sync_now">Sync now</string>
+    <string name="library_sync_last">Last sync %1$s</string>
+    <string name="library_sync_failed">Couldn\'t sync: %1$s</string>
+    <string name="library_sync_never">Never</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
     <string name="addon_blocked_title">Can\'t play this song</string>

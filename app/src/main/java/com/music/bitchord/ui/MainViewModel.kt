@@ -19,6 +19,7 @@ import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
 import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.subsonic.SubsonicRepository
+import com.music.bitchord.data.subsonic.SubsonicSync
 import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.stats.ListeningStats
@@ -2146,6 +2147,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val withAudiomuse = SubsonicRepository.audiomuse() != null
         _homePendingShelves.value = if (withAudiomuse) 2 else 1
         try {
+            // The cache stands in the moment it has an answer, so a cold open
+            // draws from disk; the server's answer replaces it when it lands.
+            val cachedFeed = SubsonicRepository.homeFromCache()
+            if (cachedFeed != null && isCurrentHomeLoad(identity, generation) &&
+                _home.value !is UiState.Success
+            ) {
+                homeSeenTitles.clear()
+                homeContinuation = null
+                val shelves = cachedFeed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
+                _home.value = UiState.Success(shelves)
+            }
             SubsonicRepository.home()
                 .onSuccess { feed ->
                     if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
@@ -2214,8 +2226,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun refreshHome(identity: String?) = coroutineScope {
         // The Subsonic catalogue loads in two steps and slots its own shelves
         // in — see [loadLibraryHome], which keeps the current feed showing.
-        // A pull asks the picks for a different rotation than they showed.
+        // A pull asks the picks for a different rotation than they showed,
+        // and takes the chance to refresh the offline library with it.
         if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            SubsonicSync.start(getApplication())
             loadLibraryHome(listenerKey(), homeLoadGeneration.incrementAndGet(), ++picksRotation)
             return@coroutineScope
         }

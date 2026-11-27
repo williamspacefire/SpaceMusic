@@ -37,7 +37,9 @@ import com.music.bitchord.data.innertube.AndroidStreamHooks
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.subsonic.SubsonicLibraryCache
 import com.music.bitchord.data.subsonic.SubsonicRecents
+import com.music.bitchord.data.subsonic.SubsonicSync
 import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
@@ -123,6 +125,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         val backgroundInit = thread(name = "startup-init") {
             SourceRegistry.init(this, authStore)
             SubsonicRecents.init(this)
+            SubsonicLibraryCache.init(this)
+            // The offline library refreshes itself on the listener's
+            // periodicity, whatever the process lives long enough to see.
+            SubsonicSync.startAuto(this) { AppSettings.subsonicSyncPeriodicity.value.hours }
             // A configured library is the catalogue with nothing to switch
             // back to: YouTube's browsable pages list its own streams, and
             // those are no longer played — see SourceRegistry.youtubeEnabled.

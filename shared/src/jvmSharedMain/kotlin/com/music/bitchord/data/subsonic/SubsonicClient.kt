@@ -47,6 +47,9 @@ class SubsonicException(
 /** What a stream is asked to be transcoded to, when a ceiling applies. */
 private const val DEFAULT_TRANSCODE = "mp3"
 
+/** The salt covers are addressed by — stable, so their URLs are too. */
+private const val COVER_SALT = "bitchord-artwork"
+
 class SubsonicClient(
     /** Server base, e.g. `https://listen.example.com` — trailing slashes trimmed. */
     baseUrl: String,
@@ -96,8 +99,8 @@ class SubsonicClient(
      * expressible in a map — endpoints that need them (star, updatePlaylist)
      * build their own query strings through [call].
      */
-    fun url(endpoint: String, params: Map<String, String> = emptyMap()): String {
-        val query = (authParams(newSalt()) + params)
+    fun url(endpoint: String, params: Map<String, String> = emptyMap(), salt: String = newSalt()): String {
+        val query = (authParams(salt) + params)
             .entries.joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" }
         return "$canonicalBase/rest/${endpoint.trimStart('/')}?$query"
     }
@@ -129,6 +132,12 @@ class SubsonicClient(
             put("id", coverArtId)
             if (size != null && size.toString().isNotBlank()) put("size", size.toString())
         },
+        // A fixed salt, for the image loader's sake: a minted-fresh token
+        // makes every cover URL unique, and a cache keyed by URL caches
+        // nothing. The token still proves the password to the server; its
+        // constancy just makes the same picture always the same address, so
+        // covers persist on disk and a library's artwork survives offline.
+        salt = COVER_SALT,
     )
 
     /**

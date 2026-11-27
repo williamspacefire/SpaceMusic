@@ -209,6 +209,9 @@ object AppSettings {
      * default to Lossless; the mobile plan is the user's to budget, not ours
      * to assume.
      */
+    /** How often the Subsonic library syncs itself — see [SyncPeriodicity]. */
+    val subsonicSyncPeriodicity = MutableStateFlow(SyncPeriodicity.DAILY)
+
     val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
     val audioQualityCellular = MutableStateFlow(AudioQuality.LOSSLESS)
 
@@ -1082,6 +1085,9 @@ object AppSettings {
 
     private fun readAll() {
         migrateSingleQuality()
+        subsonicSyncPeriodicity.value = SyncPeriodicity.entries.firstOrNull {
+            it.name == prefs.getString(KEY_SUBSONIC_SYNC_PERIODICITY, null)
+        } ?: SyncPeriodicity.DAILY
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
         upgradeLengthSlackSeconds.value = prefs.getInt(
@@ -2212,6 +2218,11 @@ object AppSettings {
         publishWebDavAuth()
     }
 
+    fun setSubsonicSyncPeriodicity(value: SyncPeriodicity) {
+        subsonicSyncPeriodicity.value = value
+        prefs.edit().putString(KEY_SUBSONIC_SYNC_PERIODICITY, value.name).apply()
+    }
+
     fun setCatalogueMode(value: CatalogueMode) {
         catalogueMode.value = value
         prefs.edit().putString(KEY_CATALOGUE_MODE, value.name).apply()
@@ -2494,6 +2505,7 @@ object AppSettings {
 
     private const val KEY_QUALITY_LEGACY = "audio_quality"
     private const val KEY_QUALITY_WIFI = "audio_quality_wifi"
+    private const val KEY_SUBSONIC_SYNC_PERIODICITY = "subsonic_sync_periodicity"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"

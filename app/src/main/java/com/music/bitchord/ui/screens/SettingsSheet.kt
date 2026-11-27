@@ -160,6 +160,9 @@ import com.music.bitchord.data.NerdStats
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.data.settings.SyncPeriodicity
+import com.music.bitchord.data.subsonic.SubsonicLibraryCache
+import com.music.bitchord.data.subsonic.SubsonicSync
 import com.music.bitchord.data.settings.OutputPcmMode
 import com.music.bitchord.data.settings.BitPerfectMode
 import com.music.bitchord.playback.AudioOutputStatus
@@ -598,6 +601,39 @@ fun SettingsScreen(
                             onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
                         )
                     }
+                }
+
+                // The offline library: when it refreshes itself, and a pull
+                // that answers now. The row is the button; the state under it
+                // is live, so a running walk shows its progress in place.
+                val syncState by SubsonicSync.state.collectAsStateWithLifecycle()
+                val periodicity by AppSettings.subsonicSyncPeriodicity.collectAsStateWithLifecycle()
+                val syncedAt = remember(syncState) { SubsonicLibraryCache.lastSyncAt }
+                val syncContext = LocalContext.current
+                val syncTitle = stringResource(R.string.library_sync)
+                val syncLast = if (syncedAt == 0L) {
+                    stringResource(R.string.library_sync_never)
+                } else {
+                    java.text.DateFormat.getDateTimeInstance().format(java.util.Date(syncedAt))
+                }
+                row(syncTitle, "sync", "offline", "library", "download") {
+                    SettingsRow(
+                        icon = SfIcons.Dns,
+                        title = syncTitle,
+                        subtitle = when (val s = syncState) {
+                            is SubsonicSync.State.Running -> "${s.phase} · ${s.done}/${s.total}"
+                            is SubsonicSync.State.Failed -> stringResource(R.string.library_sync_failed, s.message)
+                            else -> stringResource(R.string.library_sync_last, syncLast)
+                        },
+                        value = stringResource(R.string.library_sync_now),
+                        onClick = { SubsonicSync.start(syncContext) },
+                    )
+                    SegmentedControl(
+                        options = SyncPeriodicity.entries.map { it.label },
+                        selectedIndex = SyncPeriodicity.entries.indexOf(periodicity),
+                        onSelect = { AppSettings.setSubsonicSyncPeriodicity(SyncPeriodicity.entries[it]) },
+                        modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
                 }
             }
 

@@ -246,7 +246,6 @@ import com.music.bitchord.download.DownloadSession
 import com.music.bitchord.download.DownloadStore
 import com.music.bitchord.download.MediaTagger
 import com.music.bitchord.download.DownloadTarget
-import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.components.BrowseActionsMenu
 import com.music.bitchord.ui.components.BrowseTarget
 import com.music.bitchord.ui.components.ConfirmationAlert
@@ -292,6 +291,8 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.subsonic.SubsonicSongs
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.download.Downloads
+import com.music.bitchord.ui.components.LibraryAvailability
 import com.music.bitchord.ui.components.ChoiceAlert
 import com.music.bitchord.ui.components.ListenBrainzTokenAlert
 import com.music.bitchord.ui.components.MiniPlayer
@@ -1026,6 +1027,15 @@ private fun BitChordApp(
     // it, and reset with the page so a filter never follows you to the next one.
     var detailSearching by rememberSaveable(topDetail?.browseId) { mutableStateOf(false) }
     val likeStatuses by viewModel.likeStatuses.collectAsStateWithLifecycle()
+    // A library track the server cannot reach, and that the device holds no
+    // copy of, is not playable: the rows grey out, and flip back the moment
+    // the server answers anything again.
+    val serverOnline by SubsonicRepository.serverOnline.collectAsStateWithLifecycle()
+    LibraryAvailability.offline = AppSettings.catalogueMode.value.isSubsonic &&
+        SubsonicRepository.activeSource() != null && !serverOnline
+    LibraryAvailability.trackUnplayable = { song ->
+        song.localUri == null && Downloads.verifiedSavedUri(song.videoId) == null
+    }
     // A device file's heart is the device's Liked playlist, not a YouTube
     // rating: the file has no identity there to rate. One rule for every
     // surface that draws a heart — the player and the track menu alike.

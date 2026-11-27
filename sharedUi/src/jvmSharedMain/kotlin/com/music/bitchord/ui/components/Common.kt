@@ -265,6 +265,17 @@ fun libraryGrid(available: Dp): LibraryGridSpec {
  * menu.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+/**
+ * The reachability of the library behind the rows, as the platform reports
+ * it — only the app knows whether the server answered and which of its own
+ * tracks it holds a copy of. A row the predicate flags greys out, like an
+ * unmatched one: shown, but nothing a tap would fetch can arrive.
+ */
+object LibraryAvailability {
+    var offline by mutableStateOf(false)
+    var trackUnplayable: (Song) -> Boolean by mutableStateOf({ false })
+}
+
 @Composable
 fun SongRow(
     song: Song,
@@ -508,7 +519,8 @@ private fun SongRowContent(
     // A Spotify track still being matched to a YouTube Music song, or one that
     // has no match: shown, but not something a tap or a menu can act on.
     val matching = song.isMatchPending
-    val unavailable = song.isMatchMissing
+    val unavailable = song.isMatchMissing ||
+        (LibraryAvailability.offline && LibraryAvailability.trackUnplayable(song))
     Row(
         modifier = modifier
             .fillMaxWidth()
