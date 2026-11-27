@@ -126,6 +126,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             SourceRegistry.init(this, authStore)
             SubsonicRecents.init(this)
             SubsonicLibraryCache.init(this)
+            // The offline library reads itself to memory beside the first
+            // frame rather than in front of it: metadata is the fast part
+            // and what Home first draws on; the songs follow.
+            CoroutineScope(Dispatchers.IO).launch {
+                SubsonicLibraryCache.ensureLoaded()
+                SubsonicLibraryCache.ensureSongsLoaded()
+            }
             // The offline library refreshes itself on the listener's
             // periodicity, whatever the process lives long enough to see.
             SubsonicSync.startAuto(this) { AppSettings.subsonicSyncPeriodicity.value.hours }
@@ -138,7 +145,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                 AppSettings.setCatalogueMode(CatalogueMode.SUBSONIC)
                 AppSettings.setOnboardingComplete()
             }
-            AndroidStreamHooks.initInnerTubeX(this)
             // Its own directory: canvas clips are looping video, not audio, and
             // belong in a cache AudioCache's own limit and eviction policy were
             // never sized for. See CanvasCache's doc for why this one exists at
@@ -146,6 +152,11 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             // seconds of video from the network on every loop.
             CanvasCache.init(this)
         }
+        // The YouTube client warmup downloads its player scripts and mints
+        // PoTokens — seconds of network work that nothing at startup reads.
+        // Warm beside the app, not in front of it: the joined init above is
+        // the state the first frame actually needs.
+        thread(name = "innertubex-warmup") { AndroidStreamHooks.initInnerTubeX(this) }
         // Migration-safe: an old single cookie becomes the first encrypted
         // session, while newer installs restore the profile the listener chose.
         val restoredSession = authStore.activeSession

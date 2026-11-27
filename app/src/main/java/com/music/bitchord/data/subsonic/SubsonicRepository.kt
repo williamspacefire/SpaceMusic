@@ -132,6 +132,7 @@ object SubsonicRepository {
      */
     suspend fun homeFromCache(): HomeFeed? {
         SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
         val subsonic = client() ?: return null
         val key = serverKey(subsonic)
@@ -438,6 +439,7 @@ object SubsonicRepository {
     /** The page as the cache can build it, or null when it holds nothing by this id. */
     suspend fun detailPageFromCache(browseId: String): DetailPage? {
         SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
         val subsonic = client() ?: return null
         val key = serverKey(subsonic)
@@ -765,6 +767,7 @@ object SubsonicRepository {
         if (remote.isSuccess) return remote
         // Offline: the cache answers what it holds, nothing more.
         SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
         if (!SubsonicLibraryCache.hasData() || query.isBlank()) return remote
         val subsonic = client() ?: return remote
         val key = serverKey(subsonic)
@@ -1188,8 +1191,10 @@ object SubsonicRepository {
             .getOrDefault(emptyList())
     }
 
-    private suspend fun mixSongs(spec: String, subsonic: SubsonicClient, key: String): List<Song> =
-        coroutineScope {
+    private suspend fun mixSongs(spec: String, subsonic: SubsonicClient, key: String): List<Song> {
+        SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
+        return coroutineScope {
             val row: (SubsonicSong) -> Song = { SubsonicSongs.songOf(it, key, subsonic) }
             // AudioMuse names tracks by id only, so each is looked up; in
             // parallel, since a mix is asked for as a queue to play now.
@@ -1272,6 +1277,7 @@ object SubsonicRepository {
                 else -> emptyList()
             }
         }
+    }
 
     /**
      * The mixes the Radio page is made of, as the app's own mix rows.

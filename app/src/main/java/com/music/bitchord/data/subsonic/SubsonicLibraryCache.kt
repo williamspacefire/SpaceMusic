@@ -37,6 +37,7 @@ object SubsonicLibraryCache {
 
     private lateinit var folder: File
     private val lock = Mutex()
+    private val songsLock = Mutex()
 
     @Volatile private var artists: List<SubsonicArtist> = emptyList()
     @Volatile private var albums: List<SubsonicAlbum> = emptyList()
@@ -48,6 +49,7 @@ object SubsonicLibraryCache {
     @Volatile private var topPicks: List<TopPick> = emptyList()
     private val ytArtists = HashMap<String, YtArtistMeta>()
     @Volatile private var loaded = false
+    @Volatile private var songsLoaded = false
 
     private val albumsFile get() = File(folder, "albums.json")
     private val artistsFile get() = File(folder, "artists.json")
@@ -76,7 +78,14 @@ object SubsonicLibraryCache {
         }
     }
 
-    /** Reads what is on disk into memory, once, off the main thread. */
+    /**
+     * Reads what is on disk into memory, once, off the main thread.
+     *
+     * Everything here but the songs: the metadata files are one or two reads
+     * each and this is what Home first draws on, so they load alone and fast.
+     * The songs — a directory of one file per album, or their consolidated
+     * snapshot — are the heavy half; see [ensureSongsLoaded].
+     */
     suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
         lock.withLock {
             if (loaded || !::folder.isInitialized) return@withLock
@@ -105,12 +114,6 @@ object SubsonicLibraryCache {
                     )
                     rows.forEach { ytArtists[it.artistId] = it }
                 }
-                songsFolder.listFiles().orEmpty().forEach { file ->
-                    runCatching {
-                        val rows = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), file.readText())
-                        rows.firstOrNull()?.albumId?.let { songsByAlbum[it] = rows }
-                    }.onFailure { TrackLog.w(TAG, "unreadable cache songs ${file.name}") }
-                }
                 File(folder, "playlists-songs").listFiles().orEmpty().forEach { file ->
                     runCatching {
                         songsByPlaylist[file.nameWithoutExtension] =
@@ -119,6 +122,46 @@ object SubsonicLibraryCache {
                 }
                 loaded = true
             }.onFailure { TrackLog.w(TAG, "library cache unreadable: ${it.message}") }
+        }
+    }
+
+    /**
+     * Reads the songs into memory, once, off the main thread.
+     *
+     * The consolidated snapshot ([writeSongsSnapshot], rewritten at the end
+     * of every sync) is one read for the whole library; the per-album files
+     * remain the fallback, for a snapshot an earlier build never wrote.
+     */
+    suspend fun ensureSongsLoaded() = withContext(Dispatchers.IO) {
+        songsLock.withLock {
+            if (songsLoaded || !::folder.isInitialized) return@withLock
+            runCatching {
+                val snapshot = File(folder, "songs.json")
+                if (snapshot.exists()) {
+                    json.decodeFromString(ListSerializer(SubsonicSong.serializer()), snapshot.readText())
+                        .groupBy { it.albumId.orEmpty() }
+                        .forEach { (albumId, rows) -> songsByAlbum[albumId] = rows }
+                } else {
+                    songsFolder.listFiles().orEmpty().forEach { file ->
+                        runCatching {
+                            val rows = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), file.readText())
+                            rows.firstOrNull()?.albumId?.let { songsByAlbum[it] = rows }
+                        }.onFailure { TrackLog.w(TAG, "unreadable cache songs ${file.name}") }
+                    }
+                }
+                songsLoaded = true
+            }.onFailure { TrackLog.w(TAG, "library songs unreadable: ${it.message}") }
+        }
+    }
+
+    /**
+     * Writes every song the cache holds as one file, so the next launch reads
+     * the library in a single parse instead of one per album. Called at the
+     * end of a sync, when the per-album writes are done.
+     */
+    suspend fun writeSongsSnapshot() = withContext(Dispatchers.IO) {
+        songsLock.withLock {
+            write(File(folder, "songs.json"), encode(cachedSongs(), SubsonicSong.serializer()))
         }
     }
 
@@ -146,7 +189,7 @@ object SubsonicLibraryCache {
 
     /** Stores one album's tracks; the album's own row rides along if it changed. */
     suspend fun storeSongs(albumId: String, rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
-        lock.withLock {
+        songsLock.withLock {
             songsByAlbum[albumId] = rows
             write(File(songsFolder, "${albumId.urlSafe()}.json"), encode(rows, SubsonicSong.serializer()))
         }

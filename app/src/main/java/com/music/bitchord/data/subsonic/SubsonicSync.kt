@@ -149,6 +149,10 @@ object SubsonicSync {
                     }.awaitAll()
                 }
 
+                // The songs just stored consolidate into one file, so the next
+                // launch parses the library once rather than per album.
+                SubsonicLibraryCache.writeSongsSnapshot()
+
                 runCatching { subsonic.starred() }.getOrNull()?.let { SubsonicLibraryCache.storeStarred(it) }
                 val lists = runCatching { subsonic.playlists() }.getOrNull().orEmpty()
                 SubsonicLibraryCache.storePlaylists(lists)
