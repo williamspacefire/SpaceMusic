@@ -146,7 +146,7 @@ object SubsonicRepository {
             artists(subsonic, newest, emptyList())?.let(::add)
             playlistShelf(subsonic, SubsonicLibraryCache.cachedPlaylists())?.let(::add)
             albumShelf("Recently added", newest, subsonic)?.let(::add)
-            genreShelf(genres)?.let(::add)
+            genreShelf(subsonic, genres)?.let(::add)
             albumShelf("Rediscover your library", SubsonicLibraryCache.albumsAsListed("random", 10), subsonic)?.let(::add)
             starredShelf(subsonic, key, SubsonicLibraryCache.cachedStarred())?.let(::add)
         }
@@ -193,7 +193,7 @@ object SubsonicRepository {
                 playlistShelf(subsonic, playlists.await())?.let(::add)
                 albumShelf("Recently played", recent.await(), subsonic)?.let(::add)
                 albumShelf("Most played", frequent.await(), subsonic)?.let(::add)
-                genreShelf(genres.await())?.let(::add)
+                genreShelf(subsonic, genres.await())?.let(::add)
                 albumShelf("Recently added", newest.await(), subsonic)?.let(::add)
                 albumShelf("Rediscover your library", random.await(), subsonic)?.let(::add)
                 starredShelf(subsonic, key, starred.await())?.let(::add)
@@ -212,13 +212,18 @@ object SubsonicRepository {
      * Kept apart from [home] because the text search behind a mix takes
      * seconds: the page shows without these and gains them in place.
      */
-    suspend fun homeWithAudiomuse(): List<HomeShelf> {
+    /**
+     * [seed] rotates the mood mixes: the query each card is asked with
+     * changes with it, so a pull turns the shelf without renaming anything.
+     * 0 leaves every mood on its first query.
+     */
+    suspend fun homeWithAudiomuse(seed: Long = 0): List<HomeShelf> {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
         val muse = audiomuse() ?: return emptyList()
         return runCatching {
             coroutineScope {
-                val mixes = async { moodMixes(muse, subsonic, key) }
+                val mixes = async { moodMixes(muse, subsonic, key, seed) }
                 val sounds = async { soundsLike(muse, subsonic, key) }
                 awaitAll(mixes, sounds)
                 listOfNotNull(mixes.await(), sounds.await())
@@ -231,8 +236,9 @@ object SubsonicRepository {
         muse: AudioMuseClient,
         subsonic: SubsonicClient,
         key: String,
+        seed: Long,
     ): HomeShelf? {
-        val items = moodMixCards(subsonic, key)
+        val items = moodMixCards(subsonic, key, seed)
             .filter { it.englishTitle.endsWith(" Supermix") }
             .map { it.item }
         return HomeShelf(title = "Made for you", items = items, layout = ShelfLayout.CARDS)
@@ -365,23 +371,39 @@ object SubsonicRepository {
         return HomeShelf(title = "Your artists", items = items).takeIf { items.isNotEmpty() }
     }
 
-    private fun genreShelf(genres: List<SubsonicGenre>): HomeShelf? {
+    private suspend fun genreShelf(
+        subsonic: SubsonicClient,
+        genres: List<SubsonicGenre>,
+    ): HomeShelf? = coroutineScope {
         val items = genres
             .filter { it.songCount > 0 }
             .sortedByDescending { it.songCount }
             .take(GENRE_CARDS)
             .map { genre ->
-                ShelfItem(
-                    title = genre.value,
-                    subtitle = "${genre.songCount} songs",
-                    thumbnailUrl = null,
-                    videoId = null,
-                    browseId = genreBrowseId(genre.value),
-                )
+                async {
+                    ShelfItem(
+                        title = genre.value,
+                        subtitle = "${genre.songCount} songs",
+                        thumbnailUrl = genreCover(subsonic, genre.value),
+                        videoId = null,
+                        browseId = genreBrowseId(genre.value),
+                    )
+                }
             }
-        return HomeShelf(title = "Genres", items = items, layout = ShelfLayout.CARDS)
+            .awaitAll()
+        HomeShelf(title = "Genres", items = items, layout = ShelfLayout.CARDS)
             .takeIf { items.isNotEmpty() }
     }
+
+    /** The cover of one of a genre's own songs — the tile's face. */
+    private suspend fun genreCover(subsonic: SubsonicClient, genre: String): String? =
+        runCatching { subsonic.songsByGenre(genre, count = 4) }
+            .getOrDefault(emptyList())
+            .firstNotNullOfOrNull { row ->
+                row.coverArt?.let { subsonic.coverArtUrl(it) }
+                    ?: row.parent?.let { subsonic.coverArtUrl(it) }
+                    ?: row.albumId?.let { subsonic.coverArtUrl(it) }
+            }
 
     private fun albumShelf(
         title: String,
@@ -1077,17 +1099,22 @@ object SubsonicRepository {
         val key = serverKey(subsonic)
         val muse = audiomuse() ?: return null
         return runCatching {
+            val day = LocalDate.now().toEpochDay()
             coroutineScope {
-                LIBRARY_MOODS.map { mood ->
+                LIBRARY_MOODS.mapIndexed { moodIndex, mood ->
                     async {
-                        val query = mood.queries[0]
+                        // The tile's mix turns with the day, like the Radio
+                        // page's: same label, a different reading of it.
+                        val variant = (moodIndex + day).mod(mood.queries.size)
+                        val query = mood.queries[variant]
+                        val spec = "clap:$query@${(day + moodIndex).mod(97)}"
                         val cover = muse.searchByText(query, limit = 1)
                             .firstOrNull()
                             ?.rowAsSong(subsonic, key)
                             ?.thumbnailUrl
                         MoodGenre(
                             title = mood.name,
-                            browseId = SubsonicSongs.mixBrowseId("${mood.name} Supermix", "clap:$query"),
+                            browseId = SubsonicSongs.mixBrowseId("${mood.name} Supermix", spec),
                             params = null,
                             thumbnailUrl = cover,
                         )
@@ -1111,10 +1138,13 @@ object SubsonicRepository {
             awaitAll(moods, genres)
             val withCovers = genres.await().take(EXPLORE_GENRES).map { genre ->
                 async {
-                    val cover = runCatching { subsonic.songsByGenre(genre.title, count = 1) }
+                    val cover = runCatching { subsonic.songsByGenre(genre.title, count = 4) }
                         .getOrDefault(emptyList())
-                        .firstOrNull()
-                        ?.let { SubsonicSongs.songOf(it, key, subsonic).thumbnailUrl }
+                        .firstNotNullOfOrNull { row ->
+                            row.coverArt?.let { subsonic.coverArtUrl(it) }
+                                ?: row.parent?.let { subsonic.coverArtUrl(it) }
+                                ?: row.albumId?.let { subsonic.coverArtUrl(it) }
+                        }
                     genre.copy(thumbnailUrl = cover)
                 }
             }.awaitAll()
@@ -1215,8 +1245,19 @@ object SubsonicRepository {
                     .map(row)
             }.getOrDefault(emptyList())
             when {
-                spec.startsWith("clap:") ->
-                    muse { searchByText(spec.removePrefix("clap:"), limit = MIX_ROWS) }
+                spec.startsWith("clap:") -> {
+                    // "clap:<query>@<n>": the number is the mix's rotation —
+                    // the same answer, read from a different first song, so
+                    // a turned card turns its page with it.
+                    val body = spec.removePrefix("clap:")
+                    val query = body.substringBeforeLast('@')
+                    val rotation = body.substringAfterLast('@', "").toLongOrNull() ?: 0L
+                    muse { searchByText(query, limit = MIX_ROWS) }
+                        .let { rows ->
+                            val off = if (rows.isEmpty()) 0 else (rotation % rows.size).toInt()
+                            rows.drop(off) + rows.take(off)
+                        }
+                }
 
                 spec.startsWith("artists:") -> {
                     val ids = spec.removePrefix("artists:").split(',').filter { it.isNotBlank() }
@@ -1308,7 +1349,7 @@ object SubsonicRepository {
         runCatching { subsonic.albumsByYear(from, to, size) }.getOrDefault(emptyList())
             .ifEmpty { SubsonicLibraryCache.albumsByYear(from, to, size) }
 
-    suspend fun mixes(): List<KeyedMix> {
+    suspend fun mixes(seed: Long = LocalDate.now().toEpochDay()): List<KeyedMix> {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
         return runCatching {
@@ -1322,7 +1363,9 @@ object SubsonicRepository {
                 val archive = async { byYearListed(subsonic, 1900, 2015, 1) }
                 val random = async { randomListed(subsonic, 1) }
                 val starred = async { starredListed(subsonic) }
-                val moods = async { if (audiomuse() != null) moodMixCards(subsonic, key) else emptyList() }
+                val moods = async {
+                    if (audiomuse() != null) moodMixCards(subsonic, key, seed) else emptyList()
+                }
                 awaitAll(recent, frequent, newest, archive, random, starred, moods)
 
                 val artists = (recent.await() + frequent.await())
@@ -1380,13 +1423,20 @@ object SubsonicRepository {
      * Named as the Radio page already reads them ("<Mood> Supermix",
      * "<Mood> Mix 1"), so they land in a row of their own under their mood.
      */
-    private suspend fun moodMixCards(subsonic: SubsonicClient, key: String): List<KeyedMix> =
+    private suspend fun moodMixCards(subsonic: SubsonicClient, key: String, seed: Long = 0): List<KeyedMix> =
         runCatching {
             coroutineScope {
-                LIBRARY_MOODS.flatMap { mood ->
-                    mood.queries.mapIndexed { index, query ->
+                LIBRARY_MOODS.flatMapIndexed { moodIndex, mood ->
+                    mood.queries.mapIndexed { index, _ ->
                         async {
                             val label = if (index == 0) "${mood.name} Supermix" else "${mood.name} Mix $index"
+                            // The variant each card reads rotates with [seed]
+                            // — a pull turns the shelf without renaming it —
+                            // and the rotation rides the spec, so the mix
+                            // page turns the same way when it is opened.
+                            val variant = (moodIndex + index + seed).mod(mood.queries.size)
+                            val query = mood.queries[variant]
+                            val spec = "clap:$query@${(seed + index).mod(97)}"
                             val cover = audiomuse()
                                 ?.searchByText(query, limit = 1)
                                 ?.firstOrNull()
@@ -1397,7 +1447,7 @@ object SubsonicRepository {
                                 subtitle = "AudioMuse",
                                 thumbnailUrl = cover,
                                 videoId = null,
-                                browseId = SubsonicSongs.mixBrowseId(label, "clap:$query"),
+                                browseId = SubsonicSongs.mixBrowseId(label, spec),
                             ) to label
                         }
                     }

@@ -2189,7 +2189,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!withAudiomuse) return
         viewModelScope.launch {
             try {
-                val extra = SubsonicRepository.homeWithAudiomuse()
+                val extra = SubsonicRepository.homeWithAudiomuse(seed)
                 if (extra.isEmpty() || !isCurrentHomeLoad(identity, generation)) return@launch
                 val current = (_home.value as? UiState.Success)?.data ?: return@launch
                 val titles = extra.map { it.title.lowercase(Locale.ROOT) }
