@@ -1844,17 +1844,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun fetchMixes(identity: String?) {
         // The library's mixes are the user's own: what they play, star and
-        // added, and what AudioMuse hears in it. No account is involved.
+        // added, and what AudioMuse hears in it. No account is involved, and
+        // there is no other catalogue to ask — without a server the page
+        // says so, with the welcome on screen offering the way to fix it.
         val state: UiState<List<KeyedMix>> = if (libraryCatalogue()) {
             SubsonicRepository.mixes()
                 .takeIf { it.isNotEmpty() }
                 ?.let { UiState.Success(it) }
                 ?: UiState.Error(text(R.string.nothing_to_explore))
         } else {
-            YtMusicRepository.mixedForYouKeyed().fold(
-                onSuccess = { UiState.Success(it) },
-                onFailure = { UiState.Error(it.friendly()) },
-            )
+            UiState.Error(text(R.string.nothing_to_explore))
         }
         // A switch while this was in flight has already asked for the new
         // listener's; this answer is for someone who is no longer here.
