@@ -1,17 +1,16 @@
 package com.music.bitchord.data.scrobbling
 
-import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.subsonic.SubsonicClient
-import com.music.bitchord.data.subsonic.SubsonicLibraryCache
-import com.music.bitchord.data.subsonic.SubsonicRepository
-import com.music.bitchord.data.subsonic.SubsonicSongs
-
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.Http
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.data.stats.ListeningStats
+import com.music.bitchord.data.subsonic.SubsonicClient
+import com.music.bitchord.data.subsonic.SubsonicLibraryCache
+import com.music.bitchord.data.subsonic.SubsonicRepository
+import com.music.bitchord.data.subsonic.SubsonicSongs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import okhttp3.Request
+import java.io.File
 import java.time.Instant
 import java.time.ZoneId
 
@@ -54,9 +55,16 @@ import java.time.ZoneId
  * listen under the library's own row, with its real length, its cover and
  * its place in the library's charts. A pair the cache cannot place is
  * searched on the server once, then read off MusicBrainz for its length and
- * cover, and only what even MusicBrainz cannot place falls back to an
- * assumed length with no artwork. A pair is resolved once; a track heard a
- * hundred times costs one lookup.
+ * cover.
+ *
+ * ## A busy answer is a wait, not an answer
+ *
+ * MusicBrainz has no length for a track that does not exist — that is the
+ * one "no way" that files the listen with an assumed length. But a busy or
+ * failed answer is only a wait: the listen is queued and the walk retries in
+ * rounds, and what is still unresolved when the rounds run out is kept on
+ * disk, to be resolved on a later launch or import. An assumed length is
+ * never written for a listen whose answer simply has not arrived.
  *
  * Each service is walked page by page, newest first, back to the Replay's
  * own horizon — it keeps [HORIZON_MONTHS] months, and asking for more is
@@ -76,9 +84,15 @@ object ScrobbleHistoryImporter {
     /** ListenBrainz and MusicBrainz ask for one call a second — the walk paces itself. */
     private const val PACED_CALL_MS = 1_100L
 
+    /** How many retry rounds a busy MusicBrainz is given before it waits on disk. */
+    private const val MB_FLUSH_ROUNDS = 6
+
+    /** The pause between retry rounds — long enough for a busy service to breathe. */
+    private const val MB_ROUND_PAUSE_MS = 20_000L
+
     /**
-     * Minutes credited to an imported play whose real length no source
-     * recorded. The Replay's charts are drawn on time, and a play with no
+     * Minutes credited to an imported play whose real length no source will
+     * ever record. The Replay's charts are drawn on time, and a play with no
      * length would be invisible on them; the length of an average song.
      */
     private const val ASSUMED_PLAY_MS = 3 * 60 * 1000L
@@ -97,6 +111,32 @@ object ScrobbleHistoryImporter {
 
     /** Whether an import is walking right now; a second tap is refused. */
     fun isRunning(): Boolean = _state.value is State.Running
+
+    private lateinit var dir: File
+    private val pendingMbFile: File get() = File(dir, "pending-listens.json")
+
+    /** Called once from the app's startup, before an import can run. */
+    fun init(context: android.content.Context) {
+        dir = File(context.filesDir, "scrobble-history").apply { mkdirs() }
+        // A previous run may have left listens queued behind a busy MusicBrainz.
+        if (pendingMbRows().isNotEmpty()) resolvePendingInBackground()
+    }
+
+    /**
+     * Resolves the listens a previous import queued behind a busy MusicBrainz.
+     * Asked from startup, on its own thread: the walk paces itself and costs
+     * nothing while the queue is empty.
+     */
+    fun resolvePendingInBackground() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        scope.launch {
+            runCatching {
+                val resolver = buildResolver()
+                resolver.absorbPersisted()
+                resolver.flushPendingMb { }
+            }.onFailure { Log.w(TAG, "pending listen resolution failed: ${it.message}") }
+        }
+    }
 
     /** Imports the Last.fm history of the connected account. */
     suspend fun importLastFm() {
@@ -218,14 +258,22 @@ object ScrobbleHistoryImporter {
     /** One imported listen, resolved to the row it is filed under. */
     private data class Resolved(val song: Song, val listenedMs: Long)
 
+    /** A listen waiting for a MusicBrainz answer that was only a wait away. */
+    @Serializable
+    private data class PendingListen(
+        val artist: String,
+        val title: String,
+        val album: String?,
+        val playedAtMillis: Long,
+    )
+
     /**
      * Matches an imported listen to the metadata the library sync downloaded.
      *
      * The offline cache is the first and usually the only source — the whole
      * library's songs, with their lengths, covers and ids, are already on the
      * device. A pair it cannot place is searched on the server once, then
-     * read off MusicBrainz, and only what even MusicBrainz cannot place falls
-     * back to an assumed length with no artwork.
+     * asked to MusicBrainz.
      */
     private class ListenResolver(
         private val subsonic: SubsonicClient?,
@@ -233,8 +281,16 @@ object ScrobbleHistoryImporter {
         /** The cached songs, indexed by normalized artist for the match. */
         private val byArtist: Map<String, List<Song>>,
     ) {
-        /** Answers resolved from off the server or MusicBrainz, once each. */
+        /** Answers resolved from off the server, once each. */
         private val answered = HashMap<String, Resolved?>()
+
+        /** The listens MusicBrainz was too busy to answer, still unfiled. */
+        private val pendingMb = mutableListOf<PendingListen>()
+
+        /** Loads what a previous run left queued, oldest report first. */
+        fun absorbPersisted() {
+            pendingMbRows().forEach { pendingMb += it }
+        }
 
         suspend fun listen(artist: String, title: String, album: String?, playedAtMillis: Long) {
             val resolved =
@@ -243,11 +299,66 @@ object ScrobbleHistoryImporter {
                     ?.let { song -> Resolved(song, song.durationMillis() ?: ASSUMED_PLAY_MS) }
                     // The server, for a pair the cache's copy misses.
                     ?: resolveOnServer(artist, title)
-                        // MusicBrainz, for a track the library does not hold.
-                        ?: resolveOnMusicBrainz(artist, title)
-                        // Nothing anywhere: an assumed length, no artwork.
-                        ?: Resolved(synthetic(artist, title, album), ASSUMED_PLAY_MS)
-            ListeningStats.recordAt(resolved.song, resolved.listenedMs, true, playedAtMillis)
+                        ?: run {
+                            // MusicBrainz is the last source. Found: filed with
+                            // its real length and cover. No such recording: the
+                            // one "no way", filed with an assumed length. Busy:
+                            // queued, and filed when the answer arrives.
+                            when (val mb = musicBrainz(artist, title)) {
+                                is MbAnswer.Found -> Resolved(mb.song, mb.listenedMs)
+                                is MbAnswer.Missing ->
+                                    Resolved(synthetic(artist, title, album), ASSUMED_PLAY_MS)
+                                is MbAnswer.Busy -> {
+                                    pendingMb += PendingListen(artist, title, album, playedAtMillis)
+                                    null
+                                }
+                            }
+                        }
+            // A busy answer files nothing yet — the listen waits in the queue
+            // and is recorded when its real metadata arrives.
+            resolved?.let {
+                ListeningStats.recordAt(it.song, it.listenedMs, true, playedAtMillis)
+            }
+        }
+
+        /**
+         * Files every queued listen as soon as MusicBrainz answers it, in
+         * rounds with a pause between — a busy service is a wait, and the
+         * wait is worth several rounds before the queue rests on disk. What
+         * is still unanswered when the rounds run out is persisted, and the
+         * next launch picks it up from there.
+         */
+        suspend fun flushPendingMb(progress: (Int) -> Unit) {
+            if (pendingMb.isEmpty()) return
+            var recorded = 0
+            var round = 0
+            while (pendingMb.isNotEmpty() && round < MB_FLUSH_ROUNDS) {
+                val batch = pendingMb.toList()
+                pendingMb.clear()
+                val busy = mutableListOf<PendingListen>()
+                for (p in batch) {
+                    when (val mb = musicBrainz(p.artist, p.title)) {
+                        is MbAnswer.Found -> {
+                            ListeningStats.recordAt(mb.song, mb.listenedMs, true, p.playedAtMillis)
+                            recorded++
+                        }
+                        is MbAnswer.Missing ->
+                            ListeningStats.recordAt(
+                                synthetic(p.artist, p.title, p.album), ASSUMED_PLAY_MS, true, p.playedAtMillis,
+                            )
+                        is MbAnswer.Busy -> busy += p
+                    }
+                }
+                pendingMb.addAll(0, busy)
+                progress(recorded)
+                if (busy.isEmpty()) break
+                round++
+                if (round < MB_FLUSH_ROUNDS) kotlinx.coroutines.delay(MB_ROUND_PAUSE_MS)
+            }
+            storePendingMb(pendingMb)
+            if (pendingMb.isNotEmpty()) {
+                Log.d(TAG, "${pendingMb.size} listen(s) still queued behind a busy MusicBrainz")
+            }
         }
 
         private fun match(candidates: List<Song>, artist: String, title: String): Song? =
@@ -266,12 +377,16 @@ object ScrobbleHistoryImporter {
             return resolved
         }
 
-        private suspend fun resolveOnMusicBrainz(artist: String, title: String): Resolved? {
-            val key = "mb:" + normalize(artist) + "\u0000" + normalize(title)
-            if (answered.containsKey(key)) return answered[key]
-            // One look a second, as MusicBrainz asks.
+        /** MusicBrainz's answer: the recording, the absence of it, or a wait. */
+        private sealed interface MbAnswer {
+            data class Found(val song: Song, val listenedMs: Long) : MbAnswer
+            data object Missing : MbAnswer
+            data object Busy : MbAnswer
+        }
+
+        private suspend fun musicBrainz(artist: String, title: String): MbAnswer {
             kotlinx.coroutines.delay(PACED_CALL_MS)
-            val resolved = runCatching {
+            val found = runCatching {
                 val safeTitle = title.replace("\"", "")
                 val safeArtist = artist.replace("\"", "")
                 val query = "recording:\"$safeTitle\" AND artist:\"$safeArtist\""
@@ -280,15 +395,18 @@ object ScrobbleHistoryImporter {
                         java.net.URLEncoder.encode(query, "UTF-8"),
                     token = "",
                 )
+                // The service answers "busy" with its own error body on a 200,
+                // and with a 503 under load — both are waits, not answers.
+                if (body.contains("currently busy")) return MbAnswer.Busy
                 val recording = json.parseToJsonElement(body).jsonObject["recordings"]
                     ?.jsonArray?.firstOrNull()?.jsonObject
-                    ?: return@runCatching null
+                    ?: return MbAnswer.Missing
                 val lengthMs = recording["length"]?.jsonPrimitive?.longOrNull
                 val releaseId = recording["releases"]?.jsonArray?.firstOrNull()
                     ?.jsonObject?.get("id")?.jsonPrimitive?.contentOrNull
-                Resolved(
+                MbAnswer.Found(
                     Song(
-                        videoId = "mb:" + (recording["id"]?.jsonPrimitive?.contentOrNull ?: key),
+                        videoId = "mb:" + (recording["id"]?.jsonPrimitive?.contentOrNull ?: title),
                         title = recording["title"]?.jsonPrimitive?.contentOrNull ?: title,
                         artist = artist,
                         thumbnailUrl = releaseId
@@ -297,13 +415,12 @@ object ScrobbleHistoryImporter {
                     ),
                     lengthMs ?: ASSUMED_PLAY_MS,
                 )
-            }.onFailure { Log.d(TAG, "MusicBrainz lookup failed for \"$title\": ${it.message}") }
-                .getOrNull()
-                ?.also { answered[key] = it }
-            // Nothing on MusicBrainz either: remembered so a replay costs no
-            // second look.
-            answered[key] = null
-            return null
+            }.onFailure { failure ->
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                Log.d(TAG, "MusicBrainz lookup failed for \"$title\": ${failure.message}")
+                return MbAnswer.Busy
+            }.getOrNull() ?: return MbAnswer.Busy
+            return found
         }
 
         private fun synthetic(artist: String, title: String, album: String?): Song =
@@ -314,6 +431,27 @@ object ScrobbleHistoryImporter {
                 thumbnailUrl = null,
                 albumName = album?.takeIf { it.isNotBlank() },
             )
+
+        /** Lowercase, accent-free, single-spaced — the match key's spelling. */
+        private fun normalize(text: String): String = java.text.Normalizer.normalize(
+            text.lowercase().trim(),
+            java.text.Normalizer.Form.NFD,
+        ).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
+    }
+
+    // ── The busy queue ──────────────────────────────────────────────────
+
+    private fun pendingMbRows(): List<PendingListen> = runCatching {
+        if (!::dir.isInitialized || !pendingMbFile.exists()) return emptyList()
+        json.decodeFromString(ListSerializer(PendingListen.serializer()), pendingMbFile.readText())
+    }.getOrDefault(emptyList())
+
+    private fun storePendingMb(rows: List<PendingListen>) {
+        if (!::dir.isInitialized) return
+        runCatching {
+            if (rows.isEmpty()) pendingMbFile.delete()
+            else pendingMbFile.writeText(json.encodeToString(ListSerializer(PendingListen.serializer()), rows))
+        }
     }
 
     // ── Shared walk ─────────────────────────────────────────────────────
@@ -331,7 +469,16 @@ object ScrobbleHistoryImporter {
         try {
             val imported = withContext(Dispatchers.IO) {
                 val resolver = buildResolver()
-                val total = block(resolver) { _state.value = State.Running(service, it) }
+                // Listens a previous import left queued behind a busy
+                // MusicBrainz are resolved and filed first, oldest first.
+                resolver.absorbPersisted()
+                val total = block(resolver) { count ->
+                    _state.value = State.Running(service, count)
+                }
+                // Then the rounds for everything MusicBrainz was too busy to
+                // answer during the walk — the listen is filed the moment its
+                // real metadata arrives.
+                resolver.flushPendingMb { count -> _state.value = State.Running(service, count) }
                 ListeningStats.endHistoryImport()
                 total
             }
@@ -344,6 +491,8 @@ object ScrobbleHistoryImporter {
             _state.value = State.Failed(service, failure.message ?: "failed")
         }
     }
+
+    // ── Resolver construction and the busy queue ────────────────────────
 
     /**
      * Builds the resolver, reading the offline library's songs into memory
@@ -374,12 +523,13 @@ object ScrobbleHistoryImporter {
         java.text.Normalizer.Form.NFD,
     ).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
 
+    /** The oldest play the Replay could still draw, as seconds. */
+    private fun horizonSeconds(): Long =
+        Instant.now().minus(java.time.Period.ofMonths(HORIZON_MONTHS)).epochSecond
+
     /** The packed server key the library's rows carry, when one is active. */
     private fun serverKeyOf(): String =
         SubsonicRepository.activeSource()?.config?.id.orEmpty()
-
-    private fun horizonSeconds(): Long =
-        Instant.now().minus(java.time.Period.ofMonths(HORIZON_MONTHS)).epochSecond
 
     private suspend fun get(url: String, token: String): String = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url(url)
