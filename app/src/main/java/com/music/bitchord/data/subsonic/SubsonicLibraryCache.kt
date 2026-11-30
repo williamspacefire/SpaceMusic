@@ -279,14 +279,32 @@ object SubsonicLibraryCache {
         val songs: List<SubsonicSong> = emptyList(),
     )
 
-    suspend fun storeAiPlaylists(rows: List<AiPlaylist>) = withContext(Dispatchers.IO) {
+    /**
+     * Stores one day's rows, keeping the days around it: a generation that
+     * fails or never runs leaves the last one standing, and the shelf shows
+     * it until a new day lands. Days older than two behind [day] are pruned.
+     */
+    suspend fun storeAiPlaylists(day: Long, rows: List<AiPlaylist>) = withContext(Dispatchers.IO) {
         lock.withLock {
-            aiPlaylists = rows
-            write(aiPlaylistsFile, encode(rows, AiPlaylist.serializer()))
+            val others = aiPlaylists
+                .filterNot { it.day == day }
+                .filter { it.day >= day - 2 }
+            aiPlaylists = (others + rows).sortedBy { it.day * 100 + it.index }
+            write(aiPlaylistsFile, encode(aiPlaylists, AiPlaylist.serializer()))
         }
     }
 
     fun aiPlaylistsOf(day: Long): List<AiPlaylist> = aiPlaylists.filter { it.day == day }
+
+    /**
+     * The newest day's rows up to [before] — what the shelf shows while
+     * today's generation has not landed (or failed: the server may be down,
+     * the AI may not answer — the last one stands until one does).
+     */
+    fun latestAiPlaylists(before: Long): List<AiPlaylist>? {
+        val days = aiPlaylists.map { it.day }.filter { it <= before }.distinct().sorted()
+        return days.lastOrNull()?.let { d -> aiPlaylists.filter { it.day == d } }
+    }
 
     suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
         lock.withLock {

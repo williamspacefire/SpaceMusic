@@ -142,7 +142,9 @@ object SubsonicRepository {
         val genres = SubsonicLibraryCache.cachedGenres().map { name ->
             SubsonicGenre(value = name, songCount = SubsonicLibraryCache.songsByGenre(name, Int.MAX_VALUE).size)
         }
-        val aiCards = SubsonicLibraryCache.aiPlaylistsOf(LocalDate.now().toEpochDay())
+        val aiCards = SubsonicLibraryCache
+            .aiPlaylistsOf(LocalDate.now().toEpochDay())
+            .ifEmpty { SubsonicLibraryCache.latestAiPlaylists(LocalDate.now().toEpochDay() + 1).orEmpty() }
             .map { playlist ->
                 ShelfItem(
                     title = playlist.title,
@@ -262,8 +264,10 @@ object SubsonicRepository {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
         val day = LocalDate.now().toEpochDay()
+        // Today's, or the last day that made it — the shelf never blanks
+        // because a generation failed; the fresh one lands when it lands.
         val lists = SubsonicLibraryCache.aiPlaylistsOf(day)
-            .ifEmpty { generateAiPlaylists(day, subsonic, key) }
+            .ifEmpty { SubsonicLibraryCache.latestAiPlaylists(day + 1).orEmpty() }
         return lists.map { playlist ->
             KeyedMix(
                 ShelfItem(
@@ -335,8 +339,24 @@ object SubsonicRepository {
                 }
             }.awaitAll().filter { it.songs.isNotEmpty() }
         }
-        if (playlists.isNotEmpty()) SubsonicLibraryCache.storeAiPlaylists(playlists)
+        if (playlists.isNotEmpty()) SubsonicLibraryCache.storeAiPlaylists(day, playlists)
         return playlists
+    }
+
+    /**
+     * Makes sure the two days the shelf draws on — today's and tomorrow's —
+     * are stored, generating whichever is missing. Called from the home
+     * feed's background load: a launch after midnight fills the new day
+     * while yesterday's keeps showing, and a day the AI could not answer
+     * simply is retried on the next one.
+     */
+    private suspend fun ensureAiPlaylists(subsonic: SubsonicClient, key: String) {
+        val today = LocalDate.now().toEpochDay()
+        for (day in listOf(today, today + 1)) {
+            if (SubsonicLibraryCache.aiPlaylistsOf(day).isNotEmpty()) continue
+            val rows = generateAiPlaylists(day, subsonic, key)
+            if (rows.isNotEmpty()) SubsonicLibraryCache.storeAiPlaylists(day, rows)
+        }
     }
 
     /** "Made for you": the mood mixes' flagships, each opening as a mix page. */
