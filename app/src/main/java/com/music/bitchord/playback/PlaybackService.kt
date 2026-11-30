@@ -1580,6 +1580,22 @@ class PlaybackService : MediaLibraryService() {
                         "YouTube is switched off; not serving fallback for ${dataSpec.uri.getQueryParameter("n")}",
                     )
                 }
+                // A library track this phone already holds whole plays from
+                // disk: no resolve, no song-metadata round trip, no network —
+                // the open lands straight in the cache under the track's own
+                // stable key. Only its own key: a fallback row answered by
+                // YouTube keys as it always did.
+                if (!directYouTube) {
+                    val cachedKey = AudioCache.cacheKeyOf(dataSpec.uri)
+                    if (AudioCache.hasCompleteEntry(cachedKey)) {
+                        TrackLog.d(
+                            "BitChord",
+                            "cache hit for $cachedKey — playing from disk",
+                            about = mediaIdIn(dataSpec.uri),
+                        )
+                        return@Resolver dataSpec.buildUpon().setKey(cachedKey).build()
+                    }
+                }
                 val stream = runBlocking(about) {
                     withTimeout(RESOLVE_TIMEOUT_MS) {
                         if (directYouTube) {
@@ -1612,6 +1628,10 @@ class PlaybackService : MediaLibraryService() {
                 NerdStats.recordSource(trackParam, sourceName)
                 return@Resolver dataSpec.buildUpon()
                     .setUri(Uri.parse(stream.url))
+                    // The server's stream URL mints a fresh token per resolve;
+                    // without a pinned key every replay of a track would key a
+                    // new cache entry and re-download it whole.
+                    .setKey(if (directYouTube) null else AudioCache.cacheKeyOf(dataSpec.uri))
                     .setHttpRequestHeaders(
                         if (directYouTube) StreamResolver.mediaHeadersFor(stream.url)
                         else stream.headers,

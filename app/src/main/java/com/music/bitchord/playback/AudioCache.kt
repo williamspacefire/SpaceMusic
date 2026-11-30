@@ -433,8 +433,14 @@ object AudioCache {
     const val WATCH_READ_PARAM = "watch_read"
 
     private val keyFactory = CacheKeyFactory { spec ->
-        val key = phoneKey(spec)
-        if (spec.uri.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
+        // A resolved stream whose URI has no stable identity (the server's
+        // stream URL mints a fresh token per resolve) is pinned by the
+        // resolver to the track's own key — see the source branch of the
+        // playback resolver. Pinned wins, or every replay re-downloads.
+        spec.key ?: run {
+            val key = phoneKey(spec)
+            if (spec.uri.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
+        }
     }
 
     private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String =
@@ -585,6 +591,14 @@ object AudioCache {
     }.getOrDefault(false)
 
     /**
+     * Whether [key]'s every byte is already on disk — the playback
+     * resolver's fast path: a track this phone holds whole opens straight
+     * from the cache, with no resolve and no network.
+     */
+    fun hasCompleteEntry(key: String): Boolean =
+        ::cache.isInitialized && isComplete(key)
+
+    /**
      * Whether the device has no usable connection right now. Asked by the
      * places that must behave differently offline — choosing a cache entry,
      * and deciding whether a failed read means the bytes on disk are bad.
@@ -639,7 +653,7 @@ object AudioCache {
      * while the track plays from JioSaavn or an addon, and not for read-ahead
      * of a track the queue never reached.
      */
-    enum class Origin { YOUTUBE, JIOSAAVN, OTHER }
+    enum class Origin { YOUTUBE, JIOSAAVN, LIBRARY, OTHER }
 
     /** One track in the Cached songs folder. */
     data class CachedSong(
@@ -818,7 +832,13 @@ object AudioCache {
             else -> StreamChoice.of(mediaId)?.sourceConfigId
         }
         val kind = configId?.let { SourceRegistry.config(it)?.kind }
-        return if (kind == SourceKind.JIOSAAVN) Origin.JIOSAAVN else Origin.OTHER
+        return when (kind) {
+            // The listener's own library: its entries are the phone's offline
+            // copy of the server, kept across launches — not foreign debris.
+            SourceKind.SUBSONIC -> Origin.LIBRARY
+            SourceKind.JIOSAAVN -> Origin.JIOSAAVN
+            else -> Origin.OTHER
+        }
     }
 
     /** Writes what the folder shows about a track into [mutations]. */
@@ -1136,6 +1156,7 @@ object AudioCache {
         get() = when (this) {
             Origin.YOUTUBE -> SourceKind.YOUTUBE.label
             Origin.JIOSAAVN -> SourceKind.JIOSAAVN.label
+            Origin.LIBRARY -> SourceKind.SUBSONIC.label
             Origin.OTHER -> "Addon"
         }
 
