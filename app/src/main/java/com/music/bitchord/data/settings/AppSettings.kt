@@ -217,9 +217,12 @@ object AppSettings {
      * Where a library track's audio comes from. On, the server's version
      * streams everywhere, even over a copy on this device. Off, what the
      * phone holds — cache or download — plays first, and only what it does
-     * not hold streams.
+     * not hold streams — except on Wi-Fi, when
+     * [preferServerOnWifi] re-asks the server: unmetered bytes are not
+     * rationed, so the freshest version is worth a stream there.
      */
     val preferServerAudio = MutableStateFlow(true)
+    val preferServerOnWifi = MutableStateFlow(true)
 
     /** The first-run steps the listener chose to skip, remembered so they stay skipped. */
     val subsonicOnboardingSkipped = MutableStateFlow(false)
@@ -1099,6 +1102,7 @@ object AppSettings {
             it.name == prefs.getString(KEY_SUBSONIC_SYNC_PERIODICITY, null)
         } ?: SyncPeriodicity.DAILY
         preferServerAudio.value = prefs.getBoolean(KEY_PREFER_SERVER_AUDIO, true)
+        preferServerOnWifi.value = prefs.getBoolean(KEY_PREFER_SERVER_ON_WIFI, true)
         subsonicOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_SERVER_SKIPPED, false)
         audiomuseOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_AUDIOMUSE_SKIPPED, false)
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
@@ -2230,6 +2234,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_PREFER_SERVER_AUDIO, value).apply()
     }
 
+    fun setPreferServerOnWifi(value: Boolean) {
+        preferServerOnWifi.value = value
+        prefs.edit().putBoolean(KEY_PREFER_SERVER_ON_WIFI, value).apply()
+    }
+
     fun skipSubsonicOnboarding() {
         subsonicOnboardingSkipped.value = true
         prefs.edit()
@@ -2536,6 +2545,7 @@ object AppSettings {
     private const val KEY_QUALITY_WIFI = "audio_quality_wifi"
     private const val KEY_SUBSONIC_SYNC_PERIODICITY = "subsonic_sync_periodicity"
     private const val KEY_PREFER_SERVER_AUDIO = "prefer_server_audio"
+    private const val KEY_PREFER_SERVER_ON_WIFI = "prefer_server_on_wifi"
     private const val KEY_ONBOARDING_SERVER_SKIPPED = "onboarding_server_skipped"
     private const val KEY_ONBOARDING_AUDIOMUSE_SKIPPED = "onboarding_audiomuse_skipped"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"

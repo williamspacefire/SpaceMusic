@@ -47,6 +47,8 @@
     <string name="prefer_server_audio">Always prefer the server version</string>
     <string name="prefer_server_audio_on">Always streams the server\'s version, even over a copy on this device</string>
     <string name="prefer_server_audio_off">Plays from this device first — cache and downloads — streaming only what it doesn\'t hold</string>
+    <string name="prefer_server_wifi">Prefer the server version on Wi-Fi</string>
+    <string name="prefer_server_wifi_detail">On Wi-Fi the server\'s version always plays; elsewhere this device\'s copy leads</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
     <string name="addon_blocked_title">Can\'t play this song</string>

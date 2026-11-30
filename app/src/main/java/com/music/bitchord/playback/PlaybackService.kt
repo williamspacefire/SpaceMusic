@@ -1588,9 +1588,10 @@ class PlaybackService : MediaLibraryService() {
                 // The cache fast path is the "prefer the server version"
                 // toggle's off position: the phone plays what it holds whole
                 // — no resolve, no metadata round trip, no network — and
-                // streams only what it does not. On, it always streams the
-                // server's version, so the fast path is skipped entirely.
-                if (!directYouTube && !AppSettings.preferServerAudio.value) {
+                // streams only what it does not. On Wi-Fi the
+                // prefer-server-on-Wi-Fi exception hands the question back to
+                // the server; on it always streams.
+                if (!directYouTube && AudioCache.preferCacheFirst()) {
                     val cachedKey = AudioCache.cacheKeyOf(dataSpec.uri)
                     if (AudioCache.hasCompleteEntry(cachedKey)) {
                         TrackLog.d(

@@ -621,6 +621,20 @@ fun SettingsScreen(
                         subtitle = if (preferServerAudio) preferServerOn else preferServerOff,
                     )
                 }
+                val preferWifiTitle = stringResource(R.string.prefer_server_wifi)
+                val preferServerOnWifi by AppSettings.preferServerOnWifi.collectAsStateWithLifecycle()
+                row(preferWifiTitle, "server", "wifi", "cache", "playback", divided = false) {
+                    SettingsSubRow(
+                        title = preferWifiTitle,
+                        checked = preferServerOnWifi,
+                        onCheckedChange = AppSettings::setPreferServerOnWifi,
+                        // The Wi-Fi exception only says something while the
+                        // main preference is off.
+                        subtitle = stringResource(R.string.prefer_server_wifi_detail)
+                            .takeIf { !preferServerAudio },
+                        enabled = !preferServerAudio,
+                    )
+                }
 
                 // The offline library: when it refreshes itself, and a pull
                 // that answers now. The row is the button; the state under it

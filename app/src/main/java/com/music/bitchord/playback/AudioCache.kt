@@ -603,6 +603,29 @@ object AudioCache {
      * places that must behave differently offline — choosing a cache entry,
      * and deciding whether a failed read means the bytes on disk are bad.
      */
+    /**
+     * Whether the cache fast path applies to this track's next open, under
+     * the playback preferences: prefer-server on means the server always
+     * streams; off, this device's copy leads — except on Wi-Fi, when
+     * prefer-server-on-Wi-Fi re-asks the server, since unmetered bytes are
+     * not rationed.
+     */
+    fun preferCacheFirst(): Boolean {
+        if (!::appContext.isInitialized) return false
+        if (AppSettings.preferServerAudio.value) return false
+        if (AppSettings.preferServerOnWifi.value && isOnWifi()) return false
+        return true
+    }
+
+    /** Whether the active network is unmetered Wi-Fi — see [preferCacheFirst]. */
+    fun isOnWifi(): Boolean {
+        if (!::appContext.isInitialized) return false
+        val connectivity = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
+        val capabilities = runCatching { connectivity.getNetworkCapabilities(connectivity.activeNetwork) }
+            .getOrNull() ?: return false
+        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }
+
     fun isOffline(): Boolean {
         if (!::appContext.isInitialized) return false
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java) ?: return false

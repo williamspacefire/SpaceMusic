@@ -1,11 +1,22 @@
 package com.music.bitchord.data.subsonic
 
+import android.content.Context
+import android.content.SharedPreferences
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.model.Song
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 
 /**
  * Reports plays to the Subsonic server the tracks came from, so the
@@ -22,16 +33,33 @@ import kotlinx.coroutines.launch
  *
  * Only tracks that came *from* a configured server are reported: a YouTube
  * id or a local file has no id on that server to name. Which servers are
- * configured is read per call through
- * [SubsonicRepository.activeSource]'s registry — nothing here is held
+ * configured is read per call through the registry — nothing here is held
  * between calls, so a source edited or disabled mid-listen takes effect on
  * the next report without this object noticing the change.
+ *
+ * ## Cache plays count, and offline plays are not lost
+ *
+ * A report is about the *listen*, not the transfer: a track played from
+ * this device's cache or a download is reported exactly like a streamed
+ * one. And a submission made with no connection is kept on the device —
+ * newest report first — and sent when the network comes back: on the next
+ * successful report, on the next launch, and the moment Android announces
+ * a usable network. Now-playing announcements are not queued; they describe
+ * a moment that has passed.
  */
 object SubsonicScrobbler {
 
     private const val TAG = "BitChord"
 
+    private const val PENDING_MAX_ROWS = 500
+    private const val PENDING_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
+
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
+    private lateinit var prefs: SharedPreferences
+    private lateinit var dir: java.io.File
+    private val json = Json
+    private val queueLock = Mutex()
 
     /**
      * The `(serverId, trackId)` last announced as playing, so a pause and
@@ -41,11 +69,53 @@ object SubsonicScrobbler {
     @Volatile
     private var announced: Pair<String, String>? = null
 
+    /** One kept submission: which server, which track, when it was played. */
+    @Serializable
+    private data class Pending(val serverId: String, val trackId: String, val at: Long)
+
+    private val pendingFile: java.io.File
+        get() = java.io.File(dir, "pending-scrobbles.json")
+
+    /** Called once from the app's startup, before any playback can report. */
+    fun init(context: Context) {
+        prefs = context.getSharedPreferences("bitchord_scrobbles", Context.MODE_PRIVATE)
+        dir = java.io.File(context.filesDir, "scrobbles").apply { mkdirs() }
+        scope.launch { flush() }
+        // The moment Android says a usable network is up is the moment the
+        // backlog goes — no waiting for the next played track.
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build(),
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        scope.launch { flush() }
+                    }
+                },
+            )
+        }.onFailure { TrackLog.d(TAG, "connectivity callback unavailable: ${it.message}") }
+    }
+
+    private fun pending(): List<Pending> = runCatching {
+        if (!pendingFile.exists()) return emptyList()
+        json.decodeFromString(ListSerializer(Pending.serializer()), pendingFile.readText())
+    }.getOrDefault(emptyList())
+
+    private fun storePending(rows: List<Pending>) {
+        runCatching {
+            if (rows.isEmpty()) pendingFile.delete()
+            else pendingFile.writeText(json.encodeToString(ListSerializer(Pending.serializer()), rows))
+        }
+    }
+
     /**
      * The now-playing announcement for a track that just became audible.
      *
      * Fire-and-forget: a report that fails costs nothing but a log line,
      * and holding a track open on it would be the tail wagging the dog.
+     * (Now-playing is a moment; only completed listens are worth queueing.)
      */
     fun onPlaying(song: Song) {
         val (serverId, trackId) = SubsonicSongs.parsePackedId(song.videoId) ?: return
@@ -63,7 +133,9 @@ object SubsonicScrobbler {
      * The completed-listen report for the track that was playing.
      *
      * Called at the track change, so a skipped track counts too — the same
-     * choice Last.fm's own scrobbler makes.
+     * choice Last.fm's own scrobbler makes. A report that cannot leave —
+     * the server down, the phone offline — is kept on the device and sent
+     * when the network returns; see [flush].
      */
     fun onStopped(song: Song) {
         val (serverId, trackId) = SubsonicSongs.parsePackedId(song.videoId) ?: return
@@ -72,8 +144,46 @@ object SubsonicScrobbler {
         announced = null
         scope.launch(TrackLog.about(song.videoId)) {
             runCatching { report(serverId, trackId, submission = true) }
-                .onFailure { logIfWorthIt(it) }
+                .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    logIfWorthIt(it)
+                    keep(serverId, trackId)
+                }
         }
+    }
+
+    /** Files a report away on the device, newest first, until it can be sent. */
+    private suspend fun keep(serverId: String, trackId: String) = queueLock.withLock {
+        val now = System.currentTimeMillis()
+        // The same listen reported twice (a retry that also failed) stays one
+        // row; a report a month unsent is a stale backlog and is dropped.
+        val rows = pending().filter { it.at >= now - PENDING_MAX_AGE_MS }
+        if (rows.any { it.serverId == serverId && it.trackId == trackId }) return@withLock
+        storePending(listOf(Pending(serverId, trackId, now)) + rows.take(PENDING_MAX_ROWS - 1))
+        TrackLog.d(TAG, "scrobble of " + trackId + " kept on device for later (" + (rows.size + 1) + " pending)")
+    }
+
+    /**
+     * Sends everything kept on the device, oldest report first, stopping at
+     * the first failure so the order of plays is preserved for the rest.
+     * Asked at startup, after every successful report, and whenever Android
+     * announces a network.
+     */
+    suspend fun flush() = queueLock.withLock {
+        val rows = pending()
+        if (rows.isEmpty()) return@withLock
+        var sent = 0
+        for (row in rows.reversed()) {
+            runCatching { report(row.serverId, row.trackId, submission = true) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+                .onFailure {
+                    TrackLog.d(TAG, "flush stopped at ${row.trackId}: ${it.message}")
+                    return@withLock
+                }
+                .onSuccess { sent++ }
+        }
+        storePending(emptyList())
+        TrackLog.d(TAG, "flushed $sent scrobble(s) kept on device")
     }
 
     private suspend fun report(serverId: String, trackId: String, submission: Boolean) {
@@ -82,8 +192,9 @@ object SubsonicScrobbler {
         // built for this track's own server, from the config it names.
         val config = com.music.bitchord.data.sources.SourceRegistry.config(serverId)
             ?.takeIf { it.kind == com.music.bitchord.data.sources.SourceKind.SUBSONIC && it.enabled }
-            ?: return
-        val password = com.music.bitchord.data.sources.SubsonicPasswords.of(serverId) ?: return
+            ?: throw IllegalStateException("server $serverId not configured")
+        val password = com.music.bitchord.data.sources.SubsonicPasswords.of(serverId)
+            ?: throw IllegalStateException("no password for $serverId")
         SubsonicClient(
             baseUrl = config.baseUrl,
             username = config.username,

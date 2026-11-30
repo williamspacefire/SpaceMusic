@@ -40,6 +40,7 @@ import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.subsonic.SubsonicLibraryCache
 import com.music.bitchord.data.subsonic.SubsonicRecents
+import com.music.bitchord.data.subsonic.SubsonicScrobbler
 import com.music.bitchord.data.subsonic.SubsonicSync
 import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.settings.SearchHistory
@@ -126,6 +127,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         val backgroundInit = thread(name = "startup-init") {
             SourceRegistry.init(this, authStore)
             SubsonicRecents.init(this)
+            SubsonicScrobbler.init(this)
             SubsonicLibraryCache.init(this)
             // The offline library reads itself to memory beside the first
             // frame rather than in front of it: metadata is the fast part
