@@ -8703,7 +8703,7 @@ class PlaybackService : MediaLibraryService() {
      * stays a no-op whenever ListenBrainz is switched off.
      */
     private fun submitListenBrainzFinished(song: Song, startMs: Long, durationMs: Long?) {
-        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzScrobbleEnabled.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         val endMs = System.currentTimeMillis()
@@ -8721,7 +8721,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** Sends a ListenBrainz "now playing" update for the current track. */
     private fun submitListenBrainzPlayingNow(song: Song, positionMs: Long, durationMs: Long?) {
-        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+        val lbEnabled = AppSettings.scrobblingAvailable && AppSettings.listenBrainzScrobbleEnabled.value
         val lbToken = AppSettings.listenBrainzToken.value
         if (!lbEnabled || lbToken.isBlank()) return
         scope.launch {
@@ -8805,7 +8805,7 @@ class PlaybackService : MediaLibraryService() {
         val lastSong = listenBrainzSong
         if (lastSong != null && listenBrainzStartMs > 0L) {
             val lbEnabled =
-                AppSettings.scrobblingAvailable && AppSettings.listenBrainzEnabled.value
+                AppSettings.scrobblingAvailable && AppSettings.listenBrainzScrobbleEnabled.value
             val lbToken = AppSettings.listenBrainzToken.value
             if (lbEnabled && lbToken.isNotBlank()) {
                 val lastStart = listenBrainzStartMs

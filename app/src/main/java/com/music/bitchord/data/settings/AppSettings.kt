@@ -867,6 +867,15 @@ object AppSettings {
     val scrobbleDelaySeconds = MutableStateFlow(180)
     val listenBrainzEnabled = MutableStateFlow(false)
     val listenBrainzToken = MutableStateFlow("")
+
+    /**
+     * Whether this app submits listens to ListenBrainz itself. Off by
+     * default: a listener whose own server already scrobbles there would
+     * otherwise have every play counted twice — once by the server, once
+     * here — and the account stays connected either way, for the history
+     * import alone.
+     */
+    val listenBrainzScrobbleEnabled = MutableStateFlow(false)
     val listenBrainzPrimaryArtistOnly = MutableStateFlow(false)
     val spotifySpdcToken = MutableStateFlow("")
 
@@ -1248,6 +1257,7 @@ object AppSettings {
         scrobbleDelayPercent.value = prefs.getFloat(KEY_SCROBBLE_DELAY_PERCENT, 0.5f)
         scrobbleDelaySeconds.value = prefs.getInt(KEY_SCROBBLE_DELAY_SECONDS, 180)
         listenBrainzEnabled.value = prefs.getBoolean(KEY_LISTENBRAINZ_ENABLED, false)
+        listenBrainzScrobbleEnabled.value = prefs.getBoolean(KEY_LISTENBRAINZ_SCROBBLE_ENABLED, false)
         listenBrainzToken.value = secret(KEY_LISTENBRAINZ_TOKEN)
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
@@ -2081,6 +2091,11 @@ object AppSettings {
         prefs.edit().putInt(KEY_SCROBBLE_DELAY_SECONDS, value).apply()
     }
 
+    fun setListenBrainzScrobbleEnabled(value: Boolean) {
+        listenBrainzScrobbleEnabled.value = value
+        prefs.edit().putBoolean(KEY_LISTENBRAINZ_SCROBBLE_ENABLED, value).apply()
+    }
+
     fun setListenBrainzEnabled(value: Boolean) {
         listenBrainzEnabled.value = value
         prefs.edit().putBoolean(KEY_LISTENBRAINZ_ENABLED, value).apply()
@@ -2670,6 +2685,7 @@ object AppSettings {
     private const val KEY_SCROBBLE_DELAY_PERCENT = "scrobble_delay_percent"
     private const val KEY_SCROBBLE_DELAY_SECONDS = "scrobble_delay_seconds"
     private const val KEY_LISTENBRAINZ_ENABLED = "listenbrainz_enabled"
+    private const val KEY_LISTENBRAINZ_SCROBBLE_ENABLED = "listenbrainz_scrobble_enabled"
     private const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     private const val KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY = "listenbrainz_primary_artist_only"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"

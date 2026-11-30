@@ -21,6 +21,10 @@ import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import com.music.bitchord.ui.components.IosSwitch
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.scrobbling.ScrobbleHistoryImporter
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +38,35 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.settings.AppSettings
 import kotlin.math.roundToInt
+
+/**
+ * The way a scrobbled past reaches the Replay: one tap walks the account's
+ * listening history into the stats, and the row says how far it has got.
+ * Offered once the account is on; it can be run again, and a second run
+ * counts a play a second time.
+ */
+@Composable
+private fun ImportHistoryRow(
+    service: String,
+    state: ScrobbleHistoryImporter.State,
+    onImport: () -> Unit,
+) {
+    val mine = state is ScrobbleHistoryImporter.State.Running && state.service == service
+    SettingsRow(
+        icon = SfIcons.History,
+        title = stringResource(R.string.import_listen_history),
+        subtitle = when {
+            mine -> stringResource(R.string.import_listen_history_running, (state as ScrobbleHistoryImporter.State.Running).imported)
+            state is ScrobbleHistoryImporter.State.Done && state.service == service ->
+                stringResource(R.string.import_listen_history_done, state.imported)
+            state is ScrobbleHistoryImporter.State.Failed && state.service == service ->
+                stringResource(R.string.import_listen_history_failed, state.message)
+            else -> stringResource(R.string.import_listen_history_detail)
+        },
+        enabled = !ScrobbleHistoryImporter.isRunning(),
+        onClick = onImport,
+    )
+}
 
 @Composable
 fun AccountAndScrobblingScreen(
@@ -62,6 +95,9 @@ fun AccountAndScrobblingScreen(
     val listenBrainzEnabled by AppSettings.listenBrainzEnabled.collectAsStateWithLifecycle()
     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsStateWithLifecycle()
     val listenBrainzPrimaryArtistOnly by AppSettings.listenBrainzPrimaryArtistOnly.collectAsStateWithLifecycle()
+    val listenBrainzScrobbleEnabled by AppSettings.listenBrainzScrobbleEnabled.collectAsStateWithLifecycle()
+    val historyState by ScrobbleHistoryImporter.state.collectAsStateWithLifecycle()
+    val historyScope = rememberCoroutineScope()
     val discordToken by AppSettings.discordToken.collectAsStateWithLifecycle()
     val discordUsername by AppSettings.discordUsername.collectAsStateWithLifecycle()
     val discordRpcEnabled by AppSettings.discordRpcEnabled.collectAsStateWithLifecycle()
@@ -189,6 +225,19 @@ fun AccountAndScrobblingScreen(
                     RowDivider()
                     SettingsRow(
                         icon = SfIcons.GraphicEq,
+                        title = stringResource(R.string.scrobble_tracks),
+                        subtitle = stringResource(R.string.scrobble_tracks_own_server_subtitle),
+                        trailing = {
+                            IosSwitch(
+                                checked = listenBrainzScrobbleEnabled,
+                                onCheckedChange = AppSettings::setListenBrainzScrobbleEnabled,
+                            )
+                        },
+                        onClick = { AppSettings.setListenBrainzScrobbleEnabled(!listenBrainzScrobbleEnabled) },
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.GraphicEq,
                         title = stringResource(R.string.scrobble_primary_artist_only),
                         subtitle = stringResource(R.string.scrobble_primary_artist_only_subtitle),
                         trailing = {
@@ -198,6 +247,12 @@ fun AccountAndScrobblingScreen(
                             )
                         },
                         onClick = { AppSettings.setListenBrainzPrimaryArtistOnly(!listenBrainzPrimaryArtistOnly) },
+                    )
+                    RowDivider()
+                    ImportHistoryRow(
+                        service = "ListenBrainz",
+                        state = historyState,
+                        onImport = { historyScope.launch { ScrobbleHistoryImporter.importListenBrainz() } },
                     )
                 }
                 RowDivider()
@@ -238,7 +293,15 @@ fun AccountAndScrobblingScreen(
                     SettingsRow(
                         icon = SfIcons.GraphicEq,
                         title = stringResource(R.string.scrobble_tracks),
-                        subtitle = stringResource(R.string.scrobble_tracks_subtitle),
+                        // The subtitle names the choice: on, this app reports
+                        // plays itself; off, the server is left to — which is
+                        // what a listener whose Navidrome already scrobbles
+                        // wants, or every play counts twice.
+                        subtitle = if (SourceRegistry.hasLibrary()) {
+                            stringResource(R.string.scrobble_tracks_own_server_subtitle)
+                        } else {
+                            stringResource(R.string.scrobble_tracks_subtitle)
+                        },
                         trailing = {
                             IosSwitch(
                                 checked = lastfmScrobbleEnabled,
@@ -246,6 +309,12 @@ fun AccountAndScrobblingScreen(
                             )
                         },
                         onClick = { AppSettings.setLastfmScrobbleEnabled(!lastfmScrobbleEnabled) },
+                    )
+                    RowDivider()
+                    ImportHistoryRow(
+                        service = "Last.fm",
+                        state = historyState,
+                        onImport = { historyScope.launch { ScrobbleHistoryImporter.importLastFm() } },
                     )
                     RowDivider()
                     SettingsRow(

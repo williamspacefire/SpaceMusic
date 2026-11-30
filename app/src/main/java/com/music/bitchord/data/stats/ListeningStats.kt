@@ -134,11 +134,22 @@ object ListeningStats {
      * the same threshold the scrobbler uses.
      */
     fun record(song: Song, playedMs: Long, countsAsPlay: Boolean) {
+        recordAt(song, playedMs, countsAsPlay, System.currentTimeMillis())
+    }
+
+    /**
+     * Adds a listen made at [atMillis] — the live sampler writes "now", and a
+     * history imported from Last.fm or ListenBrainz writes the day each play
+     * actually happened, which is the month the Replay reads it from.
+     *
+     * Everything else is the live path's: same buckets, same caps, so an
+     * imported play and a played one are indistinguishable on the page.
+     */
+    fun recordAt(song: Song, playedMs: Long, countsAsPlay: Boolean, atMillis: Long) {
         if (!ready) return
         if (playedMs <= 0 && !countsAsPlay) return
         if (song.videoId.isBlank()) return
-        val now = System.currentTimeMillis()
-        val at = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+        val at = Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault())
         val dayKey = "${at.year}-${"%02d".format(at.monthValue)}-${"%02d".format(at.dayOfMonth)}"
         synchronized(lock) {
             val bucket = bucketFor(YearMonth.from(at))
@@ -154,7 +165,9 @@ object ListeningStats {
                 )
             }
             track.ms += playedMs
-            track.last = now
+            // When this track was last played — the listen's own time, not
+            // the moment it was written down.
+            track.last = maxOf(track.last, atMillis)
             // Filled in as it becomes known: a track queued from search reaches
             // the player with no album, and the lookup that finds one lands
             // while it is already playing. The entry was created without it.
@@ -293,6 +306,24 @@ object ListeningStats {
             }
             version++
         }.onFailure { Log.w(TAG, "Could not write listening bucket $key", it) }
+    }
+
+    /**
+     * Ends a history import: whatever month it left open reaches disk and the
+     * live path's month is opened again for the sampler.
+     */
+    fun endHistoryImport() {
+        if (!ready) return
+        synchronized(lock) {
+            open?.let { current ->
+                val stale = current.snapshot()
+                writer.launch { write(current.key, stale) }
+            }
+            open = null
+            dirty = false
+            version++
+            cached = null
+        }
     }
 
     /** The bucket for [month], loading or creating it and retiring the last one. */

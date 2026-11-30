@@ -48,6 +48,12 @@
     <string name="prefer_server_audio_on">Always streams the server\'s version, even over a copy on this device</string>
     <string name="prefer_server_audio_off">Plays from this device first — cache and downloads — streaming only what it doesn\'t hold</string>
     <string name="prefer_server_wifi">Prefer the server version on Wi-Fi</string>
+    <string name="scrobble_tracks_own_server_subtitle">Off when your own server already scrobbles there, so a play is not counted twice</string>
+    <string name="import_listen_history">Import listen history</string>
+    <string name="import_listen_history_detail">Brings this account\'s past plays into the Replay. Running it again counts them again.</string>
+    <string name="import_listen_history_running">Importing… %1$d listens so far</string>
+    <string name="import_listen_history_done">Imported %1$d listens</string>
+    <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
     <string name="prefer_server_wifi_detail">On Wi-Fi the server\'s version always plays; elsewhere this device\'s copy leads</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>

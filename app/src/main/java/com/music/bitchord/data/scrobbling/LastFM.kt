@@ -147,6 +147,44 @@ object LastFM {
         override val message: String,
     ) : Exception(message)
 
+    /**
+     * One page of a user's listening history — the raw JSON, handed to
+     * [ScrobbleHistoryImporter] to read. Read, not written: it needs the
+     * key's signature and nothing else, so no session is spent on it.
+     *
+     * @param from the oldest play wanted, as seconds; the Replay keeps three
+     *   years and nothing asks for more.
+     * @throws LastFmException on the API's own error envelope.
+     */
+    suspend fun getRecentTracks(
+        user: String,
+        from: Long,
+        page: Int,
+        limit: Int = 200,
+    ): String {
+        val config = runtimeConfig
+        val response =
+            client.post(config.endpoint) {
+                lastfmParams(
+                    method = "user.getRecentTracks",
+                    apiKey = config.apiKey,
+                    secret = config.secret,
+                    extra =
+                        mapOf(
+                            "user" to user,
+                            "from" to from.toString(),
+                            "page" to page.toString(),
+                            "limit" to limit.toString(),
+                        ),
+                )
+            }
+        val responseText = response.bodyAsText()
+        if (!response.status.isSuccess()) {
+            throw LastFmException(response.status.value, "HTTP ${response.status.value}")
+        }
+        return responseText
+    }
+
     suspend fun updateNowPlaying(
         artist: String,
         track: String,

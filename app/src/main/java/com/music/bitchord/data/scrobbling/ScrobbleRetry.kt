@@ -172,7 +172,7 @@ object ScrobbleRetry {
         val lastFm =
             if (scrobblingAvailable && AppSettings.lastfmScrobbleEnabled.value) lastFmAccount() else ""
         val listenBrainz =
-            if (scrobblingAvailable && AppSettings.listenBrainzEnabled.value) listenBrainzAccount() else ""
+            if (scrobblingAvailable && AppSettings.listenBrainzScrobbleEnabled.value) listenBrainzAccount() else ""
         val accounts =
             buildSet {
                 if (lastFm.isNotBlank()) add(lastFm)
