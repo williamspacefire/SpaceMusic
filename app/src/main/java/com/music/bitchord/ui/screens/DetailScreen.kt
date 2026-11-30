@@ -63,7 +63,6 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -123,10 +122,6 @@ import coil3.request.ImageRequest
 import coil3.request.transformations
 import androidx.compose.runtime.mutableIntStateOf
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import com.music.bitchord.data.subsonic.SubsonicRepository
-import com.music.bitchord.ui.icons.SfIcons
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -222,59 +217,6 @@ private const val FULL_BLEED_FADE_FRACTION = 0.42f
 
 /** How far the title rides up into that dissolve, where the sleeve has all but gone. */
 private val FULL_BLEED_TITLE_OVERLAP = 44.dp
-
-/**
- * The way a keeper of the day's AI playlists stays: one tap writes it to the
- * listener's server as a playlist under the name the model gave it, and the
- * row says so. [songs] is what the page holds — the same tracks the cache
- * stored for the day.
- */
-@Composable
-private fun SaveAiPlaylistRow(page: DetailPage, songs: List<Song>) {
-    val scope = rememberCoroutineScope()
-    var state by remember(page.browseId) { mutableStateOf(SaveState.Idle) }
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OutlinedButton(
-            onClick = {
-                if (state == SaveState.Idle || state == SaveState.Failed) {
-                    state = SaveState.Saving
-                    scope.launch {
-                        val saved = SubsonicRepository.saveAiPlaylistToServer(page.browseId)
-                        state = if (saved) SaveState.Saved else SaveState.Failed
-                    }
-                }
-            },
-            enabled = state != SaveState.Saving,
-            modifier = Modifier.weight(1f),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Icon(
-                imageVector = SfIcons.Add,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = stringResource(
-                    when (state) {
-                        SaveState.Idle -> R.string.ai_save_server
-                        SaveState.Saving -> R.string.ai_saving
-                        SaveState.Saved -> R.string.ai_saved
-                        SaveState.Failed -> R.string.ai_save_failed
-                    },
-                ),
-                fontSize = 15.sp,
-            )
-        }
-    }
-}
-
-private enum class SaveState { Idle, Saving, Saved, Failed }
 
 /** Shuffle and Add to Library either side of the release page's Play pill. */
 private val RELEASE_SIDE_BUTTON = 50.dp
@@ -695,13 +637,6 @@ fun DetailScreen(
                         playColor = appleArt?.keyColor?.let { Color(it) },
                     )
                 }
-            }
-
-            // An AI-made playlist regenerates tomorrow, so the day's keeper
-            // is offered the way onto the server it came from: one row, under
-            // the header, before the track list.
-            if (songs.isNotEmpty() && SubsonicRepository.isAiMix(page.browseId)) {
-                item(key = "save-ai") { SaveAiPlaylistRow(page = page, songs = songs) }
             }
 
             // The first release on the shelves below, pulled out as a card of its own.

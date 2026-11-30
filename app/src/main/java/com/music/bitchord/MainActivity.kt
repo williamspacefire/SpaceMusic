@@ -3561,13 +3561,19 @@ private fun BitChordApp(
                                     viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
                                 },
                                 onAddSuggested = { song -> viewModel.addSuggestedSong(page.browseId, song) },
-                                // Saving is an account action, so it isn't offered to a
-                                // guest at all — same as the like and add-to-playlist rows
-                                // in the track menu.
-                                onToggleLibrary = if (signedIn) {
-                                    { viewModel.toggleLibrary(page.browseId) }
-                                } else {
-                                    null
+                                // An AI-made playlist's + writes it to the
+                                // listener's server — no account involved.
+                                // Saving is otherwise an account action, so it
+                                // isn't offered to a guest at all — same as the
+                                // like and add-to-playlist rows in the menu.
+                                onToggleLibrary = when {
+                                    SubsonicRepository.isAiMix(page.browseId) -> {
+                                        { viewModel.saveAiPlaylistToServer(page.browseId) }
+                                    }
+                                    signedIn -> {
+                                        { viewModel.toggleLibrary(page.browseId) }
+                                    }
+                                    else -> null
                                 },
                                 // Same rule for the artist page's subscribe circle:
                                 // a channel subscription is the account's, so a

@@ -866,6 +866,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * — a local page, an auto-playlist, a generated mix — and the UI has no
      * control on it to have been tapped, so this is a no-op rather than a guess.
      */
+    /**
+     * Writes one of the day's AI playlists to the listener's server, and
+     * marks its page saved when the server takes it — the header's + is the
+     * way a keeper of the day survives tomorrow's regeneration.
+     */
+    fun saveAiPlaylistToServer(browseId: String) {
+        viewModelScope.launch {
+            val saved = SubsonicRepository.saveAiPlaylistToServer(browseId)
+            if (saved) setSavedOnPage(browseId, true)
+        }
+    }
+
     fun toggleLibrary(browseId: String) {
         if (!requireSignIn()) return
         val current = _detailStack.value.firstOrNull { it.browseId == browseId }?.library ?: return
@@ -3309,6 +3321,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             thumbnailUrl = thumbnailUrl,
             songs = UiState.Loading,
             type = resolved,
+            // An AI-made playlist carries its save state from the push, so
+            // the header's + can write it to the server.
+            library = if (SubsonicRepository.isAiMix(browseId)) {
+                LibraryState(playlistId = browseId, saved = false)
+            } else {
+                null
+            },
         )
         // The cache's page lands first — the tracks, albums, biography the
         // last sync held — so the page opens on content; the server's answer

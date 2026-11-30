@@ -296,7 +296,7 @@ object SubsonicRepository {
         val names = (0 until AI_PLAYLISTS).map { i ->
             val scene = scenes[((day + i * 7) % scenes.size).toInt()]
             val flavor = flavors[((day + i * 3) % flavors.size).toInt()]
-            "$scene $flavor"
+            ("$scene $flavor").replaceFirstChar { it.uppercase() }
         }
         var done = 0
         val semaphore = Semaphore(2)
