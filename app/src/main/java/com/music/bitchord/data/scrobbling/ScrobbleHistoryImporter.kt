@@ -523,9 +523,18 @@ object ScrobbleHistoryImporter {
         java.text.Normalizer.Form.NFD,
     ).replace(Regex("\\p{Mn}+"), "").replace(Regex("\\s+"), " ")
 
-    /** The oldest play the Replay could still draw, as seconds. */
+    /**
+     * The oldest play the Replay could still draw, as seconds.
+     *
+     * Calendar months off a plain [Instant] would throw — months are the one
+     * unit an instant cannot subtract, having no fixed length — so the
+     * horizon is taken in the device's own calendar.
+     */
     private fun horizonSeconds(): Long =
-        Instant.now().minus(java.time.Period.ofMonths(HORIZON_MONTHS)).epochSecond
+        Instant.now().atZone(ZoneId.systemDefault())
+            .minus(java.time.Period.ofMonths(HORIZON_MONTHS))
+            .toInstant()
+            .epochSecond
 
     /** The packed server key the library's rows carry, when one is active. */
     private fun serverKeyOf(): String =
