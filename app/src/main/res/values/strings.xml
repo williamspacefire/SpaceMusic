@@ -44,6 +44,10 @@
     <string name="onboarding_audiomuse_detail">AudioMuse-AI listens to your library and powers the mixes, moods and radio with what it hears. Optional — your server alone already does everything.</string>
     <string name="onboarding_add_audiomuse">Add AudioMuse-AI</string>
     <string name="onboarding_skip">Skip</string>
+    <string name="ai_save_server">Save this playlist to your server</string>
+    <string name="ai_saving">Saving to your server…</string>
+    <string name="ai_saved">Saved to your server</string>
+    <string name="ai_save_failed">Couldn\'t save — try again</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
     <string name="addon_blocked_title">Can\'t play this song</string>

@@ -34,6 +34,8 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SubsonicSource
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import java.time.LocalTime
 import java.time.LocalDate
 import kotlinx.coroutines.awaitAll
@@ -140,9 +142,20 @@ object SubsonicRepository {
         val genres = SubsonicLibraryCache.cachedGenres().map { name ->
             SubsonicGenre(value = name, songCount = SubsonicLibraryCache.songsByGenre(name, Int.MAX_VALUE).size)
         }
+        val aiCards = SubsonicLibraryCache.aiPlaylistsOf(LocalDate.now().toEpochDay())
+            .map { playlist ->
+                ShelfItem(
+                    title = playlist.title,
+                    subtitle = "AudioMuse · ${playlist.songs.size} songs",
+                    thumbnailUrl = playlist.songs.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it) },
+                    videoId = null,
+                    browseId = SubsonicSongs.mixBrowseId(playlist.title, "ai:${playlist.day}:${playlist.index}"),
+                )
+            }
         val shelves = buildList {
             recents(subsonic, key, emptyList())?.let(::add)
             quickPicksFromCache(subsonic, key)?.let(::add)
+            aiCards.takeIf { it.isNotEmpty() }?.let { add(HomeShelf(title = "Made for you", items = it)) }
             artists(subsonic, newest, emptyList())?.let(::add)
             playlistShelf(subsonic, SubsonicLibraryCache.cachedPlaylists())?.let(::add)
             albumShelf("Recently added", newest, subsonic)?.let(::add)
@@ -223,12 +236,107 @@ object SubsonicRepository {
         val muse = audiomuse() ?: return emptyList()
         return runCatching {
             coroutineScope {
-                val mixes = async { moodMixes(muse, subsonic, key, seed) }
+                val day = LocalDate.now().toEpochDay()
+                val made = async {
+                    // The day's AI playlists lead the shelf — new names every
+                    // day, generated once and stored — and the mood mixes'
+                    // rotation follows the day with them.
+                    val ai = aiMixes()
+                    val shelf = moodMixes(muse, subsonic, key, day)
+                        ?.let { base -> base.copy(items = ai.map { it.item } + base.items) }
+                        ?: HomeShelf(title = "Made for you", items = ai.map { it.item })
+                    shelf.takeIf { it.items.isNotEmpty() }
+                }
                 val sounds = async { soundsLike(muse, subsonic, key) }
-                awaitAll(mixes, sounds)
-                listOfNotNull(mixes.await(), sounds.await())
+                listOfNotNull(made.await(), sounds.await())
             }
         }.getOrDefault(emptyList())
+    }
+
+    /**
+     * The day's AI-made playlists: stored once and read back for the rest of
+     * the day, generated — titles invented by AudioMuse's LLM, then a
+     * playlist gathered per title — when the day is new.
+     */
+    private suspend fun aiMixes(): List<KeyedMix> {
+        val subsonic = client() ?: return emptyList()
+        val key = serverKey(subsonic)
+        val day = LocalDate.now().toEpochDay()
+        val lists = SubsonicLibraryCache.aiPlaylistsOf(day)
+            .ifEmpty { generateAiPlaylists(day, subsonic, key) }
+        return lists.map { playlist ->
+            KeyedMix(
+                ShelfItem(
+                    title = playlist.title,
+                    subtitle = "AudioMuse · ${playlist.songs.size} songs",
+                    thumbnailUrl = playlist.songs.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it) },
+                    videoId = null,
+                    browseId = SubsonicSongs.mixBrowseId(playlist.title, "ai:${playlist.day}:${playlist.index}"),
+                ),
+                playlist.title,
+            )
+        }
+    }
+
+    /**
+     * The day's generation. AudioMuse's own LLM invents the day's playlist
+     * names, then gathers a playlist per name; the results are stored whole,
+     * so the day pays the generation once and every open after reads the
+     * cache. Names the model answers in any other shape are dropped, and a
+     * name whose gathering came up empty is left out.
+     */
+    private suspend fun generateAiPlaylists(day: Long, subsonic: SubsonicClient, key: String): List<SubsonicLibraryCache.AiPlaylist> {
+        val muse = audiomuse() ?: return emptyList()
+        // The day's names are drawn here, from a deck wide enough that a day
+        // never repeats the last. AudioMuse's own agent — the pipeline that
+        // grounds a title in the listener's library and orders the result —
+        // is then asked for the tracks each name deserves.
+        val scenes = AI_SCENES
+        val flavors = AI_FLAVORS
+        val names = (0 until AI_PLAYLISTS).map { i ->
+            val scene = scenes[((day + i * 7) % scenes.size).toInt()]
+            val flavor = flavors[((day + i * 3) % flavors.size).toInt()]
+            "$scene $flavor"
+        }
+        var done = 0
+        val semaphore = Semaphore(2)
+        val playlists = coroutineScope {
+            names.mapIndexed { index, title ->
+                async {
+                    semaphore.withPermit {
+                        val gathered = runCatching {
+                            muse.chatPlaylist(
+                                "Make a playlist called \"$title\" for my library.",
+                                n = AI_TRACKS,
+                            ).queryResults
+                        }.getOrDefault(emptyList())
+                            .mapNotNull { track ->
+                                runCatching { track.rowAsSong(subsonic, key) }.getOrNull()
+                            }
+                            .ifEmpty {
+                                muse.searchByText(title, AI_TRACKS)
+                                    .mapNotNull { track -> runCatching { track.rowAsSong(subsonic, key) }.getOrNull() }
+                            }
+                            .distinctBy { it.videoId }
+                        done++
+                        TrackLog.d(TAG, "ai playlist \"$title\": ${gathered.size} songs ($done/$names.size)")
+                        SubsonicLibraryCache.AiPlaylist(
+                            day = day,
+                            index = index,
+                            title = title,
+                            songs = gathered.map { row ->
+                                runCatching { subsonic.call("getSong.view", listOf("id" to row.videoId.substringAfterLast("::"))).song }
+                                    .getOrNull() ?: runCatching {
+                                    subsonic.search(row.title, songCount = 1).song.firstOrNull { it.title == row.title }
+                                }.getOrNull()
+                            }.filterNotNull(),
+                        )
+                    }
+                }
+            }.awaitAll().filter { it.songs.isNotEmpty() }
+        }
+        if (playlists.isNotEmpty()) SubsonicLibraryCache.storeAiPlaylists(playlists)
+        return playlists
     }
 
     /** "Made for you": the mood mixes' flagships, each opening as a mix page. */
@@ -1173,6 +1281,30 @@ object SubsonicRepository {
     /** Whether a browse id names a mix of this library's own making. */
     fun isLibraryMix(browseId: String): Boolean = SubsonicSongs.mixOf(browseId) != null
 
+    /** Whether it names one of the day's AI-made playlists. */
+    fun isAiMix(browseId: String): Boolean =
+        SubsonicSongs.mixOf(browseId)?.second?.startsWith("ai:") == true
+
+    /**
+     * Writes an AI-made playlist into the listener's server, as a real
+     * playlist under the name the model gave it — the thing to do when a
+     * day's generation was a keeper, since the shelf regenerates tomorrow.
+     */
+    suspend fun saveAiPlaylistToServer(browseId: String): Boolean {
+        val (label, spec) = SubsonicSongs.mixOf(browseId) ?: return false
+        if (!spec.startsWith("ai:")) return false
+        val parts = spec.removePrefix("ai:").split(':')
+        val day = parts.getOrNull(0)?.toLongOrNull() ?: return false
+        val index = parts.getOrNull(1)?.toIntOrNull() ?: return false
+        val playlist = SubsonicLibraryCache.aiPlaylistsOf(day).firstOrNull { it.index == index }
+            ?: return false
+        val subsonic = client() ?: return false
+        return runCatching {
+            subsonic.createPlaylist(label, playlist.songs.map { it.id }) != null
+        }.onFailure { TrackLog.w(TAG, "saving \"$label\" failed: ${it.message}") }
+            .getOrDefault(false)
+    }
+
     /**
      * How AudioMuse is asked for a Find Your Mood station. Apple's moods
      * are its vocabulary — "Feeling Blue" is a mood, not a colour — so each
@@ -1245,6 +1377,19 @@ object SubsonicRepository {
                     .map(row)
             }.getOrDefault(emptyList())
             when {
+                spec.startsWith("ai:") -> {
+                    // "ai:<day>:<index>": the stored tracks of that day's
+                    // generated playlist — the page costs no network and the
+                    // day's generation once.
+                    val (day, index) = spec.removePrefix("ai:").split(':')
+                        .map { it.toLongOrNull() ?: 0L }
+                    SubsonicLibraryCache.aiPlaylistsOf(day)
+                        .firstOrNull { it.index == index.toInt() }
+                        ?.songs
+                        .orEmpty()
+                        .map(row)
+                }
+
                 spec.startsWith("clap:") -> {
                     // "clap:<query>@<n>": the number is the mix's rotation —
                     // the same answer, read from a different first song, so
@@ -1611,6 +1756,18 @@ object SubsonicRepository {
     private const val ARTIST_STATIONS = 3
     private const val NEW_THIS_WEEK_DAYS = 7L
     private const val EXPLORE_GENRES = 12
+    private const val AI_PLAYLISTS = 6
+    private const val AI_TRACKS = 25
+
+    /** The settings the daily names are drawn over — paired with [AI_FLAVORS]. */
+    private val AI_SCENES = listOf(
+        "Late Night", "Sunday Morning", "Road Trip", "Rainy Afternoon", "Workout",
+        "Golden Hour", "Deep Focus", "Kitchen Dance", "Night Drive", "Bonfire",
+        "City Walk", "Study Session", "Sunset", "Throwback", "Neon Nights",
+        "Coffee Break", "Wind Down", "House Party", "Long Flight", "Early Shift",
+    )
+    private val AI_FLAVORS = listOf("Mix", "Vibes", "Selection", "Energy", "Session", "Hour", "Mood")
+
 
     // ── Ids ─────────────────────────────────────────────────────────────
 

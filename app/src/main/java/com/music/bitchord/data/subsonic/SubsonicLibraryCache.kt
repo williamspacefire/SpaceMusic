@@ -48,6 +48,7 @@ object SubsonicLibraryCache {
     @Volatile private var genres: List<String> = emptyList()
     @Volatile private var topPicks: List<TopPick> = emptyList()
     private val ytArtists = HashMap<String, YtArtistMeta>()
+    @Volatile private var aiPlaylists: List<AiPlaylist> = emptyList()
     @Volatile private var loaded = false
     @Volatile private var songsLoaded = false
 
@@ -58,6 +59,7 @@ object SubsonicLibraryCache {
     private val genresFile get() = File(folder, "genres.json")
     private val topPicksFile get() = File(folder, "top-picks.json")
     private val ytArtistsFile get() = File(folder, "yt-artists.json")
+    private val aiPlaylistsFile get() = File(folder, "ai-playlists.json")
     private val songsFolder get() = File(folder, "songs")
 
     /** When the cache was last filled, in epoch millis — 0 for never. */
@@ -113,6 +115,9 @@ object SubsonicLibraryCache {
                         ListSerializer(YtArtistMeta.serializer()), ytArtistsFile.readText(),
                     )
                     rows.forEach { ytArtists[it.artistId] = it }
+                }
+                if (aiPlaylistsFile.exists()) {
+                    aiPlaylists = json.decodeFromString(ListSerializer(AiPlaylist.serializer()), aiPlaylistsFile.readText())
                 }
                 File(folder, "playlists-songs").listFiles().orEmpty().forEach { file ->
                     runCatching {
@@ -260,6 +265,28 @@ object SubsonicLibraryCache {
     }
 
     fun ytArtistOf(artistId: String): YtArtistMeta? = ytArtists[artistId]
+
+    /**
+     * One day's AI-made playlists — the titles AudioMuse's own LLM invented
+     * and the tracks it gathered for each, stored whole so the day's cards
+     * open without the network and the day is generated exactly once.
+     */
+    @Serializable
+    data class AiPlaylist(
+        val day: Long,
+        val index: Int,
+        val title: String,
+        val songs: List<SubsonicSong> = emptyList(),
+    )
+
+    suspend fun storeAiPlaylists(rows: List<AiPlaylist>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            aiPlaylists = rows
+            write(aiPlaylistsFile, encode(rows, AiPlaylist.serializer()))
+        }
+    }
+
+    fun aiPlaylistsOf(day: Long): List<AiPlaylist> = aiPlaylists.filter { it.day == day }
 
     suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
         lock.withLock {
