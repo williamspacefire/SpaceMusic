@@ -603,6 +603,34 @@ fun SettingsScreen(
                     }
                 }
 
+                // Where a library track's audio comes from: the server's
+                // version everywhere, or only what this phone holds, with an
+                // optional Wi-Fi exception for the server's version.
+                val preferServerAudio by AppSettings.preferServerAudio.collectAsStateWithLifecycle()
+                val preferServerOnWifi by AppSettings.preferServerOnWifi.collectAsStateWithLifecycle()
+                val preferServerTitle = stringResource(R.string.prefer_server_audio)
+                row(preferServerTitle, "server", "cache", "download", "playback") {
+                    SettingsSubRow(
+                        title = preferServerTitle,
+                        checked = preferServerAudio,
+                        onCheckedChange = AppSettings::setPreferServerAudio,
+                        subtitle = stringResource(R.string.prefer_server_audio_detail),
+                    )
+                }
+                val preferWifiTitle = stringResource(R.string.prefer_server_wifi)
+                row(preferWifiTitle, "server", "wifi", "cache", "playback", divided = false) {
+                    SettingsSubRow(
+                        title = preferWifiTitle,
+                        checked = preferServerOnWifi,
+                        onCheckedChange = AppSettings::setPreferServerOnWifi,
+                        // The Wi-Fi exception only says something while the
+                        // main preference is off.
+                        subtitle = stringResource(R.string.prefer_server_wifi_detail)
+                            .takeIf { !preferServerAudio },
+                        enabled = !preferServerAudio,
+                    )
+                }
+
                 // The offline library: when it refreshes itself, and a pull
                 // that answers now. The row is the button; the state under it
                 // is live, so a running walk shows its progress in place.

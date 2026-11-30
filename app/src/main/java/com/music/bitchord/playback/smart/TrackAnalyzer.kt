@@ -941,6 +941,11 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     private val ANALYSIS_FILES = 4
 
     private suspend fun downloadForAnalysis(trackId: String): File? = withContext(Dispatchers.IO) {
+        // Cache-only playback: measuring an unheld track would fetch its
+        // audio from the server, which the preferences have closed. The
+        // transition falls back to the plain crossfade, as for a decode that
+        // disappoints.
+        if (!AudioCache.mayStreamFromServer()) return@withContext null
         runCatching {
             val url = SubsonicRepository.shareStreamUrl(trackId) ?: return@runCatching null
             val folder = File(context.cacheDir, ANALYSIS_FOLDER).apply { mkdirs() }

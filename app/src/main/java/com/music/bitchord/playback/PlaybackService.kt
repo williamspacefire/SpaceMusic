@@ -1595,6 +1595,15 @@ class PlaybackService : MediaLibraryService() {
                         )
                         return@Resolver dataSpec.buildUpon().setKey(cachedKey).build()
                     }
+                    // Cache-only playback: the preferences say the server's
+                    // tap is closed, so a track this phone does not hold
+                    // whole (and has not downloaded) fails here rather than
+                    // streaming — the queue moves on to what it can play.
+                    if (!AudioCache.mayStreamFromServer()) {
+                        throw java.io.IOException(
+                            "cache-only playback: ${dataSpec.uri.getQueryParameter("n").orEmpty().ifBlank { "track" }} is not on this device",
+                        )
+                    }
                 }
                 val stream = runBlocking(about) {
                     withTimeout(RESOLVE_TIMEOUT_MS) {
@@ -7248,6 +7257,13 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
+        // Cache-only playback answers nothing the cache lacks; warming the
+        // server for tracks that cannot play would spend the connection on
+        // bytes the gate refuses at open time.
+        if (!AudioCache.mayStreamFromServer()) {
+            cancelPrefetch()
+            return
+        }
         // Direct Source Stream reads ahead from its own window instead — see
         // [driveDirectWindow]. Anything the ordinary read-ahead had running
         // for the old queue is dropped with it.
@@ -7472,6 +7488,8 @@ class PlaybackService : MediaLibraryService() {
      * track or skipping through a queue never fetches anything ahead.
      */
     private fun driveDirectWindow() {
+        if (!AudioCache.mayStreamFromServer()) return
+
         val exoPlayer = player ?: return
         checkSubstituteLength(exoPlayer)
         val audible = buildSet {

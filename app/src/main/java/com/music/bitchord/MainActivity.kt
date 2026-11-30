@@ -1027,10 +1027,18 @@ private fun BitChordApp(
     // copy of, is not playable: the rows grey out, and flip back the moment
     // the server answers anything again.
     val serverOnline by SubsonicRepository.serverOnline.collectAsStateWithLifecycle()
-    LibraryAvailability.offline = AppSettings.catalogueMode.value.isSubsonic &&
-        SubsonicRepository.activeSource() != null && !serverOnline
+    // Greyed rows answer one question: can this track's audio arrive? The
+    // server's reachability and the playback preferences both close the tap;
+    // a whole copy on disk — downloaded, or heard through into the cache —
+    // reopens it either way.
+    val libraryAudio = SubsonicRepository.activeSource() != null &&
+        AppSettings.catalogueMode.value.isSubsonic
+    val canFetch = serverOnline && AudioCache.mayStreamFromServer()
+    LibraryAvailability.offline = libraryAudio && !canFetch
     LibraryAvailability.trackUnplayable = { song ->
-        song.localUri == null && Downloads.verifiedSavedUri(song.videoId) == null
+        song.localUri == null &&
+            Downloads.verifiedSavedUri(song.videoId) == null &&
+            !AudioCache.hasCompleteEntryFor(song.videoId)
     }
     // A device file's heart is the device's Liked playlist, not a YouTube
     // rating: the file has no identity there to rate. One rule for every

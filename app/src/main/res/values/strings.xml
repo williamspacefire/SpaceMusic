@@ -44,6 +44,10 @@
     <string name="onboarding_audiomuse_detail">AudioMuse-AI listens to your library and powers the mixes, moods and radio with what it hears. Optional — your server alone already does everything.</string>
     <string name="onboarding_add_audiomuse">Add AudioMuse-AI</string>
     <string name="onboarding_skip">Skip</string>
+    <string name="prefer_server_audio">Always prefer the server version</string>
+    <string name="prefer_server_audio_detail">Plays the server\'s version even when the track is already on this device</string>
+    <string name="prefer_server_wifi">Prefer the server version on Wi-Fi</string>
+    <string name="prefer_server_wifi_detail">On Wi-Fi the server\'s version always plays; elsewhere only cache and downloads play</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
     <string name="addon_blocked_title">Can\'t play this song</string>
