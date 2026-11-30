@@ -41,13 +41,17 @@ object SubsonicLibraryCache {
 
     @Volatile private var artists: List<SubsonicArtist> = emptyList()
     @Volatile private var albums: List<SubsonicAlbum> = emptyList()
-    private val songsByAlbum = HashMap<String, List<SubsonicSong>>()
+    // Concurrent maps: a sync in the background adds to these while the
+    // screens read them, and a plain HashMap iterated during a write is a
+    // crash — the one that took the home feed down when it was opened
+    // mid-sync.
+    private val songsByAlbum = java.util.concurrent.ConcurrentHashMap<String, List<SubsonicSong>>()
     @Volatile private var starred: List<SubsonicSong> = emptyList()
     @Volatile private var playlists: List<SubsonicPlaylist> = emptyList()
-    private val songsByPlaylist = HashMap<String, List<SubsonicSong>>()
+    private val songsByPlaylist = java.util.concurrent.ConcurrentHashMap<String, List<SubsonicSong>>()
     @Volatile private var genres: List<String> = emptyList()
     @Volatile private var topPicks: List<TopPick> = emptyList()
-    private val ytArtists = HashMap<String, YtArtistMeta>()
+    private val ytArtists = java.util.concurrent.ConcurrentHashMap<String, YtArtistMeta>()
     @Volatile private var aiPlaylists: List<AiPlaylist> = emptyList()
     @Volatile private var loaded = false
     @Volatile private var songsLoaded = false
