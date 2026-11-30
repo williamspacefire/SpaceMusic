@@ -1883,11 +1883,16 @@ private fun BitChordApp(
         // The library's catalogue answers a mood with AudioMuse's own reading
         // of it, asked of the listener's tracks — never a YouTube station.
         if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            // The day rotates the mood's reading, as the Radio page's mood
+            // mixes rotate: same tile, different songs each day.
+            val day = java.time.LocalDate.now().toEpochDay()
+            val query = SubsonicRepository.moodQuery(mood) +
+                "@${(mood.ordinal + day).mod(97)}"
             openTopPick(
                 TopPick(
                     kind = TopPickKind.MOOD,
                     mood = mood,
-                    browseId = SubsonicSongs.mixBrowseId(title, "clap:${SubsonicRepository.moodQuery(mood)}"),
+                    browseId = SubsonicSongs.mixBrowseId(title, "clap:$query"),
                 ),
                 title,
             )

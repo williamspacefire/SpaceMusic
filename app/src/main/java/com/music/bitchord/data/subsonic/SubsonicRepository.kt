@@ -34,6 +34,10 @@ import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.SubsonicSource
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import java.time.LocalTime
@@ -232,10 +236,30 @@ object SubsonicRepository {
      * changes with it, so a pull turns the shelf without renaming anything.
      * 0 leaves every mood on its first query.
      */
+    /** Whether a two-day generation is walking right now. */
+    @Volatile private var aiGenerating = false
+    private val aiScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * The shelves AudioMuse adds to the home feed, built from the cache at
+     * once. The two-day generation behind them runs beside this call, not in
+     * it: the pipeline takes minutes per playlist, and holding the shelf for
+     * it meant minutes of nothing where "Made for you" should be. What is
+     * stored shows now; what the walk lands shows on the next refresh.
+     */
     suspend fun homeWithAudiomuse(seed: Long = 0): List<HomeShelf> {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
         val muse = audiomuse() ?: return emptyList()
+        // Asked once; a walk already running is left to finish.
+        if (!aiGenerating) {
+            aiGenerating = true
+            aiScope.launch {
+                runCatching { ensureAiPlaylists(subsonic, key) }
+                    .onFailure { TrackLog.w(TAG, "AI playlist generation failed: ${it.message}") }
+                aiGenerating = false
+            }
+        }
         return runCatching {
             coroutineScope {
                 val day = LocalDate.now().toEpochDay()
