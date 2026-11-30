@@ -604,30 +604,21 @@ fun SettingsScreen(
                 }
 
                 // Where a library track's audio comes from: the server's
-                // version everywhere, or only what this phone holds, with an
-                // optional Wi-Fi exception for the server's version.
+                // version everywhere, or this device's own copy first with
+                // the server answering only the gaps.
                 val preferServerAudio by AppSettings.preferServerAudio.collectAsStateWithLifecycle()
-                val preferServerOnWifi by AppSettings.preferServerOnWifi.collectAsStateWithLifecycle()
                 val preferServerTitle = stringResource(R.string.prefer_server_audio)
+                val preferServerOn = stringResource(R.string.prefer_server_audio_on)
+                val preferServerOff = stringResource(R.string.prefer_server_audio_off)
                 row(preferServerTitle, "server", "cache", "download", "playback") {
                     SettingsSubRow(
                         title = preferServerTitle,
                         checked = preferServerAudio,
                         onCheckedChange = AppSettings::setPreferServerAudio,
-                        subtitle = stringResource(R.string.prefer_server_audio_detail),
-                    )
-                }
-                val preferWifiTitle = stringResource(R.string.prefer_server_wifi)
-                row(preferWifiTitle, "server", "wifi", "cache", "playback", divided = false) {
-                    SettingsSubRow(
-                        title = preferWifiTitle,
-                        checked = preferServerOnWifi,
-                        onCheckedChange = AppSettings::setPreferServerOnWifi,
-                        // The Wi-Fi exception only says something while the
-                        // main preference is off.
-                        subtitle = stringResource(R.string.prefer_server_wifi_detail)
-                            .takeIf { !preferServerAudio },
-                        enabled = !preferServerAudio,
+                        // The subtitle is the toggle's meaning, in the state
+                        // it is in — on, the server always streams; off, this
+                        // device's own copy leads and only the gaps stream.
+                        subtitle = if (preferServerAudio) preferServerOn else preferServerOff,
                     )
                 }
 

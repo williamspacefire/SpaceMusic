@@ -603,34 +603,6 @@ object AudioCache {
      * places that must behave differently offline — choosing a cache entry,
      * and deciding whether a failed read means the bytes on disk are bad.
      */
-    /**
-     * Whether opening a stream from the server is wanted at all, under the
-     * playback preferences: "always prefer the server version" allows it
-     * everywhere; with it off, only the Wi-Fi exception reopens the tap, and
-     * only while the phone is actually on Wi-Fi. Everything that would hand
-     * the server a request for audio asks here first.
-     */
-    fun mayStreamFromServer(): Boolean {
-        if (!::appContext.isInitialized) return true
-        if (!AppSettings.preferServerAudio.value) {
-            return AppSettings.preferServerOnWifi.value && isOnWifi()
-        }
-        return true
-    }
-
-    /** Whether the active network is unmetered Wi-Fi - see [mayStreamFromServer]. */
-    fun isOnWifi(): Boolean {
-        if (!::appContext.isInitialized) return false
-        val connectivity = appContext.getSystemService(ConnectivityManager::class.java) ?: return false
-        val capabilities = runCatching { connectivity.getNetworkCapabilities(connectivity.activeNetwork) }
-            .getOrNull() ?: return false
-        return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-    }
-
-    /** Whether the track [mediaId] names is already whole on disk. */
-    fun hasCompleteEntryFor(mediaId: String): Boolean =
-        hasCompleteEntry(cacheKeyBaseOf(mediaId))
-
     fun isOffline(): Boolean {
         if (!::appContext.isInitialized) return false
         val connectivity = appContext.getSystemService(ConnectivityManager::class.java) ?: return false

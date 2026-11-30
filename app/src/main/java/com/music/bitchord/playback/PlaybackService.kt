@@ -1585,7 +1585,12 @@ class PlaybackService : MediaLibraryService() {
                 // the open lands straight in the cache under the track's own
                 // stable key. Only its own key: a fallback row answered by
                 // YouTube keys as it always did.
-                if (!directYouTube) {
+                // The cache fast path is the "prefer the server version"
+                // toggle's off position: the phone plays what it holds whole
+                // — no resolve, no metadata round trip, no network — and
+                // streams only what it does not. On, it always streams the
+                // server's version, so the fast path is skipped entirely.
+                if (!directYouTube && !AppSettings.preferServerAudio.value) {
                     val cachedKey = AudioCache.cacheKeyOf(dataSpec.uri)
                     if (AudioCache.hasCompleteEntry(cachedKey)) {
                         TrackLog.d(
@@ -1594,15 +1599,6 @@ class PlaybackService : MediaLibraryService() {
                             about = mediaIdIn(dataSpec.uri),
                         )
                         return@Resolver dataSpec.buildUpon().setKey(cachedKey).build()
-                    }
-                    // Cache-only playback: the preferences say the server's
-                    // tap is closed, so a track this phone does not hold
-                    // whole (and has not downloaded) fails here rather than
-                    // streaming — the queue moves on to what it can play.
-                    if (!AudioCache.mayStreamFromServer()) {
-                        throw java.io.IOException(
-                            "cache-only playback: ${dataSpec.uri.getQueryParameter("n").orEmpty().ifBlank { "track" }} is not on this device",
-                        )
                     }
                 }
                 val stream = runBlocking(about) {
@@ -7257,13 +7253,6 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
-        // Cache-only playback answers nothing the cache lacks; warming the
-        // server for tracks that cannot play would spend the connection on
-        // bytes the gate refuses at open time.
-        if (!AudioCache.mayStreamFromServer()) {
-            cancelPrefetch()
-            return
-        }
         // Direct Source Stream reads ahead from its own window instead — see
         // [driveDirectWindow]. Anything the ordinary read-ahead had running
         // for the old queue is dropped with it.
@@ -7488,7 +7477,6 @@ class PlaybackService : MediaLibraryService() {
      * track or skipping through a queue never fetches anything ahead.
      */
     private fun driveDirectWindow() {
-        if (!AudioCache.mayStreamFromServer()) return
 
         val exoPlayer = player ?: return
         checkSubstituteLength(exoPlayer)
