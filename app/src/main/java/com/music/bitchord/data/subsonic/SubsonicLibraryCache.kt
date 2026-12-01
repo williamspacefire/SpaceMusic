@@ -259,6 +259,8 @@ object SubsonicLibraryCache {
         val thumbnailUrl: String? = null,
         val description: String? = null,
         val monthlyListenerCount: String? = null,
+        /** When the ranking was fetched — the sync refreshes the oldest first. */
+        val fetchedAt: Long = 0L,
     )
 
     suspend fun storeYtArtist(meta: YtArtistMeta) = withContext(Dispatchers.IO) {

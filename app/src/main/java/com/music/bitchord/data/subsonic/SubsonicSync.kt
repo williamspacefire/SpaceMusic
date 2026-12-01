@@ -87,6 +87,7 @@ object SubsonicSync {
         SubsonicLibraryCache.init(context)
         SubsonicLibraryCache.ensureLoaded()
         val subsonic = SubsonicRepository.client()
+        val serverKey = SubsonicRepository.activeSource()?.config?.id.orEmpty()
         if (subsonic == null) {
             State.Failed("No Subsonic server configured", System.currentTimeMillis()).also { _state.value = it }
         } else {
@@ -153,6 +154,40 @@ object SubsonicSync {
                 // launch parses the library once rather than per album.
                 SubsonicLibraryCache.writeSongsSnapshot()
 
+                // The popularity rankings an artist page opens on: refreshed
+                // for a bounded batch each sync — the artists with no ranking
+                // yet first, then the stalest — so the library fills ahead of
+                // the listener reaching any given page instead of every page
+                // opening on a fetch.
+                SubsonicLibraryCache.ensureLoaded()
+                val ranked = SubsonicLibraryCache.cachedAlbums()
+                    .filter { it.artistId != null && it.artist.isNotBlank() }
+                    .associate { it.artistId.orEmpty() to it.artist }
+                val now = System.currentTimeMillis()
+                val candidates = ranked.entries
+                    .map { (id, name) ->
+                        val age = SubsonicLibraryCache.ytArtistOf(id)?.fetchedAt ?: 0L
+                        Triple(id, name, age)
+                    }
+                    .sortedBy { it.third }
+                    .take(RANKINGS_PER_SYNC)
+                if (candidates.isNotEmpty()) {
+                    _state.value = State.Running("Rankings", 0, candidates.size)
+                    var done = 0
+                    for ((id, name, _) in candidates) {
+                        runCatching {
+                            SubsonicRepository.artistMetadata(
+                                SubsonicArtist(id = id, name = name),
+                                subsonic,
+                                serverKey,
+                            )
+                        }
+                        done++
+                        _state.value = State.Running("Rankings", done, candidates.size)
+                        kotlinx.coroutines.delay(RANKING_PACE_MS)
+                    }
+                }
+
                 runCatching { subsonic.starred() }.getOrNull()?.let { SubsonicLibraryCache.storeStarred(it) }
                 val lists = runCatching { subsonic.playlists() }.getOrNull().orEmpty()
                 SubsonicLibraryCache.storePlaylists(lists)
@@ -183,4 +218,7 @@ object SubsonicSync {
             }
         }
     }
+
+    private const val RANKINGS_PER_SYNC = 24
+    private const val RANKING_PACE_MS = 1_100L
 }

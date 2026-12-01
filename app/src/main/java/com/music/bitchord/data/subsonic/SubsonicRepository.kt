@@ -845,7 +845,7 @@ object SubsonicRepository {
     private const val GENRE_PAGE_ROWS = 60
 
     /** What YouTube adds to a library artist's page. */
-    private data class ArtistMetadata(
+    internal data class ArtistMetadata(
         val popular: List<Song>,
         val thumbnailUrl: String?,
         val description: String?,
@@ -862,7 +862,7 @@ object SubsonicRepository {
      * shown as a YouTube row that could not play. Nothing here opens a
      * stream; it is the metadata YouTube is still asked for.
      */
-    private suspend fun artistMetadata(
+    internal suspend fun artistMetadata(
         artist: SubsonicArtist,
         subsonic: SubsonicClient,
         key: String,
@@ -888,6 +888,7 @@ object SubsonicRepository {
                 thumbnailUrl = page.thumbnailUrl,
                 description = page.description,
                 monthlyListenerCount = page.monthlyListenerCount,
+                fetchedAt = System.currentTimeMillis(),
             ),
         )
         ArtistMetadata(
