@@ -1286,16 +1286,6 @@
     <string name="replay_period_monthly">Tháng</string>
     <string name="replay_period_yearly">Năm</string>
     <string name="replay_period_lifetime">Mọi lúc</string>
-    <string name="onboarding_title">Hàng triệu bài hát, phát trực tuyến trên BitChord</string>
-    <string name="onboarding_name_prompt">Chúng tôi nên gọi bạn là gì?</string>
-    <string name="onboarding_name_hint">Tên của bạn</string>
-    <string name="onboarding_name_footer">Bạn bè sẽ thấy tên này khi bạn dùng Nghe cùng nhau. Bạn có thể đổi sau trong Cài đặt.</string>
-    <string name="onboarding_next">Tiếp</string>
-    <string name="onboarding_connect_title">Kết nối tài khoản YouTube của bạn</string>
-    <string name="onboarding_connect_body">Mang theo thư viện, danh sách phát và mix của bạn, rồi bắt đầu buổi Nghe cùng nhau với bạn bè.</string>
-    <string name="onboarding_sign_in_google">Đăng nhập bằng Google</string>
-    <string name="onboarding_skip_sign_in">Bỏ qua đăng nhập</string>
-    <string name="onboarding_back">Quay lại</string>
     <string name="wear_os_section">BitChord cho Wear OS</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Đồng hồ của bạn</string>

@@ -1341,16 +1341,6 @@
     <string name="replay_period_monthly">Mensual</string>
     <string name="replay_period_yearly">Anual</string>
     <string name="replay_period_lifetime">De siempre</string>
-    <string name="onboarding_title">Millones de canciones, en streaming en BitChord</string>
-    <string name="onboarding_name_prompt">¿Cómo quieres que te llamemos?</string>
-    <string name="onboarding_name_hint">Tu nombre</string>
-    <string name="onboarding_name_footer">Tus amigos lo ven cuando usas Escuchar juntos. Puedes cambiarlo más tarde en Ajustes.</string>
-    <string name="onboarding_next">Siguiente</string>
-    <string name="onboarding_connect_title">Conecta tu cuenta de YouTube</string>
-    <string name="onboarding_connect_body">Trae contigo tu biblioteca, listas y mixes, y empieza una sesión de Escuchar juntos con tus amigos.</string>
-    <string name="onboarding_sign_in_google">Iniciar sesión con Google</string>
-    <string name="onboarding_skip_sign_in">Omitir inicio de sesión</string>
-    <string name="onboarding_back">Atrás</string>
     <string name="wear_os_section">BitChord para Wear OS</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Tus relojes</string>

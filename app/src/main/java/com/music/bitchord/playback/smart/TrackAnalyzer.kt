@@ -902,32 +902,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             }
             return null
         }
-        // Nor YouTube's Opus while YouTube is out as a source of audio — the
-        // listener's library is all that is read, here as in playback. The
-        // source's own stream is what gets measured, or the track goes
-        // unmeasured when it will not decode.
-        if (!SourceRegistry.youtubeEnabled()) return playbackUri
-        sourceAnalysisUris[trackId]?.let { return it }
-        if (trackId in sourceResolutionAttempted) return null
-        if (!sourceResolutions.add(trackId)) return null
-        val target = SourceResolver.targetIn(playbackUri)
-        sourceResolutionScope.launch {
-            try {
-                val match = findYouTubeMatch(target)
-                if (match != null) {
-                    sourceAnalysisUris[trackId] = Uri.parse(AutomixAnalysisSource.opusUri(match.videoId))
-                    Log.d(TAG, "Automix analysis for $trackId will use YouTube Opus ${match.videoId}")
-                } else {
-                    Log.d(TAG, "No YouTube match for Automix analysis of $trackId")
-                }
-            } catch (error: Throwable) {
-                Log.d(TAG, "YouTube match failed for Automix analysis of $trackId: ${error.message}")
-            } finally {
-                sourceResolutionAttempted.add(trackId)
-                sourceResolutions.remove(trackId)
-            }
-        }
-        return null
+        return playbackUri
     }
 
     /**
@@ -966,19 +941,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 Log.d(TAG, "Server audio fetch for $trackId failed: ${it.message}")
             }
         }.getOrNull()
-    }
-
-    private suspend fun findYouTubeMatch(target: TrackMatcher.Target): com.music.bitchord.data.model.Song? {
-        if (target.title.isBlank()) return null
-        for (query in TrackMatcher.queries(target)) {
-            val candidates = YtMusicRepository.search(query, SearchFilter.SONGS)
-                .getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            TrackMatcher.best(candidates, target)?.let { return it }
-        }
-        return null
     }
 
     /**

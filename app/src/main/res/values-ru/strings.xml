@@ -1401,16 +1401,6 @@
     <string name="replay_period_monthly">Месяц</string>
     <string name="replay_period_yearly">Год</string>
     <string name="replay_period_lifetime">Всё время</string>
-    <string name="onboarding_title">Миллионы треков в BitChord</string>
-    <string name="onboarding_name_prompt">Как к вам обращаться?</string>
-    <string name="onboarding_name_hint">Ваше имя</string>
-    <string name="onboarding_name_footer">Друзья увидят его в режиме «Слушать вместе». Позже вы сможете изменить его в Настройках.</string>
-    <string name="onboarding_next">Далее</string>
-    <string name="onboarding_connect_title">Подключите аккаунт YouTube</string>
-    <string name="onboarding_connect_body">Перенесите свою библиотеку, плейлисты и миксы и устройте сессию «Слушать вместе» с друзьями.</string>
-    <string name="onboarding_sign_in_google">Войти через Google</string>
-    <string name="onboarding_skip_sign_in">Пропустить вход</string>
-    <string name="onboarding_back">Назад</string>
     <string name="wear_os_section">BitChord для Wear OS</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Ваши часы</string>

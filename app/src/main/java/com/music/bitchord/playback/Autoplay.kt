@@ -79,22 +79,6 @@ fun autoplayQueueNeedsRefresh(
     currentIndex == itemCount - 1
 
 /**
- * Finds the YouTube id that should seed AutoPlay for a song. Module tracks do not
- * carry YouTube ids, so they are matched on YouTube before the radio request.
- */
-suspend fun youtubeSeedFor(song: Song): String? {
-    if (SourceRegistry.parseTrackKey(song.videoId) == null) return song.videoId
-    val target = TrackMatcher.targetOf(song)
-    val query = TrackMatcher.queries(target).firstOrNull() ?: return null
-    return YtMusicRepository.search(query, SearchFilter.SONGS)
-        .getOrNull()
-        ?.filterIsInstance<SearchResult.Track>()
-        ?.map { it.song }
-        ?.let { TrackMatcher.best(it, target) }
-        ?.videoId
-}
-
-/**
  * Loads, de-duplicates and resolves one AutoPlay batch. The playback service is
  * the only caller for the AutoPlay toggle; the player UI's explicit radio start
  * uses this same helper for its initial station batch.
@@ -124,27 +108,7 @@ suspend fun loadAutoplayTracks(
             })
         }
     }
-    val seed = if (SourceRegistry.youtubeEnabled()) {
-        youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
-    } else {
-        // YouTube switched off is off for the radio too: a YouTube-id seed
-        // has no station without it, and an empty answer leaves the queue as
-        // it is rather than filling it from the source the listener removed.
-        return Result.success(emptyList())
-    }
-    // A music video plays on with music videos, as YouTube Music does — unless
-    // they would only be converted again, when the station's songs are the answer.
-    val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
-    val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
-    val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
-    if (extra.isEmpty()) return Result.success(emptyList())
-
-    return Result.success(extra.map {
-        it.copy(
-            radioName = seedSong.radioName,
-            playbackSource = seedSong.playbackSource,
-            playbackSourceType = seedSong.playbackSourceType,
-            playbackSourceId = seedSong.playbackSourceId,
-        ).asQueueEntry(QueueTier.AUTOPLAY)
-    })
+    // A non-library seed has no station: an empty answer leaves the queue
+    // as it is rather than filling it from a source the listener removed.
+    return Result.success(emptyList())
 }

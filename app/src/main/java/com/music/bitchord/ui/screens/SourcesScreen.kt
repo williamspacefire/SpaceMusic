@@ -238,11 +238,7 @@ fun SourcesScreen(
             // under a second heading would break the one thing this screen is
             // for.
             val addons = configs.filter { it.kind.isUserAdded }
-            // No YouTube row while a library stands in for it: the row's only
-            // control was its switch, and that is no longer the listener's to
-            // flip — see [SourceRegistry.youtubeEnabled].
             val fixed = configs.filterNot { it.kind.isUserAdded }
-                .filterNot { it.kind == SourceKind.YOUTUBE && !SourceRegistry.youtubeEnabled() }
                 .sortedBy { it.kind.rank }
 
             val row: @Composable (Int, SourceConfig, (@Composable () -> Unit)?) -> Unit =

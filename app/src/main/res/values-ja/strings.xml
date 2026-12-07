@@ -1347,16 +1347,6 @@
     <string name="replay_period_monthly">月間</string>
     <string name="replay_period_yearly">年間</string>
     <string name="replay_period_lifetime">全期間</string>
-    <string name="onboarding_title">数百万曲を BitChord でストリーミング</string>
-    <string name="onboarding_name_prompt">どうお呼びしましょうか?</string>
-    <string name="onboarding_name_hint">あなたの名前</string>
-    <string name="onboarding_name_footer">いっしょに聴くを使うと、友だちにこの名前が表示されます。あとから設定で変更できます。</string>
-    <string name="onboarding_next">次へ</string>
-    <string name="onboarding_connect_title">YouTubeアカウントを接続</string>
-    <string name="onboarding_connect_body">ライブラリ、プレイリスト、ミックスを引き継いで、友だちといっしょに聴くパーティーを始めましょう。</string>
-    <string name="onboarding_sign_in_google">Googleでログイン</string>
-    <string name="onboarding_skip_sign_in">ログインをスキップ</string>
-    <string name="onboarding_back">戻る</string>
     <string name="wear_os_section">Wear OS 向け BitChord</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">お使いのウォッチ</string>

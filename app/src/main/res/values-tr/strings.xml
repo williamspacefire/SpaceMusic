@@ -1335,16 +1335,6 @@
     <string name="replay_period_monthly">Aylık</string>
     <string name="replay_period_yearly">Yıllık</string>
     <string name="replay_period_lifetime">Tüm zamanlar</string>
-    <string name="onboarding_title">Milyonlarca şarkı, BitChord’da akışta</string>
-    <string name="onboarding_name_prompt">Size nasıl hitap edelim?</string>
-    <string name="onboarding_name_hint">Adınız</string>
-    <string name="onboarding_name_footer">Birlikte Dinle’yi kullandığınızda arkadaşlarınız bunu görür. Daha sonra Ayarlar’dan değiştirebilirsiniz.</string>
-    <string name="onboarding_next">İleri</string>
-    <string name="onboarding_connect_title">YouTube hesabınızı bağlayın</string>
-    <string name="onboarding_connect_body">Kitaplığınızı, çalma listelerinizi ve miksleri yanınızda taşıyın, arkadaşlarınızla Birlikte Dinle oturumu başlatın.</string>
-    <string name="onboarding_sign_in_google">Google ile giriş yap</string>
-    <string name="onboarding_skip_sign_in">Girişi atla</string>
-    <string name="onboarding_back">Geri</string>
     <string name="wear_os_section">Wear OS için BitChord</string>
     <string name="wear_os_page_title">Wear OS</string>
     <string name="wear_os_your_watches">Saatleriniz</string>
