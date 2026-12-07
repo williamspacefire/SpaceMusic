@@ -545,7 +545,7 @@ object ScrobbleHistoryImporter {
         if (token.isNotBlank()) builder.header("Authorization", "Token $token")
         Http.client.newCall(
             builder
-                .header("User-Agent", "BitChord (https://github.com/kushagrasinghx/BitChord)")
+                .header("User-Agent", "SpaceMusic")
                 .build(),
         ).execute().use { response ->
             val body = response.body?.string().orEmpty()
