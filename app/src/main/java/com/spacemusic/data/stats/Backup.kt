@@ -127,7 +127,13 @@ object Backup {
     suspend fun readFrom(input: InputStream): Summary = withContext(Dispatchers.IO) {
         val file = runCatching { json.decodeFromStream(BackupFile.serializer(), input) }
             .getOrElse { error("That doesn't look like a SpaceMusic backup") }
-        require(file.app == APP_TAG) { "That backup is from another app" }
+        // A backup written under the app's previous name imports fine: the
+        // listening buckets and preferences inside it carry no BitChord
+        // spelling of their own, and everything the rename moved — pref file
+        // names, the URI scheme, the log tag — lives on this side of the
+        // file, not in it. Refusing the old tag would strand every export
+        // the listener made before the rename.
+        require(file.app == APP_TAG || file.app == LEGACY_APP_TAG) { "That backup is from another app" }
         require(file.version <= SCHEMA_VERSION) {
             "That backup was written by a newer version of SpaceMusic"
         }
@@ -154,6 +160,9 @@ object Backup {
     )
 
     private const val APP_TAG = "spacemusic"
+
+    /** What exports were tagged before the app was SpaceMusic — still imported. */
+    private const val LEGACY_APP_TAG = "bitchord"
 
     /**
      * Bump when the shape below stops being readable by an older build. A file
