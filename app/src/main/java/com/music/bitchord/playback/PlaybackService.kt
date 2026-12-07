@@ -220,10 +220,6 @@ const val EXTRA_BOUNDED_CONTEXT_SOURCE_TYPE = "bitchord.boundedContext.sourceTyp
 const val EXTRA_BOUNDED_CONTEXT_SOURCE_ID = "bitchord.boundedContext.sourceId"
 const val EXTRA_BOUNDED_CONTEXT_CONTINUATION = "bitchord.boundedContext.continuation"
 
-/** Session command used to smoothly swap the current track's version (film vs release). */
-const val ACTION_SWAP_VERSION = "com.music.bitchord.action.SWAP_VERSION"
-const val EXTRA_SWAP_MEDIA_ITEM = "bitchord.swap.media_item"
-
 /** Session command used by the media notification's and the 4×1 widget's Favorite button. */
 /** How long the service may stay in the foreground, paused, while the watch plays. */
 private const val WATCH_SESSION_FOREGROUND_MS = 6 * 60 * 60 * 1000L
@@ -236,7 +232,6 @@ const val ACTION_TOGGLE_SHUFFLE = "com.music.bitchord.action.TOGGLE_SHUFFLE"
 /** Session actions exposed to Android Auto for the track that is playing. */
 const val ACTION_START_STATION = "com.music.bitchord.action.START_STATION"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.bitchord.action.REVERT_TO_ORIGINAL"
-const val ACTION_SWAP_TO_VERSION = "com.music.bitchord.action.SWAP_TO_VERSION"
 
 /** Session commands bracketing an explicit radio queue replacement. */
 const val ACTION_BEGIN_RADIO_QUEUE = "com.music.bitchord.action.BEGIN_RADIO_QUEUE"
@@ -869,11 +864,9 @@ class PlaybackService : MediaLibraryService() {
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
-    private val swapToVersionCommand = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)
     private val beginRadioQueueCommand = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
     private val commitRadioQueueCommand = SessionCommand(ACTION_COMMIT_RADIO_QUEUE, Bundle.EMPTY)
     private val upgradeQualityCommand = SessionCommand(ACTION_UPGRADE_QUALITY, Bundle.EMPTY)
-    private val swapVersionCommand = SessionCommand(ACTION_SWAP_VERSION, Bundle.EMPTY)
     private val queueDragCommand = SessionCommand(ACTION_QUEUE_DRAG, Bundle.EMPTY)
     private val queueMoveToUserCommand = SessionCommand(ACTION_QUEUE_MOVE_TO_USER, Bundle.EMPTY)
     private val queueReplayHistoryCommand = SessionCommand(ACTION_QUEUE_REPLAY_HISTORY, Bundle.EMPTY)
@@ -2577,8 +2570,7 @@ class PlaybackService : MediaLibraryService() {
         // Listen Together plays the one track every member has, and a version
         // swap is a purely local choice about which cut of it to hear — see
         // [ListenTogether]'s own note on why Automix stays off in a party for
-        // the same reason. The toggle is hidden client-side for this, but the
-        // command can still arrive from a controller that predates the hide.
+        // the same reason.
         if (ListenTogether.state.value.inParty) {
             TrackLog.d("BitChord", "version swap ignored: in a Listen Together party", about = currentItem.mediaId)
             return
@@ -3044,42 +3036,6 @@ class PlaybackService : MediaLibraryService() {
         val wasPlaying = activePlayer.isPlaying
         swappingMediaId = song.videoId
         activePlayer.replaceMediaItem(index, song.toDirectYouTubeMediaItem())
-        activePlayer.seekTo(index, position)
-        if (wasPlaying) activePlayer.play()
-        refreshCustomLayouts()
-    }
-
-    /**
-     * Swaps the current track to an alternate version (video/audio).
-     * This is called from the UI when the user wants to switch between
-     * video and audio versions of a track.
-     */
-    private fun swapCurrentToVersion(args: Bundle) {
-        val activePlayer = player ?: return
-        val index = activePlayer.currentMediaItemIndex
-        if (index !in 0 until activePlayer.mediaItemCount) return
-        val song = activePlayer.currentMediaItem?.toSong() ?: return
-
-        val targetVideoId = args.getString("targetVideoId")
-        val targetIsVideo = args.getBoolean("targetIsVideo", false)
-
-        if (targetVideoId == null || targetVideoId == song.videoId) return
-
-        val position = activePlayer.currentPosition
-        val wasPlaying = activePlayer.isPlaying
-        // The new item has a different id, so the transition callback must be
-        // told to treat it as the same listen, not a new track to record.
-        swappingMediaId = targetVideoId
-        PlaybackTracker.onVersionSwapped(song.videoId, targetVideoId)
-
-        // Create the target song with the appropriate flags
-        val targetSong = song.copy(
-            videoId = targetVideoId,
-            isVideo = targetIsVideo,
-            isVideoOrigin = if (targetIsVideo) false else song.isVideoOrigin,
-        )
-
-        activePlayer.replaceMediaItem(index, targetSong.toMediaItem())
         activePlayer.seekTo(index, position)
         if (wasPlaying) activePlayer.play()
         refreshCustomLayouts()
@@ -7363,7 +7319,6 @@ class PlaybackService : MediaLibraryService() {
 
     private fun applyMusicOnly(exoPlayer: ExoPlayer, index: Int, item: MediaItem, video: Song, audio: Song) {
         TrackLog.d("BitChord", "music-only: playing '${audio.title}' (${audio.videoId})", about = video.videoId)
-        YtMusicRepository.rememberVideoVersion(audio.videoId, video)
         val replacement = QueueShuffle.withQueueMetadata(
             audio.asMusicOnlyOf(video).toMediaItem(),
             newCanonicalIndex = item.canonicalIndex,
@@ -9570,11 +9525,9 @@ class PlaybackService : MediaLibraryService() {
                 .add(shuffleCommand)
                 .add(startStationCommand)
                 .add(revertToOriginalCommand)
-                .add(swapToVersionCommand)
                 .add(beginRadioQueueCommand)
                 .add(commitRadioQueueCommand)
                 .add(upgradeQualityCommand)
-                .add(swapVersionCommand)
                 .add(queueDragCommand)
                 .add(queueMoveToUserCommand)
                 .add(queueReplayHistoryCommand)
@@ -9653,23 +9606,9 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
-                ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)
                 ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
                 ACTION_COMMIT_RADIO_QUEUE -> player?.let(::saveQueueSnapshotImmediately)
                 ACTION_UPGRADE_QUALITY -> upgradeQualityNow()
-                ACTION_SWAP_VERSION -> {
-                    val bundle = args.getBundle(EXTRA_SWAP_MEDIA_ITEM)
-                    if (bundle != null) {
-                        val targetSong = songFromBundle(bundle)
-                        // The listener's own choice outranks the music-only setting.
-                        if (targetSong.isVideo) {
-                            MusicOnlyPlayback.keep(targetSong.videoId)
-                        } else {
-                            session.player.currentMediaItem?.mediaId?.let(MusicOnlyPlayback::letGo)
-                        }
-                        smoothSwapCurrentTrackVersion(targetSong.toMediaItem())
-                    }
-                }
                 ACTION_QUEUE_DRAG -> {
                     if (args.getBoolean(EXTRA_QUEUE_DRAG_ACTIVE, false)) {
                         partySync?.beginQueueDrag()

@@ -891,8 +891,6 @@
 
     <string name="choose_profile">Выберите профиль</string>
 
-    <string name="convert_to_audio">Конвертировать в аудио</string>
-    <string name="convert_to_video">Преобразовать в видео</string>
 
     <string name="converting_to_audio">Конвертация в аудио…</string>
 
@@ -1142,8 +1140,6 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
     <string name="smart_version_alignment">Умное выравнивание аудио</string>
     <string name="smart_version_alignment_subtitle">Анализирует звуковые волны, чтобы найти точно соответствующий момент воспроизведения</string>
 
@@ -1444,9 +1440,6 @@
     <string name="song_info_unavailable">Недоступно</string>
     <string name="song_info_error">Не удалось загрузить часть информации.</string>
     <string name="song_info_retry">Повторить</string>
-    <string name="no_audio_version">No audio version found for this video</string>
-    <string name="no_video_version">No video version found for this song</string>
-    <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
     <string name="opened_file">Открытый файл</string>
     <string name="folders">Папки</string>
     <string name="folder">Папка</string>

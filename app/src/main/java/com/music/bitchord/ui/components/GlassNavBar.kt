@@ -62,14 +62,10 @@ import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarDefaults
 import com.music.bitchord.ui.components.floatingtabbar.FloatingTabBarScrollConnection
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
-import com.music.bitchord.playback.MusicOnlyPlayback
 import com.music.bitchord.ui.player.PlayerDock
 import com.music.bitchord.ui.player.rememberPlayerSkipMotion
 import com.music.bitchord.ui.player.PlayerPlayPauseGlyph
 import com.music.bitchord.ui.player.rememberPlayerPlayPauseMotion
-import com.music.bitchord.ui.player.AndroidMusicVideo
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.layout.fillMaxSize
 
 /**
  * The liquid glass navigation bar: the iOS 26 shape where the now playing
@@ -398,16 +394,9 @@ private fun GlassNowPlaying(
                     bottom = 4.dp,
                 ),
         ) {
-            // A music video plays in the cover's place at its own 16:9, as in
-            // the floating mini player; the full player takes it over when up.
-            val showsPicture = song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId)
-            val artWidth by animateDpAsState(
-                targetValue = if (showsPicture && !VideoThumbnails.square) ACCESSORY_ART_SIZE * (16f / 9f) else ACCESSORY_ART_SIZE,
-                label = "glassMiniArtWidth",
-            )
             Box(
                 modifier = Modifier
-                    .size(width = artWidth, height = ACCESSORY_ART_SIZE)
+                    .size(width = ACCESSORY_ART_SIZE, height = ACCESSORY_ART_SIZE)
                     // Whichever of the two densities is on screen is the one
                     // the player flies to: only one is composed at rest.
                     .playerDockArt(dock, ACCESSORY_ART_CORNER)
@@ -415,15 +404,6 @@ private fun GlassNowPlaying(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
             ) {
                 MiniPlayerArtwork(song, autoMixArtwork)
-                if (showsPicture) {
-                    AndroidMusicVideo(
-                        videoId = song.videoId,
-                        fit = false,
-                        onRenderedChanged = {},
-                        modifier = Modifier.fillMaxSize(),
-                        priority = 0,
-                    )
-                }
             }
             Spacer(Modifier.width(if (isInline) 8.dp else 9.dp))
             // Title and artist at both densities, as Apple Music has them, in its

@@ -155,8 +155,6 @@
     <string name="widget_preview_pill">Tên bài hát - Nghệ sĩ</string>
     <string name="download_quality">Chất lượng tải xuống</string>
     <string name="download_wifi_only">Chỉ tải xuống qua Wi-Fi</string>
-    <string name="convert_to_audio">Chuyển đổi thành âm thanh</string>
-    <string name="convert_to_video">Chuyển đổi thành video</string>
     <string name="converting_to_audio">Đang chuyển đổi thành âm thanh…</string>
     <string name="revert_to_original">Khôi phục về bản gốc</string>
     <string name="upgrade_quality">Nâng cấp chất lượng</string>
@@ -866,8 +864,6 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
 
     <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
@@ -1329,9 +1325,6 @@
     <string name="song_info_unavailable">Không có thông tin</string>
     <string name="song_info_error">Không thể tải một số thông tin.</string>
     <string name="song_info_retry">Thử lại</string>
-    <string name="no_audio_version">No audio version found for this video</string>
-    <string name="no_video_version">No video version found for this song</string>
-    <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
     <string name="opened_file">Tệp đã mở</string>
     <string name="folders">Thư mục</string>
     <string name="folder">Thư mục</string>

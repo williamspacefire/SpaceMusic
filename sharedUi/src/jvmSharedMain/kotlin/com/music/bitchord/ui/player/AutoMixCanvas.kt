@@ -262,7 +262,7 @@ internal fun rememberAutoMixCanvasPair(
                     sealed = false
                     val index = state.incoming.armedIndex
                     val song = currentQueue.getOrNull(index)?.takeIf {
-                        coverOccurrence(it, currentQueue, index) == tracks.incoming && !showsMusicVideo(it)
+                        coverOccurrence(it, currentQueue, index) == tracks.incoming
                     } ?: return@collect
                     resolve = launch {
                         val clip = try {

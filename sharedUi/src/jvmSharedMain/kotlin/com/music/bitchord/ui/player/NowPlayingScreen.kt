@@ -33,7 +33,6 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -149,10 +148,8 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.components.ExplicitBadge
-import com.music.bitchord.ui.components.VideoThumbnails
 import com.music.bitchord.ui.components.menuAnchor
 import com.music.bitchord.ui.theme.HideStatusBar
-import com.music.bitchord.ui.theme.rememberScreenOrientation
 import com.music.bitchord.ui.theme.StatusBarIcons
 import com.music.bitchord.ui.theme.stableStatusBarInsets
 import com.music.bitchord.ui.theme.rememberArtworkTopBandLuminance
@@ -690,21 +687,6 @@ private fun tabletSizedPlayer(windowWidth: Dp): Boolean =
 fun landscapePlayerAvailable(windowWidth: Dp, windowHeight: Dp): Boolean =
     windowWidth > windowHeight && windowWidth >= LANDSCAPE_PLAYER_MIN_WIDTH
 
-/**
- * The smallest window side from which a music video's full screen is a layout
- * switched in place rather than a turn of the screen: Android's large-screen
- * line, past which it ignores an app's orientation requests anyway.
- */
-private val IN_PLACE_VIDEO_FULLSCREEN_MIN_SIDE = 600.dp
-
-/**
- * Whether a music video goes full screen where it stands — a tablet, an
- * unfolded foldable — rather than by turning the screen, as on a phone. Asked
- * of the window's shorter side, so the answer doesn't flip with the device.
- */
-private fun videoFullscreenInPlace(windowWidth: Dp, windowHeight: Dp): Boolean =
-    minOf(windowWidth, windowHeight) >= IN_PLACE_VIDEO_FULLSCREEN_MIN_SIDE
-
 /** How long the player stands under the lyrics untouched before standing down. */
 private const val LYRICS_CONTROLS_IDLE_MS = 5_000L
 /** Default Spotify Canvas delay before its optional automatic collapse. */
@@ -865,9 +847,6 @@ fun NowPlayingScreen(
      */
     position: PlaybackPosition,
     durationMs: Long,
-    /** A version switch (video vs audio-only), triggered from the player's
-     * menu, is fetching and measuring the target cut. */
-    audioVersionSwitching: Boolean,
     /** The player has just swapped this item to a higher-quality source. */
     qualityUpgraded: Boolean,
     queue: List<Song>,
@@ -1015,7 +994,6 @@ fun NowPlayingScreen(
     var showAudioPipeline by remember { mutableStateOf(false) }
     var showCast by remember { mutableStateOf(false) }
     var showAudioOutput by remember { mutableStateOf(false) }
-    var showVideoQuality by remember { mutableStateOf(false) }
     var showLyricsProviders by remember { mutableStateOf(false) }
     // Gated on the Bluetooth permission the first time — see [rememberOutputPicker].
     val openAudioOutput = rememberOutputPicker { showAudioOutput = true }
@@ -1053,36 +1031,17 @@ fun NowPlayingScreen(
     // track" check lives.
     val spotifyCanvasAutoHide by PlayerSettings.spotifyCanvasAutoHide.collectAsStateWithLifecycle()
     val mixing by PlayerSettings.smartMixInProgress.collectAsStateWithLifecycle()
-    // A music video plays its own picture where the sleeve is — see
-    // [MusicVideoSurface] — and takes the place of any animated cover.
-    val videoMode = showsMusicVideo(song)
-    // Square video thumbnails: the picture takes the sleeve's own slot, cropped
-    // to it, in place of the full-width box at the video's shape.
-    val squareVideo = videoMode && VideoThumbnails.square
     val fullCanvasWindow = playerFillsWindow(windowWidth)
     val fullBleedArt by PlayerSettings.fullBleedArtwork.collectAsStateWithLifecycle()
-    val sessionCanvas = rememberCanvasArtwork(song)?.takeUnless { videoMode }
-        ?.nowPlayingRendition(fullCanvasWindow)
+    val sessionCanvas = rememberCanvasArtwork(song)?.nowPlayingRendition(fullCanvasWindow)
     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
         coverOccurrence(song, queue, queueIndex)
     }
-    // Whether the picture has a frame on screen; the still frame shows until then.
-    var videoRendered by remember(song.videoId) { mutableStateOf(false) }
-    // The picture's shape, read only at layout (see the sleeve's card rect), so
-    // a new aspect re-lays the sleeve out without recomposing the player.
-    val videoAspectState = PlayerPlatform.host.musicVideoAspect.collectAsStateWithLifecycle()
-    // One rule for a music video on a phone: held upright it is the player,
-    // sideways it is the whole screen. The full-screen buttons turn the phone's
-    // screen rather than switching a layout.
-    val screenOrientation = rememberScreenOrientation()
-    // Whether a full-screen button turned the screen, which outlasts the video
-    // that asked: the queue can move on to a song while it is still sideways.
-    var fullscreenRequested by remember { mutableStateOf(false) }
     val sideways = landscapePlayerAvailable(windowWidth, windowHeight)
     val artworkGate = autoMixArtworkGate()
     val canvasPair = rememberAutoMixCanvasPair(coverEntry, queue, isPlaying, sideways, fullCanvasWindow, fullBleedArt, artworkGate)
     val pair = canvasPair.visual?.takeIf { artworkGate.allows(it.generation) && it.contains(coverEntry) }
-    val promotedCanvas = canvasPair.promoted?.takeIf { it.incoming == coverEntry && !videoMode }
+    val promotedCanvas = canvasPair.promoted?.takeIf { it.incoming == coverEntry }
     // An outgoing Spotify Canvas fades back to its cover as the mix starts, well
     // before the reveal; the reveal then runs cover to cover. See [AutoMixCanvasPair.beginMix].
     val retiringCanvas = pair?.retiringClip?.takeIf { pair.started }
@@ -1104,33 +1063,6 @@ fun NowPlayingScreen(
     // A non-Spotify outgoing clip stops on its frame as the reveal begins.
     val freezeOutgoingCanvas = pair?.liveOutgoing == true && pair.freezeOutgoing
     val incomingFullWindow = !sideways && fullCanvasWindow && pair?.incomingClip?.source == CanvasSource.SPOTIFY
-    LaunchedEffect(sideways) { if (!sideways) fullscreenRequested = false }
-    // A tablet is the other way round: landscape is where it is usually held,
-    // so the video stays in the player there as it does upright, and full
-    // screen is a layout its buttons switch in place. Turning the screen isn't
-    // on offer anyway — Android ignores orientation requests on large screens.
-    val fullscreenInPlace = videoFullscreenInPlace(windowWidth, windowHeight)
-    var inPlaceFullscreen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(fullscreenInPlace, videoMode) {
-        if (!fullscreenInPlace || !videoMode) inPlaceFullscreen = false
-    }
-    val videoFullscreen = videoMode && if (fullscreenInPlace) inPlaceFullscreen else sideways
-    val enterFullscreen = {
-        if (fullscreenInPlace) {
-            inPlaceFullscreen = true
-        } else {
-            fullscreenRequested = true
-            screenOrientation.landscape()
-        }
-    }
-    val exitFullscreen = {
-        if (fullscreenInPlace) {
-            inPlaceFullscreen = false
-        } else {
-            fullscreenRequested = false
-            screenOrientation.portrait()
-        }
-    }
     var canvasAspect by remember(canvas?.url) { mutableFloatStateOf(promotedCanvas?.incomingAspect ?: 0f) }
     // Whether the clip actually has a frame on screen right now, and one of
     // them — used to blow the sleeve out to the full-bleed hero treatment and
@@ -1306,7 +1238,7 @@ fun NowPlayingScreen(
     val currentLyricsOffsetOpen by rememberUpdatedState(lyricsOffsetOpen)
     val overlayOpen = remember {
         derivedStateOf {
-            currentMenuOpen() || showAudioPipeline || showCast || showAudioOutput || showVideoQuality ||
+            currentMenuOpen() || showAudioPipeline || showCast || showAudioOutput ||
                 showLyricsProviders || showListenTogetherMembers || lyricsShare != null || currentLyricsOffsetOpen
         }
     }
@@ -1361,15 +1293,6 @@ fun NowPlayingScreen(
     // no longer a whole-player recomposition standing behind it as a backstop.
     KeepScreenOn(enabled = lyricsOpen)
 
-    // Back out of full screen to the player, as its corner button does, rather
-    // than past it to the mini player: with the phone lying flat no sensor
-    // turns the screen back, so Home would be left sideways. First in this list
-    // so anything opened over the video, such as its quality sheet, closes first.
-    PlayerBackHandler(
-        enabled = if (fullscreenInPlace) videoFullscreen else sideways && (videoMode || fullscreenRequested),
-        onBack = exitFullscreen,
-    )
-
     // Back out of the lyrics panel to the player, and only from the player
     // itself out to the mini player.
     //
@@ -1390,8 +1313,6 @@ fun NowPlayingScreen(
     // back has to close it first rather than taking the drawer out from
     // under it.
     PlayerBackHandler(enabled = showAudioOutput) { showAudioOutput = false }
-
-    PlayerBackHandler(enabled = showVideoQuality) { showVideoQuality = false }
 
     PlayerBackHandler(enabled = showLyricsProviders) { showLyricsProviders = false }
 
@@ -1591,11 +1512,8 @@ fun NowPlayingScreen(
     // Spotify Canvas is the player background on a phone, independent of the
     // still-art full-bleed preference. Other providers and static artwork keep
     // answering to that preference exactly as before.
-    // A music video sits in the card's place at its own 16:9, never full bleed.
-    val heroMode = !videoMode && (
-        spotifyCanvasOnPhone ||
-            (fullBleedArt && playerFillsWindow(windowWidth))
-        )
+    val heroMode = spotifyCanvasOnPhone ||
+        (fullBleedArt && playerFillsWindow(windowWidth))
 
     // Whether there's a still image to blow out — a placeholder tile is a card
     // or it is nothing, and going full-bleed with one would just tint the top
@@ -1916,7 +1834,7 @@ fun NowPlayingScreen(
         // a phone on its side: its left column is only a phone's width tall,
         // and the sleeve needs that room more than the caption does. A
         // tablet's landscape has room for both.
-        if (!(sideways && !fullscreenInPlace)) {
+        if (!sideways) {
             Spacer(Modifier.height(18.dp))
             Box(
                 modifier = Modifier.fillMaxWidth().height(20.dp),
@@ -1935,12 +1853,6 @@ fun NowPlayingScreen(
     // whichever layout is on screen, by [FrostedPlayerFrame] — they are
     // overlays over the player, not part of any shape of it.
     val playerOverlays: @Composable () -> Unit = {
-        if (showVideoQuality) {
-            VideoQualitySheet(
-                hazeState = playerHaze,
-                onDismiss = { showVideoQuality = false },
-            )
-        }
         if (showAudioOutput) {
             AudioOutputSheet(
                 hazeState = playerHaze,
@@ -2262,11 +2174,10 @@ fun NowPlayingScreen(
     val frost = if (frostOff) null else PlayerPlatform.host.rememberPlayerFrost()
     FrostedPlayerFrame(
         modifier = modifier,
-        // Off where a music video is the backdrop: it can go bright under the
-        // controls. On over a Canvas: the controls only show with its dim and
-        // glass deck up, so the glyphs blend into the blurred, darkened clip.
-        // And off everywhere with "Disable blend effects".
-        chrome = !disableBlendEffects && !videoFullscreen,
+        // On over a Canvas: the controls only show with its dim and glass deck
+        // up, so the glyphs blend into the blurred, darkened clip. Off
+        // everywhere with "Disable blend effects".
+        chrome = !disableBlendEffects,
         softened = !spotifyCanvasPresentation &&
             (playerTheme == PlayerTheme.DEFAULT || playerTheme == PlayerTheme.LEGACY),
         frost = frost,
@@ -2275,54 +2186,7 @@ fun NowPlayingScreen(
         overlayOpen = { overlayOpen.value && !currentMenuOpen() },
         overlays = playerOverlays,
     ) {
-        if (videoFullscreen) {
-            val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
-            val transitionWindow by PlayerSettings.smartTransitionWindow.collectAsStateWithLifecycle()
-            Box(modifier = Modifier.fillMaxSize().then(dockHost)) {
-                FullscreenVideoPlayer(
-                    song = song,
-                    isPlaying = isPlaying,
-                    artRequest = art.request,
-                    rendered = videoRendered,
-                    onRenderedChanged = { videoRendered = it },
-                    onExitFullscreen = exitFullscreen,
-                    onOpenQuality = { showVideoQuality = true },
-                    scrubber = {
-                        PlayerScrubber(
-                            shown = shown,
-                            durationMs = durationMs,
-                            loading = versionAligning || audioVersionSwitching,
-                            mixing = mixing && !scrub.scrubbing,
-                            transitionWindow = transitionWindow
-                                ?.takeIf { !scrub.scrubbing && it.end > it.start }
-                                ?.let { it.start..it.end },
-                            onScrub = onScrub,
-                            onScrubFinished = onScrubFinished,
-                        ) {
-                            PlaybackQualityLabel(
-                                song = song,
-                                isLoading = isLoading,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .padding(horizontal = 8.dp),
-                            )
-                        }
-                    },
-                    transport = {
-                        TransportRow(
-                            isPlaying = isPlaying,
-                            isLoading = isLoading || audioVersionSwitching,
-                            previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
-                            nextEnabled = !controlsLocked && hasNext,
-                            onPrevious = onPrevious,
-                            onPlayPause = onPlayPause,
-                            onNext = onNext,
-                            compact = true,
-                        )
-                    },
-                )
-            }
-        } else if (landscape) {
+        if (landscape) {
             // Paused always wins outright over a scrub in progress — see
             // [ARTWORK_PAUSE_SHRINK_SCALE].
             val landscapeArtScale by animateFloatAsState(
@@ -2477,44 +2341,6 @@ fun NowPlayingScreen(
                                     closeLyrics()
                                 },
                         ) {
-                            // A music video where the window doesn't make it the
-                            // whole screen — a tablet held sideways: the picture
-                            // takes the sleeve's own square, letterboxed in black
-                            // (or cropped to it, under square video thumbnails),
-                            // with the same corner buttons as the upright card.
-                            // Put away for the trip to the mini player, as the
-                            // portrait card is: the cover in the bar is the still.
-                            if (videoMode) {
-                                WhileShown({ !docking() }) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer {
-                                                shape = landscapeArtShape()
-                                                clip = true
-                                            }
-                                            .background(Color.Black),
-                                    ) {
-                                        if (!videoRendered) VideoLoadingBackdrop(Modifier.fillMaxSize())
-                                        MusicVideoSurface(
-                                            videoId = song.videoId,
-                                            fit = !squareVideo,
-                                            onRenderedChanged = { videoRendered = it },
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                        if (!panelOpen) {
-                                            VideoCornerControls(
-                                                fullscreen = false,
-                                                onToggleFullscreen = enterFullscreen,
-                                                onOpenQuality = { showVideoQuality = true },
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .padding(8.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
                             // The stats belong to the player, not to the sleeve, so
                             // they leave it along with the rest of the player.
                             SleeveNerdStats(
@@ -2571,7 +2397,7 @@ fun NowPlayingScreen(
                                 PlayerScrubber(
                                     shown = shown,
                                     durationMs = durationMs,
-                                    loading = versionAligning || audioVersionSwitching,
+                                    loading = versionAligning,
                                     mixing = mixing && !scrub.scrubbing,
                                     transitionWindow = transitionWindow
                                         ?.takeIf { !scrub.scrubbing && it.end > it.start }
@@ -2591,7 +2417,7 @@ fun NowPlayingScreen(
                             transport = {
                                 TransportRow(
                                     isPlaying = isPlaying,
-                                    isLoading = isLoading || audioVersionSwitching,
+                                    isLoading = isLoading,
                                     previousEnabled = !controlsLocked &&
                                         (hasPrevious || pastRestartPoint),
                                     nextEnabled = !controlsLocked && hasNext,
@@ -3000,7 +2826,7 @@ fun NowPlayingScreen(
                 // A subview replaces that hero with the blurred artwork backdrop, so it gets
                 // only a modest floor rather than an opaque status-bar surface.
                 val playerSubviewOpen = lyricsOpen || queueOpen || lyricsOffsetOpen ||
-                    showAudioPipeline || showCast || showAudioOutput || showVideoQuality || showLyricsProviders ||
+                    showAudioPipeline || showCast || showAudioOutput || showLyricsProviders ||
                     lyricsShare != null
                 val topGradientAlpha = if (playerSubviewOpen) {
                     maxOf(artworkStatusScrimAlpha, SUBVIEW_STATUS_SCRIM_MIN_ALPHA)
@@ -3317,13 +3143,9 @@ fun NowPlayingScreen(
                     // ---- Top and centre: artwork, then the credits ----
                     // Everything that changes between the artwork and the queue lives
                     // in this one weighted box, so the controls below it never move.
-                    // The loading state the scrubber wears for the length of a version
-                    // switch — see [ThinSlider.loading]. The flag is the alignment
-                    // half (fetch + measure); [audioVersionSwitching] is the resolve.
-                    // Both named here, so there is no frame of the switch with nothing
-                    // on screen saying the player is still working.
+                    // The loading state the scrubber wears while an alignment is
+                    // being fetched and measured — see [ThinSlider.loading].
                     val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
-                    val versionSwitching = versionAligning || audioVersionSwitching
                     // Height the artwork block below turns out not to need, spent by the
                     // controls at the foot of the screen. Filled in from inside the box,
                     // where the sleeve's real size is known; see [lastControlSpread].
@@ -3475,11 +3297,7 @@ fun NowPlayingScreen(
                             // credits on the deck's exact reveal frame.
                             lerp(collapsedTitleTop, regularTitleTop(), playerDeckReveal.value)
                         } ?: regularTitleTop()
-                        // Collapsed, the thumbnail is a music video's own shape at
-                        // the header's height, as every list shows one — see
-                        // [trackArtSize] — and the credits start past it.
-                        val thumbWidth = if (videoMode && !squareVideo) THUMB_SIZE * (16f / 9f) else THUMB_SIZE
-                        fun titleStart(): Dp = lerp(0.dp, thumbWidth + 12.dp, p())
+                        fun titleStart(): Dp = lerp(0.dp, THUMB_SIZE + 12.dp, p())
 
                         // How far down the *screen* the sleeve's bottom edge sits, which
                         // is where the full-bleed banner has to stop for the credits
@@ -3554,32 +3372,16 @@ fun NowPlayingScreen(
                         // rather than a fade chained after it.
                         fun bannerShown(): Float = bannerShare() * (1f - p())
                         // The card's paused shrink, let go of as it collapses.
-                        // None for a music video: a video doesn't breathe.
-                        fun cardScale(): Float = if (videoMode) 1f else artScale + (1f - artScale) * p()
+                        fun cardScale(): Float = artScale + (1f - artScale) * p()
                         fun cardRect(): Rect = with(density) {
                             val side = artSize().roundToPx().toFloat()
-                            val square = Rect(
+                            Rect(
                                 offset = Offset(
                                     fromStart(artStart().roundToPx().toFloat(), side),
                                     artTop().roundToPx().toFloat(),
                                 ),
                                 size = Size(side, side),
                             )
-                            if (!videoMode || squareVideo) return@with square
-                            // A music video's card is its picture box: the
-                            // player's full width at the video's shape, centred
-                            // on the square's slot — the frame the sleeve flies
-                            // to and from the mini player, and morphs from into
-                            // the 16:9 header thumbnail as the player collapses.
-                            val height = boxWidthPx / videoAspectState.value.coerceIn(1f, 2.4f)
-                            val video = Rect(
-                                offset = Offset(0f, square.center.y - height / 2f),
-                                size = Size(boxWidthPx.toFloat(), height),
-                            )
-                            val thumbW = thumbWidth.roundToPx().toFloat()
-                            val thumbH = THUMB_SIZE.roundToPx().toFloat()
-                            val thumb = Rect(Offset(fromStart(0f, thumbW), 0f), Size(thumbW, thumbH))
-                            lerp(video, thumb, p())
                         }
                         fun sleeveRect(): Rect {
                             val card = cardRect()
@@ -3739,12 +3541,7 @@ fun NowPlayingScreen(
                                         else if (staticCanvasMix) 1f
                                         else if (heroClip != null) 1f - canvasCover.floatValue
                                         else 1f
-                                        ) *
-                                        // A music video has no square sleeve: its
-                                        // picture box stands in, still frame first.
-                                        // The sleeve is only the collapsed header's
-                                        // thumbnail, and what flies to the mini player.
-                                        (if (!videoMode || docking()) 1f else (p() * 2f - 1f).coerceIn(0f, 1f))
+                                        )
                                 }
                                 .graphicsLayer {
                                     val shown = sleeveShown()
@@ -4064,74 +3861,6 @@ fun NowPlayingScreen(
                                     // Under the stats, or in their place with them off.
                                     bestPart = { BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value }) },
                                 )
-                            }
-                        }
-
-                        // The music video, across the player's whole width — the
-                        // same gutters as everything under it — at its own shape,
-                        // centred where the sleeve's square sits. Not the sleeve's
-                        // width: that square is bounded by the screen's height, so
-                        // on a phone it is narrower than the screen. Nor its paused
-                        // shrink: a video doesn't breathe. Put away for the
-                        // collapse into the lyrics or the queue, where the thumbnail
-                        // is the still sleeve, and for the trip to the mini player,
-                        // which takes the picture over.
-                        if (videoMode) {
-                            WhileShown({ !collapsePastHalf && !docking() }) {
-                                val videoAspect by PlayerPlatform.host.musicVideoAspect
-                                    .collectAsStateWithLifecycle()
-                                val aspect = videoAspect.coerceIn(1f, 2.4f)
-                                Box(
-                                    modifier = Modifier
-                                        .offset {
-                                            if (squareVideo) {
-                                                val side = artSize().roundToPx()
-                                                return@offset IntOffset(
-                                                    fromStart(artStart().roundToPx().toFloat(), side.toFloat()).roundToInt(),
-                                                    artTop().roundToPx(),
-                                                )
-                                            }
-                                            val height = (boxWidthPx / aspect).roundToInt()
-                                            val centre = (artTop() + artSize() / 2).roundToPx()
-                                            IntOffset(0, centre - height / 2)
-                                        }
-                                        .layout { measurable, _ ->
-                                            val width = if (squareVideo) artSize().roundToPx() else boxWidthPx
-                                            val height = if (squareVideo) width else (boxWidthPx / aspect).roundToInt()
-                                            val placeable = measurable.measure(Constraints.fixed(width, height))
-                                            layout(width, height) { placeable.placeRelative(0, 0) }
-                                        }
-                                        .graphicsLayer {
-                                            alpha = (1f - p() * 2f).coerceIn(0f, 1f)
-                                            translationX = swipeSettle.value * (1f - p())
-                                        },
-                                ) {
-                                    // Black with a spinner under the picture until
-                                    // its first frame lands.
-                                    if (!videoRendered) {
-                                        VideoLoadingBackdrop(
-                                            Modifier
-                                                .fillMaxSize()
-                                                .clip(RoundedCornerShape(10.dp)),
-                                        )
-                                    }
-                                    MusicVideoSurface(
-                                        videoId = song.videoId,
-                                        fit = !squareVideo,
-                                        onRenderedChanged = { videoRendered = it },
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(RoundedCornerShape(10.dp)),
-                                    )
-                                    VideoCornerControls(
-                                        fullscreen = false,
-                                        onToggleFullscreen = enterFullscreen,
-                                        onOpenQuality = { showVideoQuality = true },
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(8.dp),
-                                    )
-                                }
                             }
                         }
 
@@ -4622,7 +4351,7 @@ fun NowPlayingScreen(
                     PlayerScrubber(
                         shown = shown,
                         durationMs = durationMs,
-                        loading = versionSwitching,
+                        loading = versionAligning,
                         mixing = mixing && !scrub.scrubbing,
                         // Hidden while scrubbing: the planner is still describing
                         // where the transition *would* be, and a marker sitting under
@@ -4646,7 +4375,7 @@ fun NowPlayingScreen(
                     val transport: @Composable () -> Unit = {
                         TransportRow(
                             isPlaying = isPlaying,
-                            isLoading = isLoading || audioVersionSwitching,
+                            isLoading = isLoading,
                             previousEnabled = !controlsLocked &&
                                 (hasPrevious || pastRestartPoint),
                             nextEnabled = !controlsLocked && hasNext,

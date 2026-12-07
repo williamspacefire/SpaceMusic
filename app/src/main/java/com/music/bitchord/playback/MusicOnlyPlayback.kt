@@ -47,9 +47,6 @@ object MusicOnlyPlayback {
     /** The hold's own limit, past [ANSWER_TIMEOUT_MS]: nothing may wait on the service forever. */
     private const val HOLD_LIMIT_MS = ANSWER_TIMEOUT_MS + 5_000L
 
-    /** Videos the listener switched to by hand from the player, which stay videos. */
-    private val kept = MutableStateFlow<Set<String>>(emptySet())
-
     /** Videos playing as themselves for now, because no audio version was found. */
     private val settled = MutableStateFlow<Set<String>>(emptySet())
 
@@ -57,17 +54,14 @@ object MusicOnlyPlayback {
     fun isActive(): Boolean =
         AppSettings.preferMusicOnly.value && !ListenTogether.state.value.inParty
 
-    /** Whether [videoId], a music video, shows its picture rather than its artwork. */
-    fun showsPicture(videoId: String): Boolean = !isActive() || videoId in kept.value
-
     /** Whether this playback URI is a music video still owed its answer. */
     fun holds(uri: Uri): Boolean {
         if (uri.scheme != "bitchord" || uri.authority != "watch") return false
-        // `m` marks a video row, and a row reverted by hand is that exact upload.
+        // `m` marks a video row.
         if (uri.getQueryParameter("m") != "1") return false
         if (uri.getQueryParameter(DIRECT_YOUTUBE_PARAMETER) == "1") return false
         val videoId = mediaIdIn(uri) ?: return false
-        return isActive() && videoId !in kept.value && videoId !in settled.value
+        return isActive() && videoId !in settled.value
     }
 
     /** A download has no `bitchord` URI, so it is never converted: it is what's on the device. */
@@ -79,15 +73,8 @@ object MusicOnlyPlayback {
     /** A later play asks again, as a failed lookup may only have been the network. */
     fun forgetExcept(videoIds: Set<String>) = settled.update { it intersect videoIds }
 
-    /** The listener switched to [videoId] by hand. */
-    fun keep(videoId: String) = kept.update { it + videoId }
-
-    /** The listener switched away from [videoId] by hand. */
-    fun letGo(videoId: String) = kept.update { it - videoId }
-
     /** The setting changed, so nothing decided under the old value stands. */
     fun reset() {
-        kept.value = emptySet()
         settled.value = emptySet()
     }
 
@@ -96,10 +83,9 @@ object MusicOnlyPlayback {
             combine(
                 AppSettings.preferMusicOnly,
                 ListenTogether.state,
-                kept,
                 settled,
-            ) { on, party, keptNow, settledNow ->
-                !on || party.inParty || videoId in keptNow || videoId in settledNow
+            ) { on, party, settledNow ->
+                !on || party.inParty || videoId in settledNow
             }.first { it }
         }
     }
@@ -137,8 +123,9 @@ object MusicOnlyPlayback {
 /**
  * This audio version, standing in [video]'s place in the queue.
  *
- * Not video-origin, unlike the player menu's switch: that flag is what keeps
- * Automix off a row, and the point of converting ahead of time is to have it on.
+ * Not video-origin, unlike the player menu's switch used to be: that flag is
+ * what keeps Automix off a row, and the point of converting ahead of time is
+ * to have it on.
  */
 fun Song.asMusicOnlyOf(video: Song): Song = copy(
     isVideoOrigin = false,

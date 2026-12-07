@@ -134,16 +134,6 @@ object PlaybackTracker {
     }
 
     /**
-     * The playing track became its other video/audio version mid-play. It is
-     * the same listen, so the session already open (or opening) carries over
-     * to [toVideoId] instead of a second history entry being registered.
-     */
-    fun onVersionSwapped(fromVideoId: String, toVideoId: String) {
-        session?.takeIf { it.videoId == fromVideoId }?.videoId = toVideoId
-        if (opening == fromVideoId) opening = toVideoId
-    }
-
-    /**
      * Call when the queue moves to a different track. The previous session's
      * watched time is flushed before it is dropped, so a track skipped at the
      * two-minute mark is reported as two minutes rather than lost.

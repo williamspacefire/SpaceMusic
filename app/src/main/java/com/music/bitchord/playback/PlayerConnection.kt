@@ -219,16 +219,6 @@ fun MediaController.revertToOriginal() {
 }
 
 /**
- * Asks the service to smoothly transition the playing track to another version/rendition.
- */
-fun MediaController.swapToVersion(targetSong: Song) {
-    sendCustomCommand(
-        SessionCommand(ACTION_SWAP_VERSION, Bundle.EMPTY),
-        bundleOf(EXTRA_SWAP_MEDIA_ITEM to targetSong.toSongBundle()),
-    )
-}
-
-/**
  * The credited artists, read back out of the two parallel lists they travel in.
  *
  * A `Song` is a data class and a `MediaItem`'s extras are a `Bundle`, which
@@ -252,68 +242,6 @@ private fun Bundle.artistsFromBundle(): List<ArtistRef> {
 
 private const val ARTISTS_NAMES = "artistNames"
 private const val ARTISTS_IDS = "artistIds"
-
-fun Song.toSongBundle(): Bundle = bundleOf(
-    "videoId" to videoId,
-    "title" to title,
-    "artist" to artist,
-    "thumbnailUrl" to thumbnailUrl,
-    "durationText" to durationText,
-    "artistId" to artistId,
-    "albumId" to albumId,
-    "albumName" to albumName,
-    "isVideo" to isVideo,
-    "isVideoOrigin" to isVideoOrigin,
-    "setVideoId" to setVideoId,
-    "fromAutoplay" to fromAutoplay,
-    "radioName" to radioName,
-    "localUri" to localUri,
-    "downloadFormat" to downloadFormat,
-    "localPath" to localPath,
-    "sourceQuality" to sourceQuality,
-    "playbackSource" to playbackSource,
-    "playbackSourceType" to playbackSourceType?.name,
-    "playbackSourceId" to playbackSourceId,
-    "isExplicit" to (isExplicit ?: false),
-    "queueTier" to queueTier.name,
-    "queueEntryId" to queueEntryId,
-    // `bundleOf` has no overload for a list of strings, so the two halves of
-    // the credits go in afterwards.
-).apply {
-    putStringArrayList(ARTISTS_NAMES, ArrayList(artists.map { it.name }))
-    putStringArrayList(ARTISTS_IDS, ArrayList(artists.map { it.browseId.orEmpty() }))
-}
-
-fun songFromBundle(b: Bundle): Song {
-    val queueTier = b.getString("queueTier")?.let {
-        runCatching { QueueTier.valueOf(it) }.getOrNull()
-    } ?: if (b.getBoolean("fromAutoplay")) QueueTier.AUTOPLAY else QueueTier.CONTEXT
-    return Song(
-        videoId = b.getString("videoId").orEmpty(),
-        title = b.getString("title").orEmpty(),
-        artist = b.getString("artist").orEmpty(),
-        thumbnailUrl = b.getString("thumbnailUrl"),
-        durationText = b.getString("durationText"),
-        artistId = b.getString("artistId"),
-        artists = b.artistsFromBundle(),
-        albumId = b.getString("albumId"),
-        albumName = b.getString("albumName"),
-        isVideo = b.getBoolean("isVideo"),
-        isVideoOrigin = b.getBoolean("isVideoOrigin"),
-        setVideoId = b.getString("setVideoId"),
-        radioName = b.getString("radioName"),
-        localUri = b.getString("localUri"),
-        downloadFormat = b.getString("downloadFormat"),
-        localPath = b.getString("localPath"),
-        sourceQuality = b.getString("sourceQuality"),
-        playbackSource = b.getString("playbackSource"),
-        playbackSourceType = b.getString("playbackSourceType")?.let { runCatching { com.music.bitchord.data.model.PlaybackSourceType.valueOf(it) }.getOrNull() },
-        playbackSourceId = b.getString("playbackSourceId"),
-        isExplicit = if (b.containsKey("isExplicit")) b.getBoolean("isExplicit") else null,
-        queueTier = queueTier,
-        queueEntryId = b.getString("queueEntryId"),
-    )
-}
 
 /** Flushes the current radio queue to disk before reporting that it started. */
 suspend fun MediaController.commitRadioQueue() {

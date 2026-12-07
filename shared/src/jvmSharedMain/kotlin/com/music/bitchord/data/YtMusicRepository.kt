@@ -46,23 +46,15 @@ object YtMusicRepository {
     private val moodGenreShelfCache = ConcurrentHashMap<String, List<HomeShelf>>()
     // Includes unchanged video fallbacks as well as successful matches. The
     // queue prefetcher asks before a track becomes current; remembering its
-    // answer makes the eventual player switch use the exact rendition whose
+    // answer makes the eventual conversion use the exact rendition whose
     // bytes were warmed, without repeating a 10–30 second catalogue search.
     private val audioVersionCache = ConcurrentHashMap<String, Song>()
-    // Cache for video version lookups from audio tracks (null means no video found).
-    private val videoVersionCache = ConcurrentHashMap<String, Song?>()
 
     // (from, to) -> YouTube's own alignment between two versions, kept for
-    // both directions so switching back lines up without asking again.
+    // both directions so a swap back lines up without asking again.
     private val versionTimeMaps = ConcurrentHashMap<Pair<String, String>, VersionTimeMap>()
 
     fun cachedAudioVersion(videoId: String): Song? = audioVersionCache[videoId]
-    fun cachedVideoVersion(videoId: String): Song? = videoVersionCache[videoId]
-
-    /** Switching [audioId] back to video returns to [video], the row it was converted from. */
-    fun rememberVideoVersion(audioId: String, video: Song) {
-        videoVersionCache[audioId] = video
-    }
 
     /**
      * How a position in [fromId] maps into [toId], when YouTube Music paired
@@ -428,8 +420,8 @@ object YtMusicRepository {
      *
      * Returns [song] unchanged when it isn't a video, or when nothing better
      * turns up — playing the video's own audio track beats guessing at a
-     * substitute. It only runs when asked for: the player's switch, or the
-     * music-only setting, never otherwise as part of queueing or playback.
+     * substitute. It only runs when asked for: the music-only setting, never
+     * otherwise as part of queueing or playback.
      *
      * "Nothing turned up" is only remembered when the searches actually
      * answered. A search that failed says nothing about the song, and caching
@@ -475,45 +467,12 @@ object YtMusicRepository {
     }
 
     /**
-     * The inverse of [resolveAudio]: finds the video/music-video version of an
-     * audio-only track, used when switching back from audio to video.
-     * Resolves an audio-only track to its video version.
-     *
-     * This is the inverse of [resolveAudio] - it finds the music video
-     * for a catalogue track. Returns null when no video version is found.
-     */
-    suspend fun resolveVideo(song: Song): Song? {
-        if (song.isVideo) return null
-        videoVersionCache[song.videoId]?.let { return it }
-        officialVersion(song, wantAudio = false)?.let { video ->
-            videoVersionCache[song.videoId] = video
-            return video
-        }
-        val target = TrackMatcher.targetOf(song)
-        for (query in TrackMatcher.queries(target)) {
-            val candidates = search(query, SearchFilter.VIDEOS)
-                .getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            TrackMatcher.best(candidates, target)?.let { match ->
-                Log.d(TAG, "video switch: '${song.title}' -> '${match.title}' ($query)")
-                videoVersionCache[song.videoId] = match
-                return match
-            }
-        }
-        Log.w(TAG, "video switch: no video match for '${song.title}' by '${song.artist}'")
-        videoVersionCache[song.videoId] = null
-        return null
-    }
-
-    /**
-     * The other version of [song] as YouTube Music pairs it — the pairing
-     * behind its own Song/Video switch — or null when it offers none. Asked
-     * before any search, because this is an answer rather than a guess: the
-     * search can land on a same-titled cover or a different release, this
-     * cannot. Its time map, when there is one, is kept for the service, so
-     * the swap seeks straight to the matching moment instead of measuring it.
+     * The other version of [song] as YouTube Music pairs it — or null when it
+     * offers none. Asked before any search, because this is an answer rather
+     * than a guess: the search can land on a same-titled cover or a different
+     * release, this cannot. Its time map, when there is one, is kept for the
+     * service, so a conversion seeks straight to the matching moment instead
+     * of measuring it.
      *
      * Signed out, YouTube pairs nothing, so the request is not made at all.
      */

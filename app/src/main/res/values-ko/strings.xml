@@ -191,8 +191,6 @@
     <string name="widget_preview_pill">곡 제목 - 아티스트</string>
     <string name="download_quality">다운로드 품질</string>
     <string name="download_wifi_only">Wi-Fi에서만 다운로드</string>
-    <string name="convert_to_audio">오디오로 변환</string>
-    <string name="convert_to_video">비디오로 변환</string>
     <string name="converting_to_audio">오디오로 변환 중…</string>
     <string name="revert_to_original">원본으로 되돌리기</string>
     <string name="upgrade_quality">품질 향상</string>
@@ -277,8 +275,6 @@
     <string name="hide_home_moods">Hide Find Your Mood</string>
     <string name="square_video_thumbnails">Square video thumbnails</string>
     <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
-    <string name="prefer_music_only">Prefer music-only version</string>
-    <string name="prefer_music_only_subtitle">Music videos play as their audio version, and the next track in the queue is converted ahead of time so Automix and crossfade work</string>
     <string name="smart_version_alignment">스마트 오디오 정렬</string>
     <string name="smart_version_alignment_subtitle">오디오 파형을 분석해 정확히 일치하는 재생 시점을 맞춥니다</string>
     <string name="equalizer">이퀄라이저</string>
@@ -1279,9 +1275,6 @@
     <string name="song_info_error">일부 정보를 불러오지 못했습니다.</string>
     <string name="song_info_retry">재시도</string>
     <string name="find_your_mood">분위기 찾기</string>
-    <string name="no_audio_version">이 동영상의 오디오 버전을 찾을 수 없습니다</string>
-    <string name="no_video_version">이 노래의 동영상 버전을 찾을 수 없습니다</string>
-    <string name="version_switch_in_party">함께 듣기에서는 모두가 같은 버전을 듣습니다</string>
     <string name="addon_blocked_title">이 노래를 재생할 수 없음</string>
     <string name="addon_blocked_quality">%1$s의 오디오 품질이 %2$s(으)로 설정되어 있습니다. %3$s의 노래는 무손실로만 재생됩니다. 이 노래를 재생하려면 설정 → 오디오 품질에서 변경하세요.</string>
     <string name="addon_blocked_watch">음악이 워치를 통해 재생 중이며, 워치는 오디오를 무손실 미만으로 제한합니다. 휴대전화가 음악 재생을 다시 맡으면 %1$s의 노래가 다시 재생됩니다.</string>
