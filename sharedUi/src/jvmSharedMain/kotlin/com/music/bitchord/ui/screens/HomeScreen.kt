@@ -81,10 +81,8 @@ import com.music.bitchord.ui.components.PullToRefresh
 import com.music.bitchord.ui.components.SHELF_CARD_WIDTH
 import com.music.bitchord.ui.components.VideoThumbnails
 import com.music.bitchord.ui.components.SearchPlayingBars
-import com.music.bitchord.ui.components.SignInBanner
 import com.music.bitchord.ui.components.feedMoreSkeleton
 import com.music.bitchord.ui.components.feedSkeleton
-import com.music.bitchord.ui.components.recentlyPlayedSkeleton
 import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
@@ -121,8 +119,6 @@ fun HomeScreen(
     contentPadding: PaddingValues,
     /** The page's heading, or null for none — the desktop's pages carry no heading. */
     title: String?,
-    signedIn: Boolean = true,
-    onSignIn: (() -> Unit)? = null,
     /**
      * Holding a card rather than tapping it. Every card on the feed answers,
      * whichever kind it is: the caller reads the item the same way it does for
@@ -133,7 +129,6 @@ fun HomeScreen(
     // Explore doesn't page — only Home has a continuation worth following.
     onLoadMore: (() -> Unit)? = null,
     loadingMore: Boolean = false,
-    recentlyPlayedLoading: Boolean = false,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
     /**
@@ -143,8 +138,6 @@ fun HomeScreen(
      */
     topPicks: List<TopPick>? = null,
     topPicksLoading: Boolean = false,
-    /** The signed-in account's name, for the personal station's "Name's Station". */
-    listenerName: String? = null,
     onTopPickClick: ((TopPick, String) -> Unit)? = null,
     onTopPickLongPress: ((TopPick) -> Unit)? = null,
     /** A Find Your Mood tile, and its name. The shelf is only drawn when this is set. */
@@ -189,23 +182,11 @@ fun HomeScreen(
             if (title != null) {
                 item { HomeTitle(title, replayYear) }
             }
-            if (!signedIn && onSignIn != null) {
-                item {
-                    // Read in this item, so a scroll starting or ending
-                    // recomposes the banner alone.
-                    SignInBanner(
-                        onSignIn = onSignIn,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                        motion = LocalArtworkMotion.current && !listState.isScrollInProgress,
-                    )
-                }
-            }
             if (onTopPickClick != null) {
                 when {
                     !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
                         TopPicksShelf(
                             picks = topPicks,
-                            listenerName = listenerName,
                             onClick = onTopPickClick,
                             onLongPress = onTopPickLongPress,
                         )
@@ -214,19 +195,11 @@ fun HomeScreen(
                 }
             }
             when (state) {
-                is UiState.Loading -> {
-                    if (recentlyPlayedLoading) {
-                        recentlyPlayedSkeleton()
-                    }
-                    feedSkeleton()
-                }
+                is UiState.Loading -> feedSkeleton()
                 is UiState.Error -> item {
                     MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
                 }
                 is UiState.Success -> {
-                    if (recentlyPlayedLoading) {
-                        recentlyPlayedSkeleton()
-                    }
                     itemsIndexedShelves(
                         shelves = state.data,
                         onMoodClick = onMoodClick,

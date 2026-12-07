@@ -847,7 +847,8 @@ object ListenTogether {
     }
 
     private suspend fun doCreateOnServer(serverBase: String, nickname: String, maxMembers: Int): String {
-        val who = identity(nickname, serverBase) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
+        val who = identity(nickname, serverBase)
+            ?: throw PartyException("no_identity", "This device can’t produce a party identity.")
         if (serverBase.isBlank()) throw PartyException("no_server", "Set the party server address first.")
         val membership = post(
             "$serverBase/api/parties",
@@ -900,7 +901,8 @@ object ListenTogether {
     }
 
     private suspend fun doJoinOnServer(serverBase: String, code: String, nickname: String): String {
-        val who = identity(nickname, serverBase) ?: throw PartyException("not_signed_in", "Sign in to listen together.")
+        val who = identity(nickname, serverBase)
+            ?: throw PartyException("no_identity", "This device can’t produce a party identity.")
         if (serverBase.isBlank()) throw PartyException("no_server", "Set the party server address first.")
         val cleaned = code.filter { it.isLetterOrDigit() }.uppercase()
         if (cleaned.length != CODE_LENGTH) {
@@ -1485,42 +1487,27 @@ object ListenTogether {
     /**
      * Who this device is jamming as, or null if it cannot.
      *
-     * [AuthStore.isSignedIn][com.music.bitchord.auth.AuthStore.isSignedIn]
-     * rather than "is there a cookie": a jar with no signable secret in it is a
-     * session the app is already treating as signed out everywhere else, and a
-     * party is not the place to start disagreeing with that.
+     * A party needs no account of any kind — the server counts devices, not
+     * people — so the only way this answers null is the pseudonym secret being
+     * unavailable.
      *
-     * [userId] is a hash of the account and profile ids, not either of them. It
-     * only has to be stable and comparable — the server never needs to know
-     * which Google account it stands for, and a party server that accumulated
-     * real account identifiers would be holding something it has no use for.
+     * [userId] is a pseudonym derived from the device's identity, not any
+     * account identifier. It only has to be stable and comparable — the server
+     * never needs to know whose phone it stands for.
      */
     private fun identity(
         nickname: String = nickname(),
         serverBase: String = activePartyServerBase ?: resolveHttpBase(effectiveIdleServerBase()),
     ): Identity? {
-        val store = BitChordApplication.authStore
-        if (!store.isSignedIn) return null
-        val account = store.activeSession ?: return null
-        val profile = account.profiles.firstOrNull { it.profileId == account.activeProfileId }
-            ?: account.profiles.firstOrNull()
-        val name = nickname.trim().takeIf { it.isNotBlank() }
-            ?: profile?.name?.takeIf { it.isNotBlank() }
-            ?: account.name.takeIf { it.isNotBlank() }
-            ?: account.email.substringBefore('@').takeIf { it.isNotBlank() }
-            ?: return null
         // Fail closed when secure pseudonym storage is unavailable. Never fall
-        // back to a raw account/device identifier or a plaintext key.
+        // back to a raw device identifier or a plaintext key.
         val secret = pseudonymSecret() ?: return null
+        val name = nickname.trim().ifBlank { DEFAULT_NAME }
         return Identity(
-            userId = PartyPseudonyms.derive(
-                secret,
-                serverBase,
-                "user:${account.accountId}:${profile?.profileId.orEmpty()}",
-            ),
+            userId = PartyPseudonyms.derive(secret, serverBase, "user:${deviceId()}"),
             deviceId = PartyPseudonyms.derive(secret, serverBase, "device:${deviceId()}"),
             name = name,
-            avatar = profile?.avatar?.takeIf { it.startsWith("http") },
+            avatar = null,
         )
     }
 
@@ -1800,6 +1787,9 @@ object ListenTogether {
     private const val KEY_PSEUDONYM_SECRET = "pseudonym_secret"
     private const val SECRET_PREFS = "bitchord_party_secret"
     private const val KEY_NICKNAME = "party_nickname"
+
+    /** Shown to the party when the listener never set a nickname. */
+    private const val DEFAULT_NAME = "Listener"
     private const val KEY_KICKED = "party_kicked_until"
 
     /** How long a removal keeps this device out of that party. */

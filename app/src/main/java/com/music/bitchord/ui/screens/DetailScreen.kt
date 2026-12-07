@@ -53,7 +53,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
-import com.music.bitchord.data.model.LibraryState
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -154,7 +153,6 @@ import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.data.model.Song
-import com.music.bitchord.data.model.SubscriptionState
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.durationMillis
@@ -311,7 +309,6 @@ fun DetailScreen(
     onPlay: (List<Song>) -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
     onArtistClick: (String, String) -> Unit,
-    onAddSuggested: (Song) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
@@ -331,30 +328,15 @@ fun DetailScreen(
     searching: Boolean = false,
     onSearchingChange: (Boolean) -> Unit = {},
     /**
-     * Saves this release to the account's library, or takes it out —
-     * [DetailPage.library] says which way round. Null hides the control
-     * entirely, which is the answer for a guest and for the pages YouTube never
-     * offers to save; there is nothing to show a signed-out user here that
-     * wouldn't just be refused.
+     * Writes one of the day's AI playlists to the listener's server, or takes
+     * it back — [DetailPage.library] says which way round. Null on every page
+     * whose header offers nothing to write.
      */
     onToggleLibrary: (() -> Unit)? = null,
     /**
-     * Subscribes to this artist's channel, or unsubscribes —
-     * [DetailPage.subscription] says which way round. The artist page's answer
-     * to [onToggleLibrary], and null in the same circumstances: a guest, or a
-     * page whose header never offered the button.
-     */
-    onToggleSubscription: (() -> Unit)? = null,
-    /** Library state of releases shown as cards on this page, by browse id. */
-    releaseLibrary: Map<String, LibraryState> = emptyMap(),
-    onLoadReleaseLibrary: ((String) -> Unit)? = null,
-    /** Null where saving isn't offered — a guest. */
-    onToggleReleaseLibrary: ((String) -> Unit)? = null,
-    /**
      * How the track list is ordered — the release's own running order by
      * default, or alphabetical. Owned by the caller rather than this page
-     * because the control for it lives in the top bar, alongside the account
-     * photo, not in this header.
+     * because the control for it lives in the top bar, not in this header.
      */
     songSort: SongSort = SongSort.DEFAULT,
     /**
@@ -364,12 +346,6 @@ fun DetailScreen(
      * [LocalFolder].
      */
     folder: LocalFolder? = null,
-    /**
-     * Set while this playlist's songs are being rearranged: drawn in place of
-     * the track list, over the same page colour, and handed the page's
-     * [ArtworkPalette] so it reads as this page rather than a sheet over it.
-     */
-    reorder: (@Composable (ArtworkPalette) -> Unit)? = null,
 ) {
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     // A folder keeps its own sort — the one its top bar menu sets — rather
@@ -388,10 +364,6 @@ fun DetailScreen(
         rawSongs.withIndex().associate { (i, s) -> s.videoId to ((if (byTag) s.trackNumber else null) ?: (i + 1)) }
     }
     val isArtist = page.type == BrowseType.ARTIST
-    // Whether the top release card's album is already saved isn't on the shelf
-    // item; it is read off the album once, as soon as the card is known.
-    val topReleaseId = if (isArtist) page.sections.topRelease()?.browseId else null
-    LaunchedEffect(topReleaseId) { topReleaseId?.let { onLoadReleaseLibrary?.invoke(it) } }
     // Apple Music's hero photo and title logo for this artist, found by name and
     // confirmed by a shared title in both catalogues — so it waits for the
     // page's songs. Null until (and unless) it arrives; the YouTube header
@@ -466,9 +438,6 @@ fun DetailScreen(
     // list. When no filter is active, matches contains the full running order
     // and plays the complete release/playlist from the tapped position.
     val queue = remember(matches) { matches.map { it.value } }
-    val suggested = remember(page.suggestedSongs, query) {
-        page.suggestedSongs.matching(query).map { it.value }
-    }
 
     // A device folder's tab and Downloads selection. The selection answers
     // Back before the search does: it is registered after it, so it is asked
@@ -580,9 +549,7 @@ fun DetailScreen(
                     )
                 }
 
-                if (reorder != null) {
-                    reorder(palette)
-                } else LazyColumn(
+                LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     // The artist photo runs edge-to-edge up under the glass bar;
@@ -631,8 +598,6 @@ fun DetailScreen(
                     ActionRow(
                         onPlay = { onPlay(songs) },
                         onShuffle = { onShuffle(songs) },
-                        subscription = page.subscription?.takeIf { onToggleSubscription != null },
-                        onToggleSubscription = onToggleSubscription,
                         bottomSpace = 22.dp,
                         playColor = appleArt?.keyColor?.let { Color(it) },
                     )
@@ -648,10 +613,6 @@ fun DetailScreen(
                         palette = palette,
                         onClick = { onSectionItemClick(topRelease) },
                         onLongPress = onSectionItemLongPress?.let { { it(topRelease) } },
-                        saved = topRelease.browseId?.let { releaseLibrary[it]?.saved },
-                        onToggleSaved = onToggleReleaseLibrary?.let { toggle ->
-                            topRelease.browseId?.let { id -> { toggle(id) } }
-                        },
                     )
                 }
             }
@@ -813,37 +774,6 @@ fun DetailScreen(
                                 color = palette.divider,
                             )
                         }
-                    }
-                }
-            }
-
-            // Tracks YouTube offers to round the playlist out, never folded
-            // into the list above — see [DetailPage.suggestedSongs].
-            if (suggested.isNotEmpty()) {
-                item(key = "suggested-heading") {
-                    SectionHeading(stringResource(R.string.suggested), palette)
-                }
-                val isSuggestedCurrent = playingRowMatcher(suggested, currentSong)
-                itemsIndexed(
-                    suggested,
-                    key = { _, song -> "suggested-${song.videoId}" },
-                ) { index, song ->
-                    SuggestedSongRow(
-                        song = song,
-                        palette = palette,
-                        onClick = { onSongClick(suggested, index) },
-                        onLongPress = { onSongLongPress(song) },
-                        onAdd = { onAddSuggested(song) },
-                        downloadedTint = downloadedTint,
-                        isCurrent = isSuggestedCurrent(song),
-                        isPlaying = isSuggestedCurrent(song) && isPlaying,
-                    )
-                    if (index < suggested.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
-                            thickness = 0.5.dp,
-                            color = palette.divider,
-                        )
                     }
                 }
             }
@@ -1606,19 +1536,13 @@ private val SOFT_FOOT_BLUR = 48.dp
 
 /**
  * Shuffle • Play • Star — the artist page's action row, as Apple Music lays
- * it out: a large Play circle with a small glass circle either side.
- *
- * The star is the page's existing subscribe toggle. Where the page offers none
- * (a guest) it stays, greyed out and untappable, so Play keeps the middle.
+ * it out: a large Play circle with a small glass circle beside it.
  */
 @Composable
 private fun ActionRow(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     bottomSpace: Dp = 22.dp,
-    /** The artist header's subscribe state, or null where it isn't offered. */
-    subscription: SubscriptionState? = null,
-    onToggleSubscription: (() -> Unit)? = null,
     /** Apple's fill for the Play circle; null leaves it white. */
     playColor: Color? = null,
 ) {
@@ -1643,26 +1567,6 @@ private fun ActionRow(
             iconScale = ARTIST_PLAY_ICON_SCALE,
             containerColor = playColor ?: Color.White,
         )
-
-        if (subscription != null) {
-            CircleIconButton(
-                icon = if (subscription.subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                contentDescription = stringResource(
-                    if (subscription.subscribed) R.string.unsubscribe else R.string.subscribe,
-                ),
-                onClick = { onToggleSubscription?.invoke() },
-                haptic = if (subscription.subscribed) Haptic.ToggleOff else Haptic.ToggleOn,
-                size = ARTIST_SIDE_BUTTON,
-            )
-        } else {
-            CircleIconButton(
-                icon = Icons.Rounded.StarBorder,
-                contentDescription = stringResource(R.string.subscribe),
-                onClick = {},
-                size = ARTIST_SIDE_BUTTON,
-                enabled = false,
-            )
-        }
     }
     Spacer(Modifier.height(bottomSpace))
 }
@@ -2116,86 +2020,6 @@ private fun CompactSongRow(
 }
 
 /**
- * A row under "Suggested" — a track YouTube offers to round the playlist
- * out but that was never added. [onAdd] is the point of the row, so it gets
- * the trailing spot a track already on the playlist spends on "more"; the
- * long-press sheet is still one gesture away for anything else.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun SuggestedSongRow(
-    song: Song,
-    palette: ArtworkPalette,
-    onClick: () -> Unit,
-    onLongPress: () -> Unit,
-    onAdd: () -> Unit,
-    downloadedTint: Color? = null,
-    isCurrent: Boolean = false,
-    isPlaying: Boolean = false,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .longPressMenuClickable(
-                onClick = onClick,
-                onLongClick = onLongPress,
-                liftPadding = PaddingValues(horizontal = PAGE_GUTTER),
-            )
-            .padding(horizontal = PAGE_GUTTER, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.trackArtSize(52.dp, song.isVideo)) {
-            AsyncImage(
-                model = song.artworkAt(ROW_ART_PX),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .matchParentSize()
-                    .clip(RoundedCornerShape(8.dp))
-                    .thumbnailBorder(RoundedCornerShape(8.dp))
-                    .background(palette.elevated),
-            )
-            if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
-        }
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            ExplicitSongTitle(
-                song = song,
-                style = MaterialTheme.typography.titleMedium,
-                color = if (isCurrent) palette.accent else palette.onBackground,
-            )
-            Spacer(Modifier.height(2.dp))
-            Text(
-                text = song.artist,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.onBackgroundVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (downloadedTint != null) {
-            DownloadedBadge(song.videoId, downloadedTint)
-        }
-        Spacer(Modifier.width(8.dp))
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(palette.accent.copy(alpha = 0.16f))
-                .clickable(onClick = onAdd),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.Add,
-                contentDescription = stringResource(R.string.add_to_playlist),
-                tint = palette.accent,
-                modifier = Modifier.size(20.dp),
-            )
-        }
-    }
-}
-
-/**
  * The newest release on an artist's shelves — an album, or a single or EP that
  * came out after it. Playlists, videos and related artists share these shelves
  * and are skipped: only an `MPRE…` browse id is a release.
@@ -2235,9 +2059,8 @@ private fun ShelfItem.recentLabel(): Int {
  * title, in a squircle panel the width of the page.
  *
  * Proportioned off Apple Music's: a 24pt continuous corner, a 96pt sleeve 12pt
- * in from the edge, the text 12pt after it, and a 32pt add button 19pt in
- * from the end. The panel and its button are a light veil with a light
- * hairline, as Apple's containers read slightly white against the page.
+ * in from the edge, the text 12pt after it. The panel is a light veil with a
+ * light hairline, as Apple's containers read slightly white against the page.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2246,16 +2069,10 @@ private fun TopReleaseCard(
     palette: ArtworkPalette,
     onClick: () -> Unit,
     onLongPress: (() -> Unit)?,
-    /** Whether the album is in the library; null while that is still being read. */
-    saved: Boolean?,
-    /** Null hides the button. */
-    onToggleSaved: (() -> Unit)?,
 ) {
     val shape = remember { RoundedCornerShape(TOP_RELEASE_CORNER).continuous() }
     // Concentric with the panel: its corner less the inset the sleeve sits at.
     val coverShape = remember { RoundedCornerShape(TOP_RELEASE_CORNER - TOP_RELEASE_INSET).continuous() }
-    val haptics = rememberHaptics()
-    val hasButton = onToggleSaved != null && saved != null
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -2272,7 +2089,7 @@ private fun TopReleaseCard(
                 start = TOP_RELEASE_INSET,
                 top = TOP_RELEASE_INSET,
                 bottom = TOP_RELEASE_INSET,
-                end = if (hasButton) 19.dp else TOP_RELEASE_INSET,
+                end = TOP_RELEASE_INSET,
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -2315,30 +2132,6 @@ private fun TopReleaseCard(
                 color = secondary,
                 maxLines = 1,
             )
-        }
-        if (onToggleSaved != null && saved != null) {
-            Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(Color.White.copy(alpha = LIGHT_FILL_ALPHA), CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
-                    .clickable {
-                        haptics.play(if (saved) Haptic.ToggleOff else Haptic.ToggleOn)
-                        onToggleSaved()
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (saved) Icons.Rounded.Check else Icons.Rounded.Add,
-                    contentDescription = stringResource(
-                        if (saved) R.string.remove_from_library else R.string.add_to_library,
-                    ),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(17.dp),
-                )
-            }
         }
     }
 }

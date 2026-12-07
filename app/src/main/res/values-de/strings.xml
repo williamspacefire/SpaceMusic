@@ -34,11 +34,8 @@
     <string name="on_device">Auf dem Gerät</string>
     <string name="playlists">Playlists</string>
     <string name="new_playlist">Neue Playlist</string>
-    <string name="saved_to_youtube_music">In YouTube Music gespeichert</string>
     <string name="sign_in">Anmelden</string>
-    <string name="sign_out">Abmelden</string>
     <string name="signed_in">Angemeldet</string>
-    <string name="not_signed_in">Nicht angemeldet</string>
     <string name="retry">Erneut versuchen</string>
     <string name="shuffle">Zufallswiedergabe</string>
     <string name="more">Mehr</string>
@@ -47,7 +44,6 @@
     <string name="remove_from_library">Aus Bibliothek entfernen</string>
     <string name="download_all">Alle herunterladen</string>
     <string name="top_songs">Meistgehörte Songs</string>
-    <string name="suggested">Vorschläge</string>
     <string name="song_count">%1$d Song</string>
     <plurals name="song_count_plural">
         <item quantity="one">%1$d Song</item>
@@ -90,8 +86,7 @@
     <string name="testing">Wird getestet…</string>
     <string name="connected">Verbunden</string>
     <string name="account_integrations">Konto &amp; Integrationen</string>
-    <string name="youtube_premium_audio">YouTube Premium-Audio</string>
-    <string name="youtube_premium_audio_subtitle">Ich habe Premium: das hochwertigere Opus mit ~256 kbps statt der üblichen 160 kbps streamen</string>
+    <string name="account_integrations_subtitle">Scrobbeln, Discord und Spotify</string>
     <string name="account_scrobbling">Konto &amp; Scrobbling</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Scrobbling</string>
@@ -119,7 +114,6 @@
     <string name="open_releases_page">Release-Seite öffnen</string>
     <string name="whats_new">Neuerungen</string>
     <string name="log_copied">Protokoll kopiert · %1$d Zeilen</string>
-    <string name="sign_in_youtube_music">Bei YouTube Music anmelden</string>
     <string name="sign_in_discord">Bei Discord anmelden</string>
     <string name="personalized_recommendations">Erhalte personalisierte Empfehlungen</string>
     <string name="play_next">Als Nächstes wiedergeben</string>
@@ -287,7 +281,6 @@
     <string name="connected_presence_off">Verbunden, Presence aus</string>
     <string name="copy_log">Protokoll kopieren</string>
     <string name="couldnt_find">%1$s konnte nicht gefunden werden</string>
-    <string name="couldnt_open_link">Dieser Link konnte nicht geöffnet werden</string>
     <string name="create_playlist">Playlist erstellen</string>
     <string name="customize_card">Karte anpassen</string>
     <string name="customize_card_subtitle">Status, Text und beide Schaltflächen</string>
@@ -296,7 +289,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord-Konto</string>
     <string name="discord_button_variables">{song_name}, {artist_name} und {album_name} werden durch den aktuellen Titel ersetzt.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} und {album_name} werden durch den Titel ersetzt. Die erste Schaltfläche öffnet den Song in YouTube Music, die zweite öffnet dieses Projekt.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} und {album_name} werden durch den Titel ersetzt. Die Schaltfläche öffnet dieses Projekt.</string>
     <string name="discord_presence_footer">Die Karte wird aktualisiert, wenn sich Titel, Position oder Wiedergabestatus ändern. Sie wird geleert, sobald die Wiedergabe stoppt.</string>
     <string name="discord_show_audio_quality">Audioqualität anzeigen</string>
     <string name="discord_show_audio_quality_subtitle">Hi-Res-, Lossless- und Dolby-Angaben auf der Statuskarte</string>
@@ -305,7 +298,6 @@
     <string name="discord_token_description">Füge deinen Discord-Konto-Token ein. Er bleibt verschlüsselt auf diesem Gerät gespeichert und wird nur an Discord gesendet.</string>
     <string name="discord_token_rejected">Discord hat diesen Token abgelehnt.</string>
     <string name="discord_token_warning">Discord bietet keine API, mit der Apps deine Presence festlegen können. Diese Funktion meldet sich daher als dein Konto an und nutzt Discords Protokoll. Dein Token bleibt verschlüsselt auf diesem Gerät gespeichert und wird nur an Discord gesendet. Er gewährt Zugriff auf dein gesamtes Konto, und Kontoautomatisierung verstößt gegen Discords Nutzungsbedingungen. Verwende ihn nur, wenn du dieses Risiko akzeptierst.</string>
-    <string name="dislike">Nicht gefällt mir</string>
     <string name="done">Fertig</string>
     <string name="download">Herunterladen</string>
     <string name="download_quality_dialog_subtitle">Für Dateien, die auf diesem Gerät gespeichert werden</string>
@@ -315,7 +307,6 @@
     <string name="enter_token_instead">Stattdessen einen Token eingeben</string>
     <string name="enter_token_instead_subtitle">Nutze dies, wenn die Anmeldeseite nicht lädt</string>
     <string name="enter_token_to_enable">Token eingeben, um zu aktivieren</string>
-    <string name="first_button">Erste Schaltfläche</string>
     <string name="got_it">Verstanden</string>
     <string name="pause">Pause</string>
     <string name="shuffle_on">Zufallswiedergabe an</string>
@@ -340,7 +331,6 @@
     <string name="nothing_to_explore">Gerade nichts zu entdecken</string>
     <string name="no_youtube_music_results">Keine Ergebnisse von YouTube Music</string>
     <string name="library_empty">Noch nichts in deiner Bibliothek</string>
-    <string name="history_sign_in_required">Melde dich an, um zu sehen, was du gehört hast</string>
     <string name="history_empty">Noch nichts gespielt</string>
     <string name="no_results">Keine Ergebnisse</string>
     <string name="downloaded_playlist_empty">Von dieser Playlist ist nichts mehr auf diesem Gerät vorhanden</string>
@@ -370,7 +360,6 @@
         <item quantity="other">Alle %1$d Songs heruntergeladen</item>
     </plurals>
     <string name="your_playlists">Deine Playlists</string>
-    <string name="who_can_see_it">Wer es sehen kann</string>
     <string name="about_artist">Über den Künstler</string>
     <string name="about_album">Über das Album</string>
     <string name="nothing_matches">Hier passt nichts zu „%1$s“</string>
@@ -435,14 +424,11 @@
     <string name="remove_from_playlist">Aus dieser Playlist entfernen</string>
     <string name="rename_playlist">Playlist umbenennen</string>
     <string name="reorder_songs">Titel neu anordnen</string>
-    <string name="reorder_failed">Neue Reihenfolge konnte nicht gespeichert werden</string>
-    <string name="playlist_reordered">Reihenfolge der Playlist gespeichert</string>
-    <string name="save_order">Speichern</string>
     <string name="reset_to_default">Auf Standard zurücksetzen</string>
     <string name="rich_presence_footer">Zeige, was du gerade hörst, auf deinem Discord-Profil.</string>
     <string name="save_name">Namen speichern</string>
     <string name="saved_to_downloads">In Downloads gespeichert</string>
-    <string name="saved_to_youtube_music_account">In deinem YouTube-Music-Konto gespeichert</string>
+    <string name="saved_to_your_server">Auf deinem Server gespeichert</string>
     <string name="scrobble_delay">Scrobble-Verzögerung</string>
     <string name="scrobble_delay_subtitle">Wie weit in einen Song hinein gescrobbelt wird</string>
     <string name="scrobble_timing">Scrobble-Zeitpunkt</string>
@@ -670,8 +656,6 @@
     <string name="swipe_plays_next">Ein gewischter Song wird als Nächstes gespielt</string>
     <string name="swipe_adds_to_queue">Wenn deaktiviert, fügt Wischen den Song ans Ende der Warteschlange hinzu</string>
     <string name="import_backup_warning">Dies ersetzt die Einstellungen und den Hörverlauf dieses Geräts durch den Inhalt der Datei. Exportiere zuerst die aktuellen Daten, wenn du sie behalten möchtest.</string>
-    <string name="youtube_music_account">YouTube-Music-Konto</string>
-    <string name="tap_to_sign_in_google">Tippen, um sich mit Google anzumelden</string>
     <string name="export_succeeded">Einstellungen und %1$s exportiert</string>
     <string name="export_failed">Export fehlgeschlagen: %1$s</string>
     <string name="import_succeeded">%1$s von v%2$s importiert</string>
@@ -693,7 +677,6 @@
     <string name="listen_together">Gemeinsam hören</string>
     <string name="listen_together_subtitle">Teile einen Code und hört dieselbe Musik, synchron</string>
     <string name="listen_together_in_party">In einer Party · %1$s</string>
-    <string name="listen_together_sign_in_footer">Gemeinsames Hören braucht ein Konto, damit jeder in der Party sieht, wer sonst dabei ist.</string>
     <string name="listen_together_server">Party-Server</string>
     <string name="listen_together_server_online">Online · %1$d ms</string>
     <string name="listen_together_server_online_fallback">Online (Standard-Fallback) · %1$d ms</string>
@@ -801,11 +784,8 @@
         <item quantity="other">%1$d Titel</item>
     </plurals>
 
-    <string name="account_profiles_help">Ein Google-Konto kann persönliche und Markenprofile haben, jeweils mit eigener Mediathek.</string>
 
-    <string name="accounts">Konten</string>
 
-    <string name="add_account">Konto hinzufügen</string>
 
     <string name="add_addon">Add-on hinzufügen</string>
     <string name="add_subsonic">Navidrome / Subsonic hinzufügen</string>
@@ -847,7 +827,6 @@
 
     <string name="blur_unfocused_lyrics_subtitle">Hält den Fokus auf der aktuellen Zeile</string>
 
-    <string name="brand_account">Markenkonto</string>
 
     <string name="card_plays_format">%1$s Wiedergaben</string>
 
@@ -861,7 +840,6 @@
 
     <string name="choose_a_channel">Kanal wählen</string>
 
-    <string name="choose_profile">Profil wählen</string>
 
 
     <string name="converting_to_audio">Wandle in Audio um…</string>
@@ -870,7 +848,6 @@
 
     <string name="current_profile">Aktuelles Profil</string>
 
-    <string name="default_youtube_profile">Standard-YouTube Music-Profil</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
 
@@ -881,8 +858,6 @@
     <string name="export_compatible_downloads">Kompatible Downloads exportieren</string>
     <string name="sync_downloaded_playlists">Playlists aktuell halten</string>
     <string name="sync_downloaded_playlists_subtitle">Prüft zweimal täglich und lädt neu hinzugefügte Songs deiner heruntergeladenen Playlists herunter</string>
-    <string name="download_liked_songs">Lieblingssongs herunterladen</string>
-    <string name="download_liked_songs_subtitle">Lädt deine „Mag ich“-Musik und jeden Song herunter, den du ab jetzt likest</string>
     <string name="playlist_sync_ask_title">Neue Songs in %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">Zum Herunterladen tippen</string>
     <string name="playlist_sync_done_title">Zu %1$s hinzugefügt: %2$d</string>
@@ -903,17 +878,14 @@
 
     <string name="liquid_glass_unavailable">Erfordert Android 12 oder neuer</string>
 
-    <string name="listen_as">Hören als</string>
 
     <string name="lyrics_debug_logs">Songtext-Debug-Protokolle</string>
 
     <string name="lyrics_debug_logs_subtitle">Live-API-Anfragen im Songtext-Bereich anzeigen</string>
 
-    <string name="manage_accounts">Konten verwalten</string>
 
     <string name="output_precision">Ausgabegenauigkeit</string>
 
-    <string name="personal">Persönlich</string>
 
 
     <string name="playlist_action">Playlist</string>
@@ -933,7 +905,6 @@
     <string name="loudness_gain_db">%1$s dB</string>
     <string name="loudness_lufs">%1$s LUFS</string>
 
-    <string name="profile_unavailable">Auf dieser Seite ist noch kein angemeldetes Profil verfügbar.</string>
 
     <string name="profiles">Profile</string>
 
@@ -946,7 +917,6 @@
 
     <string name="select_all">Alle auswählen</string>
 
-    <string name="selected_account">Ausgewähltes Konto</string>
 
     <string name="shelf_100_on_repeat">In Dauerschleife</string>
 
@@ -1045,17 +1015,13 @@
 
     <string name="subscriptions">Abos</string>
 
-    <string name="switch_account">Konto wechseln</string>
 
-    <string name="switch_profile_hint">Über den Avatar wechseln und dieses Profil nutzen.</string>
 
-    <string name="unsubscribe">Abo beenden</string>
 
     <string name="upgrade_quality">Qualität verbessern</string>
 
     <string name="use_this_channel">Diesen Kanal nutzen</string>
 
-    <string name="use_this_profile">Dieses Profil nutzen</string>
 
 
     <string name="lyrics_offset">Lyrics offset</string>
@@ -1070,9 +1036,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1082,13 +1046,9 @@
 
     <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
 
     <string name="auto_empty_offline_title">No offline songs</string>
 
@@ -1265,7 +1225,6 @@
 
 
 
-    <string name="shared_link">Shared link</string>
 
     <string name="song_will_play_next">Song will play next</string>
 
@@ -1325,20 +1284,7 @@
     <string name="spotify_disconnect">Trennen</string>
     <string name="spotify_empty_playlists">Keine Playlists auf diesem Konto</string>
     <string name="spotify_empty_tracks">Diese Playlist enthält keine Titel</string>
-    <string name="spotify_import_button">Importieren</string>
-    <string name="spotify_import_description">Füge einen öffentlichen Playlist-Link ein. Titel werden auf YouTube Music abgeglichen.</string>
-    <string name="spotify_import_description_local">Füge einen öffentlichen Playlist-Link ein. Titel werden auf YouTube Music abgeglichen und auf diesem Gerät gespeichert.</string>
-    <string name="spotify_import_done">„%1$s“ importiert</string>
     <string name="spotify_import_empty_playlist">Keine Titel in dieser Playlist</string>
-    <string name="spotify_import_failed">Playlist konnte nicht importiert werden: %1$s</string>
-    <string name="spotify_import_fetching">Spotify-Playlist wird gelesen…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Das ist kein Spotify-Playlist-Link.</string>
-    <string name="spotify_import_local_fallback">Konnte sie nicht auf YouTube Music anlegen, darum wurde „%1$s“ auf diesem Gerät gespeichert.</string>
-    <string name="spotify_import_matching">Titel werden abgeglichen %1$d von %2$d</string>
-    <string name="spotify_import_none">Keiner dieser Titel wurde auf YouTube Music gefunden.</string>
-    <string name="spotify_import_title">Spotify-Playlist importieren</string>
-    <string name="spotify_import_unmatched">%1$d Titel wurden auf YouTube Music nicht gefunden</string>
     <string name="spotify_library_subtitle">Deine Spotify-Playlists</string>
     <string name="spotify_sign_in">Bei Spotify anmelden</string>
     <string name="spotify_use_spdc_token">sp_dc-Token verwenden</string>
@@ -1407,7 +1353,6 @@
     <string name="song_info_unavailable">Nicht verfügbar</string>
     <string name="song_info_error">Einige Informationen konnten nicht geladen werden.</string>
     <string name="song_info_retry">Erneut versuchen</string>
-    <string name="opened_file">Geöffnete Datei</string>
     <string name="folders">Ordner</string>
     <string name="folder">Ordner</string>
     <string name="no_local_folders">Keine Ordner mit Musik</string>
@@ -1420,7 +1365,6 @@
     <string name="progressive_blur">Progressive Unschärfe</string>
     <string name="glass_performance">Bessere Leistung für Glas</string>
     <string name="remove_from_history">Aus dem Verlauf entfernen</string>
-    <string name="remove_from_history_failed">Konnte nicht aus dem Verlauf entfernt werden</string>
     <string name="addon_blocked_title">Dieser Song kann nicht abgespielt werden</string>
     <string name="addon_blocked_quality">Die Audioqualität über %1$s ist auf %2$s eingestellt. Songs von %3$s werden nur in Verlustfrei abgespielt – ändere das unter Einstellungen → Audioqualität, um diesen abzuspielen.</string>
     <string name="addon_blocked_watch">Die Musik läuft über deine Uhr, die den Ton unter Verlustfrei begrenzt. Songs von %1$s spielen wieder, sobald dein Telefon die Musik zurückholt.</string>

@@ -129,7 +129,6 @@
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>
-    <string name="personal_phone">%1$s’s Phone</string>
     <string name="this_phone">This phone</string>
     <string name="albums">Albumy</string>
     <string name="artists">Artyści</string>
@@ -140,7 +139,6 @@
     <string name="downloaded">Pobrane</string>
     <string name="explore">Odkrywaj</string>
     <string name="library">Biblioteka</string>
-    <string name="library_sign_in_description">Zaloguj się na swoje konto Google, aby zobaczyć polubione piosenki, playlisty i historię YouTube Music.</string>
     <string name="new_playlist">Nowa playlista</string>
     <string name="on_device">Na urządzeniu</string>
     <string name="personalized_recommendations">Otrzymuj spersonalizowane rekomendacje</string>
@@ -154,7 +152,7 @@
     <string name="recent_searches">Ostatnie wyszukiwania</string>
     <string name="replay_subtitle">Twoje top utwory, artyści, albumy i gatunki</string>
     <string name="retry">Spróbuj ponownie</string>
-    <string name="saved_to_youtube_music">Zapisano do YouTube Music</string>
+    <string name="saved_to_your_server">Zapisano na Twoim serwerze</string>
     <string name="search">Szukaj</string>
     <string name="search_empty">Szukaj milionów utworów na YouTube Music.</string>
     <string name="search_hint">Artyści, Piosenki, Teksty i więcej</string>
@@ -193,8 +191,6 @@
     <string name="your_listening_experience">Twoje doświadczenie ze słuchaniem</string>
     <string name="default_replay_holder">Słuchacz BitChord</string>
     <string name="member_since">Członek od</string>
-    <string name="import_spotify">Importuj z Spotify</string>
-    <string name="import_spotify_subtitle">Z linku do playlisty</string>
     <string name="search_library_empty">Szukaj utworów w folderze muzyki lokalnej.</string>
     <string name="search_library_hint">Utwory, wykonawcy i albumy</string>
     <string name="search_library_no_results">NIC w muzyce lokalnej nie pasuje do „%1$s”.</string>

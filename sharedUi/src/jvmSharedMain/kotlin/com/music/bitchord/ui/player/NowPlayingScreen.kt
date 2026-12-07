@@ -856,14 +856,11 @@ fun NowPlayingScreen(
     repeatMode: Int,
     shuffleEnabled: Boolean,
     autoplayEnabled: Boolean,
-    signedIn: Boolean,
-    accountName: String?,
     /**
-     * Whether the star may be drawn. [signedIn] on its own: the star is a
-     * YouTube rating, which needs the account — unless the app's catalogue is
-     * a library of the listener's own, whose star is the server's.
+     * Whether the star may be drawn: the star is the server's own for a
+     * library track, the device's own for a file, and absent otherwise.
      */
-    canLike: Boolean = signedIn,
+    canLike: Boolean,
     likeStatus: LikeStatus,
     onToggleLike: () -> Unit,
     onPlayPause: () -> Unit,
@@ -1841,7 +1838,6 @@ fun NowPlayingScreen(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 OutputCaption(
-                    accountName = accountName,
                     onOpenOutput = openAudioOutput,
                     onOpenMembers = openListenTogetherMembers,
                 )
@@ -1856,7 +1852,6 @@ fun NowPlayingScreen(
         if (showAudioOutput) {
             AudioOutputSheet(
                 hazeState = playerHaze,
-                accountName = accountName,
                 onDismiss = { showAudioOutput = false },
                 onOpenPipeline = { showAudioPipeline = true },
                 onOpenCast = { showCast = true },
@@ -2365,7 +2360,6 @@ fun NowPlayingScreen(
                                 LandscapeCredits(
                                     song = song,
                                     infoTransition = infoTransition,
-                                    signedIn = signedIn,
                                     canLike = canLike,
                                     likeStatus = likeStatus,
                                     showRevertCue = showRevertCue,

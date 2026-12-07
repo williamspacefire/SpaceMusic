@@ -487,6 +487,29 @@ object SubsonicRepository {
         )
     }
 
+    /** Renames one of the server's playlists. */
+    suspend fun serverPlaylistRename(playlistId: String, name: String): Boolean {
+        val subsonic = client() ?: return false
+        return runCatching { subsonic.renamePlaylist(playlistId, name) }.isSuccess
+    }
+
+    /** Deletes one of the server's playlists, on the server. */
+    suspend fun serverPlaylistDelete(playlistId: String): Boolean {
+        val subsonic = client() ?: return false
+        return runCatching { subsonic.deletePlaylist(playlistId) }.isSuccess
+    }
+
+    /**
+     * Removes one row from a server playlist by its 0-based position, as
+     * [serverPlaylistSongs] lists them. The API expresses a removal as a
+     * position, not a track id, so the caller reads the position off the page
+     * it is looking at.
+     */
+    suspend fun serverPlaylistRemoveAt(playlistId: String, position: Int): Boolean {
+        val subsonic = client() ?: return false
+        return runCatching { subsonic.updatePlaylistRemove(playlistId, listOf(position)) }.isSuccess
+    }
+
     /**
      * "Recents": the tracks played most lately, one row per play — what the
      * player itself heard, newest first, as read back from the server. Until
@@ -541,6 +564,25 @@ object SubsonicRepository {
             else -> emptyList()
         }
         songShelf(RECENTS_TITLE, songs, ShelfLayout.LIST)
+    }
+
+    /**
+     * The listening record: every play this app noted, newest first, each row
+     * read back from the server as it is now — the History page's whole list,
+     * where the home feed's shelf takes only the leading rows.
+     */
+    suspend fun listeningHistory(): Result<List<Song>> = runCatching {
+        val subsonic = client() ?: return Result.success(emptyList())
+        val key = serverKey(subsonic)
+        val stored = SubsonicRecents.ids().filterNot { it.isBlank() }.distinct()
+        stored.map { id ->
+            // Same unpack as [recents]: the list stores playback keys, the
+            // server knows the track part only.
+            val (_, trackId) = SubsonicSongs.parsePackedId(id) ?: return@map null
+            runCatching { subsonic.call("getSong.view", listOf("id" to trackId)).song }
+                .getOrNull()
+                ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
+        }.filterNotNull()
     }
 
     /**

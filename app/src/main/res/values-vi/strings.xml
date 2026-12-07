@@ -34,11 +34,8 @@
     <string name="on_device">Trên thiết bị</string>
     <string name="playlists">Danh sách phát</string>
     <string name="new_playlist">Danh sách phát mới</string>
-    <string name="saved_to_youtube_music">Đã lưu vào YouTube Music</string>
     <string name="sign_in">Đăng nhập</string>
-    <string name="sign_out">Đăng xuất</string>
     <string name="signed_in">Đã đăng nhập</string>
-    <string name="not_signed_in">Chưa đăng nhập</string>
     <string name="retry">Thử lại</string>
     <string name="shuffle">Trộn bài</string>
     <string name="more">Thêm</string>
@@ -46,10 +43,8 @@
     <string name="add_to_library">Thêm vào thư viện</string>
     <string name="remove_from_library">Xóa khỏi thư viện</string>
     <string name="subscribe">Đăng ký</string>
-    <string name="unsubscribe">Hủy đăng ký</string>
     <string name="download_all">Tải xuống tất cả</string>
     <string name="top_songs">Bài hát hàng đầu</string>
-    <string name="suggested">Gợi ý</string>
     <string name="song_count">%1$d bài hát</string>
     <plurals name="song_count_plural">
         <item quantity="other">%1$d bài hát</item>
@@ -91,8 +86,7 @@
     <string name="testing">Đang kiểm tra…</string>
     <string name="connected">Đã kết nối</string>
     <string name="account_integrations">Tài khoản &amp; tích hợp</string>
-    <string name="youtube_premium_audio">Âm thanh YouTube Premium</string>
-    <string name="youtube_premium_audio_subtitle">Tôi có Premium: phát Opus chất lượng cao hơn ~256 kbps thay vì 160 kbps tiêu chuẩn</string>
+    <string name="account_integrations_subtitle">Scrobbling, Discord và Spotify</string>
     <string name="account_scrobbling">Tài khoản &amp; scrobbling</string>
     <string name="rich_presence">Trạng thái hoạt động (Rich presence)</string>
     <string name="scrobbling">Scrobbling</string>
@@ -121,7 +115,6 @@
     <string name="open_releases_page">Mở trang Bản phát hành</string>
     <string name="whats_new">Có gì mới</string>
     <string name="log_copied">Đã sao chép nhật ký · %1$d dòng</string>
-    <string name="sign_in_youtube_music">Đăng nhập vào YouTube Music</string>
     <string name="choose_a_channel">Chọn một kênh</string>
     <string name="channel_session_unavailable">Chưa có phiên nào trên trang này — hãy mở YouTube Music trước</string>
     <string name="channel_switch_instructions">Chuyển bằng ảnh đại diện, sau đó nhấn Sử dụng kênh này</string>
@@ -333,7 +326,6 @@
     <string name="connected_presence_off">Đã kết nối, tắt trạng thái</string>
     <string name="copy_log">Sao chép nhật ký</string>
     <string name="couldnt_find">Không thể tìm thấy %1$s</string>
-    <string name="couldnt_open_link">Không thể mở liên kết đó</string>
     <string name="create_playlist">Tạo danh sách phát</string>
     <string name="customize_card">Tùy chỉnh thẻ</string>
     <string name="customize_card_subtitle">Trạng thái, câu từ và cả hai nút</string>
@@ -342,7 +334,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Tài khoản Discord</string>
     <string name="discord_button_variables">{song_name}, {artist_name} và {album_name} sẽ được thay thế bằng bài hát hiện tại.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} và {album_name} sẽ được thay thế bằng bài hát. Nút đầu tiên mở bài hát trên YouTube Music và nút thứ hai mở dự án này.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} và {album_name} sẽ được thay thế bằng bài hát. Nút mở dự án này.</string>
     <string name="discord_presence_footer">Thẻ sẽ cập nhật khi bài hát, vị trí phát hoặc trạng thái phát thay đổi. Thẻ sẽ biến mất khi dừng phát.</string>
     <string name="discord_show_audio_quality">Hiển thị chất lượng âm thanh</string>
     <string name="discord_show_audio_quality_subtitle">Thông số Hi-Res, lossless và Dolby trên thẻ trạng thái</string>
@@ -351,7 +343,6 @@
     <string name="discord_token_description">Dán mã token tài khoản Discord của bạn. Token được mã hóa an toàn trên thiết bị này và chỉ được gửi đến Discord.</string>
     <string name="discord_token_rejected">Discord đã từ chối token đó.</string>
     <string name="discord_token_warning">Discord không cung cấp API cho phép ứng dụng đặt trạng thái của bạn, vì vậy tính năng này đăng nhập bằng tài khoản của bạn và sử dụng giao thức của Discord. Token của bạn được mã hóa trên thiết bị này và chỉ gửi đến Discord. Token cấp toàn quyền truy cập tài khoản của bạn, và việc tự động hóa tài khoản vi phạm điều khoản của Discord. Bạn chỉ nên sử dụng nếu chấp nhận rủi ro này.</string>
-    <string name="dislike">Không thích</string>
     <string name="done">Xong</string>
     <string name="download">Tải xuống</string>
     <string name="download_quality_dialog_subtitle">Dành cho các tệp được lưu trên thiết bị này</string>
@@ -361,7 +352,6 @@
     <string name="enter_token_instead">Nhập token thay thế</string>
     <string name="enter_token_instead_subtitle">Dùng tùy chọn này nếu trang đăng nhập không tải được</string>
     <string name="enter_token_to_enable">Nhập token để bật</string>
-    <string name="first_button">Nút thứ nhất</string>
     <string name="got_it">Đã hiểu</string>
     <string name="pause">Tạm dừng</string>
     <string name="shuffle_on">Bật trộn bài</string>
@@ -388,7 +378,6 @@
     <string name="nothing_to_explore">Hiện không có gì để khám phá</string>
     <string name="no_youtube_music_results">Không có kết quả nào từ YouTube Music</string>
     <string name="library_empty">Chưa có gì trong thư viện của bạn</string>
-    <string name="history_sign_in_required">Đăng nhập để xem những gì bạn đã nghe gần đây</string>
     <string name="history_empty">Chưa phát bài nào</string>
     <string name="no_results">Không có kết quả</string>
     <string name="downloaded_playlist_empty">Không còn nội dung nào từ danh sách phát này trên thiết bị</string>
@@ -413,7 +402,6 @@
         <item quantity="other">Đã tải xuống tất cả %1$d bài hát</item>
     </plurals>
     <string name="your_playlists">Danh sách phát của bạn</string>
-    <string name="who_can_see_it">Ai có thể xem</string>
     <string name="about_artist">Về nghệ sĩ</string>
     <string name="about_album">Về album</string>
     <string name="nothing_matches">Không có nội dung nào khớp với “%1$s”</string>
@@ -477,14 +465,11 @@
     <string name="remove_from_playlist">Xóa khỏi danh sách phát này</string>
     <string name="rename_playlist">Đổi tên danh sách phát</string>
     <string name="reorder_songs">Sắp xếp lại bài hát</string>
-    <string name="reorder_failed">Không thể lưu thứ tự mới</string>
-    <string name="playlist_reordered">Đã lưu thứ tự danh sách phát</string>
-    <string name="save_order">Lưu</string>
     <string name="reset_to_default">Đặt lại về mặc định</string>
     <string name="rich_presence_footer">Hiển thị những gì bạn đang nghe trên hồ sơ Discord của bạn.</string>
     <string name="save_name">Lưu tên</string>
     <string name="saved_to_downloads">Đã lưu vào mục Tải xuống</string>
-    <string name="saved_to_youtube_music_account">Đã lưu vào tài khoản YouTube Music của bạn</string>
+    <string name="saved_to_your_server">Đã lưu vào máy chủ của bạn</string>
     <string name="scrobble_delay">Độ trễ scrobble</string>
     <string name="scrobble_delay_subtitle">Thời gian bài hát phát được bao lâu thì scrobble</string>
     <string name="scrobble_timing">Thời điểm scrobble</string>
@@ -707,8 +692,6 @@
     <string name="swipe_plays_next">Vuốt bài hát để phát tiếp theo</string>
     <string name="swipe_adds_to_queue">Khi tắt, vuốt sẽ thêm bài hát vào cuối hàng đợi</string>
     <string name="import_backup_warning">Thao tác này sẽ thay thế cài đặt và lịch sử nghe trên thiết bị bằng nội dung của tệp sao lưu. Hãy xuất dữ liệu hiện tại trước nếu bạn muốn giữ lại.</string>
-    <string name="youtube_music_account">Tài khoản YouTube Music</string>
-    <string name="tap_to_sign_in_google">Nhấn để đăng nhập bằng Google</string>
     <string name="export_succeeded">Đã xuất cài đặt và %1$s</string>
     <string name="export_failed">Xuất dữ liệu thất bại: %1$s</string>
     <string name="import_succeeded">Đã nhập %1$s từ v%2$s</string>
@@ -724,28 +707,12 @@
     <string name="this_month">Tháng này</string>
     <string name="this_year">Năm nay</string>
     <string name="all_time">Tất cả thời gian</string>
-    <string name="switch_account">Chuyển đổi tài khoản</string>
-    <string name="accounts">Tài khoản</string>
     <string name="profiles">Hồ sơ</string>
-    <string name="personal">Cá nhân</string>
-    <string name="brand_account">Tài khoản thương hiệu</string>
-    <string name="add_account">Thêm tài khoản</string>
-    <string name="manage_accounts">Quản lý tài khoản</string>
     <string name="current_account">Tài khoản hiện tại</string>
     <string name="current_profile">Hồ sơ hiện tại</string>
-    <string name="selected_account">Tài khoản đã chọn</string>
-    <string name="listen_as">Nghe dưới danh nghĩa</string>
-    <string name="default_youtube_profile">Hồ sơ mặc định của YouTube Music</string>
-    <string name="account_profiles_help">Một tài khoản Google có thể có hồ sơ Cá nhân và Thương hiệu. Mỗi hồ sơ có thư viện, lượt thích và lịch sử riêng.</string>
-    <string name="choose_profile">Chọn một hồ sơ</string>
-    <string name="use_this_profile">Sử dụng hồ sơ này</string>
-    <string name="switch_profile_hint">Chuyển đổi bằng ảnh đại diện, sau đó sử dụng hồ sơ này.</string>
-    <string name="profile_unavailable">Chưa có hồ sơ đã đăng nhập nào trên trang này.</string>
     <string name="export_compatible_downloads">Xuất bản tải xuống tương thích</string>
     <string name="sync_downloaded_playlists">Luôn cập nhật danh sách phát</string>
     <string name="sync_downloaded_playlists_subtitle">Kiểm tra hai lần mỗi ngày và tải các bài hát mới trong danh sách phát đã tải</string>
-    <string name="download_liked_songs">Tải xuống bài hát đã thích</string>
-    <string name="download_liked_songs_subtitle">Tải xuống nhạc đã thích và mọi bài hát bạn thích từ giờ trở đi</string>
     <string name="playlist_sync_ask_title">Bài hát mới trong %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">Nhấn để tải xuống</string>
     <string name="playlist_sync_done_title">Đã thêm vào %1$s: %2$d</string>
@@ -819,9 +786,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -831,13 +796,9 @@
 
     <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
 
     <string name="auto_empty_offline_title">No offline songs</string>
 
@@ -1031,7 +992,6 @@
 
 
 
-    <string name="shared_link">Shared link</string>
 
     <string name="song_will_play_next">Song will play next</string>
 
@@ -1053,7 +1013,6 @@
 
     <string name="listen_together_in_party">In a party · %1$s</string>
 
-    <string name="listen_together_sign_in_footer">Listening together needs an account, so everyone in the party can see who else is in it.</string>
 
     <string name="listen_together_server">Party server</string>
 
@@ -1242,20 +1201,7 @@
     <string name="spotify_disconnect">Ngắt kết nối</string>
     <string name="spotify_empty_playlists">Không có danh sách phát nào trên tài khoản này</string>
     <string name="spotify_empty_tracks">Danh sách phát này không có bài hát</string>
-    <string name="spotify_import_button">Nhập</string>
-    <string name="spotify_import_description">Dán liên kết danh sách phát công khai. Bài hát được đối chiếu trên YouTube Music.</string>
-    <string name="spotify_import_description_local">Dán liên kết danh sách phát công khai. Bài hát được đối chiếu trên YouTube Music và lưu trên thiết bị này.</string>
-    <string name="spotify_import_done">Đã nhập ‘%1$s’</string>
     <string name="spotify_import_empty_playlist">Không có bài hát trong danh sách phát này</string>
-    <string name="spotify_import_failed">Không thể nhập danh sách phát: %1$s</string>
-    <string name="spotify_import_fetching">Đang đọc danh sách phát Spotify…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Đó không phải liên kết danh sách phát Spotify.</string>
-    <string name="spotify_import_local_fallback">Không tạo được trên YouTube Music, nên ‘%1$s’ đã được lưu trên thiết bị này.</string>
-    <string name="spotify_import_matching">Đang đối chiếu bài hát %1$d / %2$d</string>
-    <string name="spotify_import_none">Không tìm thấy bài hát nào trong số đó trên YouTube Music.</string>
-    <string name="spotify_import_title">Nhập danh sách phát Spotify</string>
-    <string name="spotify_import_unmatched">%1$d bài hát không tìm thấy trên YouTube Music</string>
     <string name="spotify_library_subtitle">Danh sách phát Spotify của bạn</string>
     <string name="spotify_sign_in">Đăng nhập bằng Spotify</string>
     <string name="spotify_use_spdc_token">Dùng token sp_dc</string>
@@ -1324,7 +1270,6 @@
     <string name="song_info_unavailable">Không có thông tin</string>
     <string name="song_info_error">Không thể tải một số thông tin.</string>
     <string name="song_info_retry">Thử lại</string>
-    <string name="opened_file">Tệp đã mở</string>
     <string name="folders">Thư mục</string>
     <string name="folder">Thư mục</string>
     <string name="no_local_folders">Không có thư mục nào chứa nhạc</string>
@@ -1337,7 +1282,6 @@
     <string name="progressive_blur">Làm mờ dần</string>
     <string name="glass_performance">Hiệu năng kính tốt hơn</string>
     <string name="remove_from_history">Xóa khỏi lịch sử</string>
-    <string name="remove_from_history_failed">Không thể xóa khỏi lịch sử</string>
     <string name="addon_blocked_title">Không thể phát bài hát này</string>
     <string name="addon_blocked_quality">Chất lượng âm thanh khi dùng %1$s đang đặt là %2$s. Bài hát từ %3$s chỉ phát ở Lossless — hãy đổi trong Cài đặt → Chất lượng âm thanh để phát bài này.</string>
     <string name="addon_blocked_watch">Nhạc đang phát qua đồng hồ của bạn, vốn giới hạn âm thanh dưới Lossless. Bài hát từ %1$s sẽ phát lại khi điện thoại lấy lại quyền phát nhạc.</string>

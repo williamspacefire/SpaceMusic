@@ -27,8 +27,7 @@ import java.util.Locale
  *   │art │  Artist                 <- state
  *   └────┘  Hi-Res Lossless · FLAC · 4608 kbps · 24-bit · 96 kHz
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
- *   [ Listen on YouTube Music ]    <- button 1
- *   [ Visit BitChord           ]   <- button 2
+ *   [ Visit BitChord           ]
  * ```
  */
 class DiscordRPC(
@@ -61,8 +60,6 @@ class DiscordRPC(
         playbackSpeed: Float = 1.0f,
         useDetails: Boolean = false,
         status: String = "online",
-        button1Text: String = "",
-        button1Visible: Boolean = true,
         button2Text: String = "",
         button2Visible: Boolean = true,
         activityType: String = "listening",
@@ -84,13 +81,6 @@ class DiscordRPC(
         val adjustedRemainingDuration = (remainingDuration / playbackSpeed).toLong()
 
         val buttonsList = mutableListOf<Pair<String, String>>()
-        if (button1Visible) {
-            val resolvedText = resolveVariables(
-                button1Text.ifEmpty { DEFAULT_BUTTON_1 },
-                song,
-            )
-            buttonsList.add(resolvedText to watchUrl(song))
-        }
         if (button2Visible) {
             val resolvedText = resolveVariables(
                 button2Text.ifEmpty { DEFAULT_BUTTON_2 },
@@ -155,7 +145,6 @@ class DiscordRPC(
     companion object {
         const val PROJECT_URL = "https://github.com/kushagrasinghx/BitChord"
 
-        const val DEFAULT_BUTTON_1 = "Listen on YouTube Music"
         const val DEFAULT_BUTTON_2 = "Visit BitChord"
 
         /** Discord draws the sleeve at roughly 96dp; 480px covers it on any density. */

@@ -144,43 +144,6 @@ fun LazyListScope.songListSkeleton(
     }
 }
 
-/** Reserved at the top of Play while Recents loads. */
-fun LazyListScope.recentlyPlayedSkeleton() {
-    item(key = "skeleton:recently-played") {
-        Column(Modifier.padding(bottom = 26.dp)) {
-            RecentsHeaderSkeleton()
-            BoxWithConstraints {
-                val columnWidth = trackColumnWidth(maxWidth)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    userScrollEnabled = false,
-                ) {
-                    item {
-                        Column(Modifier.width(columnWidth)) {
-                            repeat(4) { index -> CompactSongRowSkeleton(index) }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Recents heading placeholder. */
-@Composable
-private fun RecentsHeaderSkeleton() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) {
-            SkeletonLine(fraction = TitleWidths.first() * 0.7f, height = 18.dp)
-        }
-    }
-}
 
 /**
  * The compact carousel of square cards.

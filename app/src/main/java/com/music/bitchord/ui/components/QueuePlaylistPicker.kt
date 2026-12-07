@@ -100,7 +100,7 @@ fun QueuePlaylistPicker(
                 }
             }
         },
-        onCreate = { title, privacy ->
+        onCreate = { title ->
             if (!submitted && !finished) {
                 submitted = true
                 when {
@@ -112,7 +112,7 @@ fun QueuePlaylistPicker(
                         if (created) complete(distinct, compatible.size - distinct, 0)
                         else complete(0, 0, compatible.size)
                     }
-                    else -> viewModel.createPlaylist(title, privacy, compatible, complete)
+                    else -> viewModel.createPlaylist(title, compatible, complete)
                 }
             }
         },

@@ -149,8 +149,6 @@ private fun topPickWidth(available: Dp): Dp = minOf(available * TOP_PICK_FRACTIO
 @Composable
 internal fun TopPicksShelf(
     picks: List<TopPick>,
-    /** The account's name, for "Kushagra's Station". Null shows "Your Station". */
-    listenerName: String?,
     /** The card, and the title it was showing — the station's name for the queue. */
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
@@ -184,7 +182,6 @@ internal fun TopPicksShelf(
                         ) {
                             TopPickCard(
                                 pick = pick,
-                                listenerName = listenerName,
                                 onClick = onClick,
                                 onLongPress = onLongPress?.takeIf { pick.kind == TopPickKind.LATEST_RELEASE },
                                 modifier = Modifier.width(cardWidth),
@@ -225,7 +222,7 @@ fun LazyListScope.topPicksSkeleton() {
 private class CardText(val eyebrow: String, val title: String, val subtitle: String)
 
 @Composable
-private fun cardText(pick: TopPick, listenerName: String?): CardText {
+private fun cardText(pick: TopPick): CardText {
     val artist = pick.artistName.orEmpty()
     return when (pick.kind) {
         TopPickKind.LATEST_RELEASE -> CardText(
@@ -235,9 +232,7 @@ private fun cardText(pick: TopPick, listenerName: String?): CardText {
         )
         TopPickKind.PERSONAL_STATION -> CardText(
             eyebrow = stringResource(Res.string.top_pick_made_for_you),
-            title = listenerName?.substringBefore(' ')?.takeIf { it.isNotBlank() }
-                ?.let { stringResource(Res.string.top_pick_named_station, it) }
-                ?: stringResource(Res.string.top_pick_your_station),
+            title = stringResource(Res.string.top_pick_your_station),
             subtitle = "",
         )
         TopPickKind.MOOD -> {
@@ -275,12 +270,11 @@ private fun cardText(pick: TopPick, listenerName: String?): CardText {
 @Composable
 private fun TopPickCard(
     pick: TopPick,
-    listenerName: String?,
     onClick: (TopPick, String) -> Unit,
     onLongPress: ((TopPick) -> Unit)?,
     modifier: Modifier,
 ) {
-    val text = cardText(pick, listenerName)
+    val text = cardText(pick)
     val longPress = onLongPress?.let { { it(pick) } }
     Box(
         modifier = modifier

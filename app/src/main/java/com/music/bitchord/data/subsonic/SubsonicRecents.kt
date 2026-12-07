@@ -56,6 +56,18 @@ object SubsonicRecents {
         _changed.value += 1
     }
 
+    /** Takes [videoId] back out of the record — a play withdrawn. */
+    @Synchronized
+    fun remove(videoId: String) {
+        if (!::prefs.isInitialized) return
+        val current = ids()
+        if (videoId !in current) return
+        prefs.edit()
+            .putString(KEY, json.encodeToString(ListSerializer(String.serializer()), current - videoId))
+            .apply()
+        _changed.value += 1
+    }
+
     /** The remembered track ids, the latest play first. */
     @Synchronized
     fun ids(): List<String> {

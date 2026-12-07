@@ -129,7 +129,6 @@
     <string name="wired_headphones">Wired headphones</string>
     <string name="usb_audio">USB audio</string>
     <string name="hdmi_output">HDMI</string>
-    <string name="personal_phone">%1$s’s Phone</string>
     <string name="this_phone">This phone</string>
     <string name="albums">Albümler</string>
     <string name="artists">Sanatçılar</string>
@@ -140,7 +139,6 @@
     <string name="downloaded">İndirildi</string>
     <string name="explore">Keşfet</string>
     <string name="library">Kitaplık</string>
-    <string name="library_sign_in_description">Beğendiğin şarkıları, çalma listelerini ve YouTube Music geçmişini görmek için Google hesabınla giriş yap.</string>
     <string name="new_playlist">Yeni çalma listesi</string>
     <string name="on_device">Cihazda</string>
     <string name="personalized_recommendations">Size özel öneriler alın</string>
@@ -154,7 +152,7 @@
     <string name="recent_searches">Son aramalar</string>
     <string name="replay_subtitle">En çok dinlediğin şarkılar, sanatçılar, albümler ve türler</string>
     <string name="retry">Yeniden dene</string>
-    <string name="saved_to_youtube_music">YouTube Music\'e kaydedildi</string>
+    <string name="saved_to_your_server">Sunucunuza kaydedildi</string>
     <string name="search">Ara</string>
     <string name="search_empty">YouTube Music\'te milyonlarca şarkı arayın.</string>
     <string name="search_hint">Sanatçılar, Şarkılar, Sözler ve Daha Fazlası</string>
@@ -193,8 +191,6 @@
     <string name="your_listening_experience">Dinleme deneyimin</string>
     <string name="default_replay_holder">BitChord dinleyicisi</string>
     <string name="member_since">Üyelik başlangıcı</string>
-    <string name="import_spotify">Spotify’den içe aktar</string>
-    <string name="import_spotify_subtitle">Bir çalma listesi bağlantısından</string>
     <string name="search_library_empty">Yerel Müzik klasörünüzdeki şarkıları arar.</string>
     <string name="search_library_hint">Şarkılar, Sanatçılar ve Albümler</string>
     <string name="search_library_no_results">Yerel Müzik’te “%1$s” ile eşleşen bir şey yok.</string>

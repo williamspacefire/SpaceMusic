@@ -33,11 +33,8 @@
     <string name="on_device">ในอุปกรณ์</string>
     <string name="playlists">เพลย์ลิสต์</string>
     <string name="new_playlist">เพลย์ลิสต์ใหม่</string>
-    <string name="saved_to_youtube_music">บันทึกลง YouTube Music แล้ว</string>
     <string name="sign_in">ลงชื่อเข้าใช้</string>
-    <string name="sign_out">ออกจากระบบ</string>
     <string name="signed_in">ลงชื่อเข้าใช้แล้ว</string>
-    <string name="not_signed_in">ยังไม่ได้ลงชื่อเข้าใช้</string>
     <string name="retry">ลองใหม่</string>
     <string name="shuffle">สุ่มเล่น</string>
     <string name="more">เพิ่มเติม</string>
@@ -46,7 +43,6 @@
     <string name="remove_from_library">นำออกจากคลังเพลง</string>
     <string name="download_all">ดาวน์โหลดทั้งหมด</string>
     <string name="top_songs">เพลงยอดนิยม</string>
-    <string name="suggested">แนะนำ</string>
     <string name="song_count">%1$d เพลง</string>
     <plurals name="song_count_plural">
         <item quantity="other">%1$d เพลง</item>
@@ -88,8 +84,7 @@
     <string name="testing">กำลังทดสอบ…</string>
     <string name="connected">เชื่อมต่อแล้ว</string>
     <string name="account_integrations">บัญชีและการเชื่อมต่อ</string>
-    <string name="youtube_premium_audio">เสียง YouTube Premium</string>
-    <string name="youtube_premium_audio_subtitle">ฉันมี Premium: สตรีม Opus คุณภาพสูงกว่า ~256 kbps แทน 160 kbps มาตรฐาน</string>
+    <string name="account_integrations_subtitle">สกรอบเบิลง Discord และ Spotify</string>
     <string name="account_scrobbling">บัญชีและการสโครบเบิล</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">การสโครบเบิล</string>
@@ -118,7 +113,6 @@
     <string name="open_releases_page">เปิดหน้าเวอร์ชันที่เผยแพร่</string>
     <string name="whats_new">มีอะไรใหม่</string>
     <string name="log_copied">คัดลอกล็อกแล้ว · %1$d บรรทัด</string>
-    <string name="sign_in_youtube_music">ลงชื่อเข้าใช้ YouTube Music</string>
     <string name="choose_a_channel">เลือกช่อง</string>
     <string name="channel_session_unavailable">ยังไม่มีเซสชันในหน้านี้ — เปิด YouTube Music ก่อน</string>
     <string name="channel_switch_instructions">สลับด้วยรูปโปรไฟล์ แล้วแตะใช้ช่องนี้</string>
@@ -303,7 +297,6 @@
     <string name="connected_presence_off">เชื่อมต่อแล้ว ปิดการแสดงสถานะ</string>
     <string name="copy_log">คัดลอกล็อก</string>
     <string name="couldnt_find">หา %1$s ไม่พบ</string>
-    <string name="couldnt_open_link">เปิดลิงก์นั้นไม่ได้</string>
     <string name="create_playlist">สร้างเพลย์ลิสต์</string>
     <string name="customize_card">ปรับแต่งการ์ด</string>
     <string name="customize_card_subtitle">สถานะ ข้อความ และปุ่มทั้งสอง</string>
@@ -312,7 +305,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">บัญชี Discord</string>
     <string name="discord_button_variables">{song_name}, {artist_name} และ {album_name} จะถูกแทนที่ด้วยข้อมูลแทร็กปัจจุบัน</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} และ {album_name} จะถูกแทนที่ด้วยข้อมูลแทร็ก ปุ่มแรกเปิดเพลงบน YouTube Music ส่วนปุ่มที่สองเปิดโปรเจกต์นี้</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} และ {album_name} จะถูกแทนที่ด้วยข้อมูลแทร็ก ปุ่มเปิดโปรเจกต์นี้</string>
     <string name="discord_presence_footer">การ์ดจะอัปเดตเมื่อแทร็ก ตำแหน่ง หรือสถานะการเล่นเปลี่ยนไป และจะล้างเมื่อหยุดเล่น</string>
     <string name="discord_show_audio_quality">แสดงคุณภาพเสียง</string>
     <string name="discord_show_audio_quality_subtitle">ข้อมูล Hi-Res, Lossless และ Dolby บนการ์ดสถานะ</string>
@@ -321,7 +314,6 @@
     <string name="discord_token_description">วางโทเคนบัญชี Discord ของคุณ โทเคนจะถูกเข้ารหัสไว้ในอุปกรณ์นี้และส่งไปยัง Discord เท่านั้น</string>
     <string name="discord_token_rejected">Discord ปฏิเสธโทเคนนั้น</string>
     <string name="discord_token_warning">Discord ไม่มี API ให้แอปตั้งค่าสถานะของคุณ ฟีเจอร์นี้จึงลงชื่อเข้าใช้ในนามบัญชีของคุณและใช้โปรโตคอลของ Discord โทเคนของคุณจะถูกเข้ารหัสไว้ในอุปกรณ์นี้และส่งไปยัง Discord เท่านั้น แต่มันให้สิทธิ์เข้าถึงบัญชีทั้งหมดของคุณ และการทำงานอัตโนมัติกับบัญชีถือเป็นการละเมิดข้อกำหนดของ Discord ใช้ฟีเจอร์นี้เฉพาะเมื่อคุณยอมรับความเสี่ยงนี้</string>
-    <string name="dislike">ไม่ชอบ</string>
     <string name="done">เสร็จสิ้น</string>
     <string name="download">ดาวน์โหลด</string>
     <string name="download_quality_dialog_subtitle">สำหรับไฟล์ที่เก็บไว้ในอุปกรณ์นี้</string>
@@ -331,7 +323,6 @@
     <string name="enter_token_instead">ป้อนโทเคนแทน</string>
     <string name="enter_token_instead_subtitle">ใช้วิธีนี้หากหน้าเข้าสู่ระบบโหลดไม่ขึ้น</string>
     <string name="enter_token_to_enable">ป้อนโทเคนเพื่อเปิดใช้งาน</string>
-    <string name="first_button">ปุ่มแรก</string>
     <string name="got_it">เข้าใจแล้ว</string>
     <string name="pause">หยุดชั่วคราว</string>
     <string name="shuffle_on">เปิดสุ่มเล่น</string>
@@ -358,7 +349,6 @@
     <string name="nothing_to_explore">ยังไม่มีอะไรให้สำรวจตอนนี้</string>
     <string name="no_youtube_music_results">ไม่มีผลลัพธ์จาก YouTube Music</string>
     <string name="library_empty">ยังไม่มีอะไรในคลังเพลงของคุณ</string>
-    <string name="history_sign_in_required">ลงชื่อเข้าใช้เพื่อดูสิ่งที่คุณเคยฟัง</string>
     <string name="history_empty">ยังไม่มีการเล่นเพลง</string>
     <string name="no_results">ไม่มีผลลัพธ์</string>
     <string name="downloaded_playlist_empty">ไม่มีเพลงจากเพลย์ลิสต์นี้เหลืออยู่ในอุปกรณ์นี้</string>
@@ -383,7 +373,6 @@
         <item quantity="other">ดาวน์โหลดครบทั้ง %1$d เพลงแล้ว</item>
     </plurals>
     <string name="your_playlists">เพลย์ลิสต์ของคุณ</string>
-    <string name="who_can_see_it">ใครสามารถดูได้บ้าง</string>
     <string name="about_artist">เกี่ยวกับศิลปิน</string>
     <string name="about_album">เกี่ยวกับอัลบั้ม</string>
     <string name="nothing_matches">ไม่มีอะไรตรงกับ “%1$s”</string>
@@ -446,14 +435,11 @@
     <string name="remove_from_playlist">นำออกจากเพลย์ลิสต์นี้</string>
     <string name="rename_playlist">เปลี่ยนชื่อเพลย์ลิสต์</string>
     <string name="reorder_songs">จัดลำดับเพลงใหม่</string>
-    <string name="reorder_failed">ไม่สามารถบันทึกลำดับใหม่ได้</string>
-    <string name="playlist_reordered">บันทึกลำดับเพลย์ลิสต์แล้ว</string>
-    <string name="save_order">บันทึก</string>
     <string name="reset_to_default">รีเซ็ตเป็นค่าเริ่มต้น</string>
     <string name="rich_presence_footer">แสดงสิ่งที่คุณกำลังเล่นบนโปรไฟล์ Discord ของคุณ</string>
     <string name="save_name">บันทึกชื่อ</string>
     <string name="saved_to_downloads">บันทึกลงการดาวน์โหลดแล้ว</string>
-    <string name="saved_to_youtube_music_account">บันทึกลงบัญชี YouTube Music ของคุณแล้ว</string>
+    <string name="saved_to_your_server">บันทึกลงเซิร์ฟเวอร์ของคุณแล้ว</string>
     <string name="scrobble_delay">ความล่าช้าในการสโครบเบิล</string>
     <string name="scrobble_delay_subtitle">เล่นเพลงไปถึงจุดไหนแล้วจึงสโครบเบิล</string>
     <string name="scrobble_timing">จังหวะเวลาสโครบเบิล</string>
@@ -677,8 +663,6 @@
     <string name="swipe_plays_next">การปัดเพลงจะเล่นเพลงนั้นต่อไป</string>
     <string name="swipe_adds_to_queue">เมื่อปิด การปัดจะเพิ่มเพลงไปที่ท้ายคิวแทน</string>
     <string name="import_backup_warning">การดำเนินการนี้จะแทนที่การตั้งค่าและประวัติการฟังของอุปกรณ์นี้ด้วยเนื้อหาในไฟล์ ส่งออกข้อมูลปัจจุบันก่อนหากต้องการเก็บไว้</string>
-    <string name="youtube_music_account">บัญชี YouTube Music</string>
-    <string name="tap_to_sign_in_google">แตะเพื่อลงชื่อเข้าใช้ด้วย Google</string>
     <string name="export_succeeded">ส่งออกการตั้งค่าและ %1$s แล้ว</string>
     <string name="export_failed">ส่งออกไม่สำเร็จ: %1$s</string>
     <string name="import_succeeded">นำเข้า %1$s จาก v%2$s แล้ว</string>
@@ -694,29 +678,14 @@
     <string name="this_month">เดือนนี้</string>
     <string name="this_year">ปีนี้</string>
     <string name="all_time">ตลอดเวลา</string>
-    <string name="switch_account">สลับบัญชี</string>
-    <string name="accounts">บัญชี</string>
     <string name="profiles">โปรไฟล์</string>
-    <string name="personal">ส่วนตัว</string>
-    <string name="brand_account">บัญชีแบรนด์</string>
-    <string name="add_account">เพิ่มบัญชี</string>
-    <string name="manage_accounts">จัดการบัญชี</string>
     <string name="current_account">บัญชีปัจจุบัน</string>
     <string name="current_profile">โปรไฟล์ปัจจุบัน</string>
-    <string name="selected_account">บัญชีที่เลือก</string>
-    <string name="listen_as">ฟังในฐานะ</string>
-    <string name="default_youtube_profile">โปรไฟล์เริ่มต้นของ YouTube Music</string>
-    <string name="account_profiles_help">บัญชี Google หนึ่งบัญชีสามารถมีโปรไฟล์ส่วนตัวและโปรไฟล์แบรนด์ได้ แต่ละโปรไฟล์มีคลังเพลง เพลงที่ถูกใจ และประวัติของตัวเอง</string>
-    <string name="choose_profile">เลือกโปรไฟล์</string>
-    <string name="use_this_profile">ใช้โปรไฟล์นี้</string>
-    <string name="switch_profile_hint">สลับโดยใช้รูปโปรไฟล์ แล้วใช้โปรไฟล์นี้</string>
-    <string name="profile_unavailable">ยังไม่มีโปรไฟล์ที่ลงชื่อเข้าใช้ในหน้านี้</string>
 
     <!-- Listen together -->
     <string name="listen_together">ฟังด้วยกัน</string>
     <string name="listen_together_subtitle">แชร์รหัสแล้วเล่นเพลงเดียวกันพร้อมกัน</string>
     <string name="listen_together_in_party">อยู่ในปาร์ตี้ · %1$s</string>
-    <string name="listen_together_sign_in_footer">การฟังด้วยกันต้องมีบัญชี เพื่อให้ทุกคนในปาร์ตี้เห็นว่ามีใครอยู่ด้วย</string>
     <string name="listen_together_server">เซิร์ฟเวอร์ปาร์ตี้</string>
     <string name="listen_together_server_online">ออนไลน์ · %1$d มิลลิวินาที</string>
     <string name="listen_together_server_online_fallback">ออนไลน์ (สำรองเริ่มต้น) · %1$d มิลลิวินาที</string>
@@ -826,9 +795,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -838,13 +805,9 @@
 
     <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
 
     <string name="auto_empty_offline_title">No offline songs</string>
 
@@ -856,7 +819,6 @@
 
     <string name="subscribe">Subscribe</string>
 
-    <string name="unsubscribe">Unsubscribe</string>
 
     <string name="settings_search_hint">Search settings</string>
 
@@ -1062,7 +1024,6 @@
 
 
 
-    <string name="shared_link">Shared link</string>
 
     <string name="song_will_play_next">Song will play next</string>
 
@@ -1109,8 +1070,6 @@
     <string name="export_compatible_downloads">Export compatible downloads</string>
     <string name="sync_downloaded_playlists">อัปเดตเพลย์ลิสต์อยู่เสมอ</string>
     <string name="sync_downloaded_playlists_subtitle">ตรวจสอบวันละสองครั้งและดาวน์โหลดเพลงใหม่ในเพลย์ลิสต์ที่ดาวน์โหลดไว้</string>
-    <string name="download_liked_songs">ดาวน์โหลดเพลงที่ชอบ</string>
-    <string name="download_liked_songs_subtitle">ดาวน์โหลดเพลงที่คุณชอบ และทุกเพลงที่คุณกดชอบนับจากนี้</string>
     <string name="playlist_sync_ask_title">เพลงใหม่ใน %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">แตะเพื่อดาวน์โหลด</string>
     <string name="playlist_sync_done_title">เพิ่มไปยัง %1$s แล้ว: %2$d</string>
@@ -1308,20 +1267,7 @@
     <string name="spotify_disconnect">ยกเลิกการเชื่อมต่อ</string>
     <string name="spotify_empty_playlists">ไม่มีเพลย์ลิสต์ในบัญชีนี้</string>
     <string name="spotify_empty_tracks">เพลย์ลิสต์นี้ไม่มีเพลง</string>
-    <string name="spotify_import_button">นำเข้า</string>
-    <string name="spotify_import_description">วางลิงก์เพลย์ลิสต์สาธารณะ เพลงจะถูกจับคู่บน YouTube Music</string>
-    <string name="spotify_import_description_local">วางลิงก์เพลย์ลิสต์สาธารณะ เพลงจะถูกจับคู่บน YouTube Music และบันทึกไว้ในเครื่องนี้</string>
-    <string name="spotify_import_done">นำเข้า ‘%1$s’ แล้ว</string>
     <string name="spotify_import_empty_playlist">ไม่มีเพลงในเพลย์ลิสต์นี้</string>
-    <string name="spotify_import_failed">นำเข้าเพลย์ลิสต์ไม่สำเร็จ: %1$s</string>
-    <string name="spotify_import_fetching">กำลังอ่านเพลย์ลิสต์ Spotify…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">นี่ไม่ใช่ลิงก์เพลย์ลิสต์ของ Spotify</string>
-    <string name="spotify_import_local_fallback">สร้างบน YouTube Music ไม่สำเร็จ จึงบันทึก ‘%1$s’ ไว้ในเครื่องนี้แทน</string>
-    <string name="spotify_import_matching">กำลังจับคู่เพลง %1$d จาก %2$d</string>
-    <string name="spotify_import_none">ไม่พบเพลงเหล่านั้นบน YouTube Music</string>
-    <string name="spotify_import_title">นำเข้าเพลย์ลิสต์จาก Spotify</string>
-    <string name="spotify_import_unmatched">ไม่พบเพลง %1$d เพลงบน YouTube Music</string>
     <string name="spotify_library_subtitle">เพลย์ลิสต์ Spotify ของคุณ</string>
     <string name="spotify_sign_in">ลงชื่อเข้าใช้ด้วย Spotify</string>
     <string name="spotify_use_spdc_token">ใช้โทเค็น sp_dc</string>
@@ -1390,7 +1336,6 @@
     <string name="song_info_unavailable">ไม่มีข้อมูล</string>
     <string name="song_info_error">ไม่สามารถโหลดข้อมูลบางส่วนได้</string>
     <string name="song_info_retry">ลองอีกครั้ง</string>
-    <string name="opened_file">ไฟล์ที่เปิด</string>
     <string name="folders">โฟลเดอร์</string>
     <string name="folder">โฟลเดอร์</string>
     <string name="no_local_folders">ไม่มีโฟลเดอร์ที่มีเพลง</string>
@@ -1403,7 +1348,6 @@
     <string name="progressive_blur">เบลอแบบไล่ระดับ</string>
     <string name="glass_performance">ประสิทธิภาพกระจกที่ดีขึ้น</string>
     <string name="remove_from_history">นำออกจากประวัติ</string>
-    <string name="remove_from_history_failed">นำออกจากประวัติไม่ได้</string>
     <string name="addon_blocked_title">เล่นเพลงนี้ไม่ได้</string>
     <string name="addon_blocked_quality">คุณภาพเสียงบน %1$s ตั้งไว้ที่ %2$s เพลงจาก %3$s เล่นได้เฉพาะแบบไม่สูญเสียคุณภาพ — เปลี่ยนได้ที่ การตั้งค่า → คุณภาพเสียง เพื่อเล่นเพลงนี้</string>
     <string name="addon_blocked_watch">เพลงกำลังเล่นผ่านนาฬิกาของคุณ ซึ่งจำกัดเสียงให้ต่ำกว่าแบบไม่สูญเสียคุณภาพ เพลงจาก %1$s จะเล่นได้อีกครั้งเมื่อโทรศัพท์กลับมาเล่นเพลง</string>

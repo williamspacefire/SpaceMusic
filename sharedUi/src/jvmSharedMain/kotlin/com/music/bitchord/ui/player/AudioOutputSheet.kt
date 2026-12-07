@@ -83,7 +83,6 @@ import kotlin.math.roundToInt
 @Composable
 internal fun AudioOutputSheet(
     hazeState: HazeState,
-    accountName: String?,
     onDismiss: () -> Unit,
     onOpenPipeline: () -> Unit,
     onOpenCast: () -> Unit,
@@ -112,7 +111,6 @@ internal fun AudioOutputSheet(
             outputs.forEach { device ->
                 OutputRow(
                     device = device,
-                    accountName = accountName,
                     onSelect = { PlayerPlatform.host.selectAudioOutput(device.id) },
                 )
             }
@@ -353,7 +351,6 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
 @Composable
 private fun OutputRow(
     device: AudioOutputDevice,
-    accountName: String?,
     onSelect: () -> Unit,
 ) {
     val haptics = rememberHaptics()
@@ -391,7 +388,7 @@ private fun OutputRow(
         Spacer(Modifier.width(13.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = outputLabel(device, accountName),
+                text = outputLabel(device),
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 ),

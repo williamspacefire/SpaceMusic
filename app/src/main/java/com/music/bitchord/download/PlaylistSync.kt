@@ -27,9 +27,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.music.bitchord.R
 import com.music.bitchord.data.DebugLog as Log
-import com.music.bitchord.data.LikeState
 import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import kotlinx.coroutines.CoroutineScope
@@ -44,15 +42,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Keeps the playlists downloaded whole in step with their online copies, while
- * [AppSettings.syncDownloadedPlaylists] is on, and the account's Liked Music
- * downloaded, while [AppSettings.downloadLikedSongs] is.
- *
- * Liked Music is filed as one more downloaded playlist, under
- * [YtMusicRepository.LIKED_MUSIC], so it reads back on the Downloads page like
- * any other. What sets it apart is that the setting stands in for the tap: the
- * first check fetches the whole of it without asking, and a like made in the
- * app brings a quick look at its newest page instead of waiting for the next
- * scheduled check.
+ * [AppSettings.syncDownloadedPlaylists] is on.
  *
  * What is new is worked out fresh on every check and nothing about it is stored
  * until it has been dealt with. That is what makes a check safe to lose at any
@@ -67,12 +57,10 @@ object PlaylistSync {
     private const val TAG = "BitChord"
     private const val PERIODIC_WORK = "playlist_sync"
     private const val ONE_OFF_WORK = "playlist_sync_now"
-    private const val LIKED_WORK = "liked_sync_soon"
     private const val PREFS = "bitchord_playlist_sync"
     private const val KEY_LAST_CHECK = "last_complete_check"
     private const val CHANNEL_ID = "playlist_updates"
     internal const val KEY_APPROVED = "approved"
-    internal const val KEY_LIKED_ONLY = "liked_only"
 
     /** Android batches this with whatever else is waking the phone in the last [FLEX_HOURS]. */
     private const val PERIOD_HOURS = 12L
@@ -84,22 +72,15 @@ object PlaylistSync {
     /** The most one playlist may fetch without being asked; about 1.7 GB of lossless. */
     internal const val ASK_ABOVE = 50
 
-    /**
-     * How long after a like the quick look waits. Each like restarts it, so a
-     * run of likes is one request rather than one each, and the rating has
-     * reached YouTube by the time its list is read.
-     */
-    private const val LIKED_SETTLE_SECONDS = 20L
-
     /** Between requests for pages and for playlists: none of this is in a hurry. */
     private const val PAUSE_MILLIS = 400L
 
     /** One check at a time, however many of the triggers fire together. */
     private val running = Mutex()
 
-    /** Whether either setting wants checks run at all. */
+    /** Whether the setting wants checks run at all. */
     private val enabled: Boolean
-        get() = AppSettings.syncDownloadedPlaylists.value || AppSettings.downloadLikedSongs.value
+        get() = AppSettings.syncDownloadedPlaylists.value
 
     /**
      * Follows the two settings and the Wi-Fi rule their schedule depends on.
@@ -112,38 +93,20 @@ object PlaylistSync {
         scope.launch {
             var was: Pair<Boolean, Boolean>? = null
             AppSettings.syncDownloadedPlaylists
-                .combine(AppSettings.downloadLikedSongs) { playlists, liked -> playlists to liked }
-                .combine(AppSettings.wifiOnlyDownloads) { settings, wifiOnly -> settings to wifiOnly }
+                .combine(AppSettings.wifiOnlyDownloads) { playlists, wifiOnly -> playlists to wifiOnly }
                 .distinctUntilChanged()
-                .collect { (settings, wifiOnly) ->
-                    val (playlists, liked) = settings
+                .collect { (playlists, wifiOnly) ->
                     val before = was
-                    if (playlists || liked) {
+                    if (playlists) {
                         schedule(app, wifiOnly, replace = before != null)
                         // Only a switch just turned on, not every launch with
-                        // one already on: the catch-up below handles those.
-                        val turnedOn = before != null &&
-                            ((playlists && !before.first) || (liked && !before.second))
-                        if (turnedOn) checkNow(app)
+                        // it already on: the catch-up below handles those.
+                        if (before != null && !before.first) checkNow(app)
                     } else if (before != null) {
                         cancel(app)
                     }
-                    was = settings
+                    was = playlists to wifiOnly
                 }
-        }
-        scope.launch {
-            // Anything that turns a song liked, from any surface: the player,
-            // a menu, the notification. A rating read off the library or a
-            // menu counts too, which costs one page at most and is how a like
-            // made on another device gets noticed while the app is open.
-            var before = LikeState.overrides.value
-            LikeState.overrides.collect { now ->
-                val newlyLiked = now.any { (id, status) ->
-                    status == LikeStatus.LIKE && before[id] != LikeStatus.LIKE
-                }
-                before = now
-                if (newlyLiked && AppSettings.downloadLikedSongs.value) checkLikedSoon(app)
-            }
         }
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
@@ -167,25 +130,10 @@ object PlaylistSync {
         WorkManager.getInstance(context).enqueueUniqueWork(ONE_OFF_WORK, policy, request)
     }
 
-    /**
-     * Queues a look at the newest page of Liked Music, where a new like lands,
-     * [LIKED_SETTLE_SECONDS] from now. Replaces one still waiting, so the
-     * wait restarts with every like.
-     */
-    private fun checkLikedSoon(context: Context) {
-        val request = OneTimeWorkRequestBuilder<PlaylistSyncWorker>()
-            .setConstraints(constraints(AppSettings.wifiOnlyDownloads.value))
-            .setInitialDelay(LIKED_SETTLE_SECONDS, TimeUnit.SECONDS)
-            .setInputData(workDataOf(KEY_LIKED_ONLY to true))
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(LIKED_WORK, ExistingWorkPolicy.REPLACE, request)
-    }
-
     internal fun cancel(context: Context) {
         val work = WorkManager.getInstance(context)
         work.cancelUniqueWork(PERIODIC_WORK)
         work.cancelUniqueWork(ONE_OFF_WORK)
-        work.cancelUniqueWork(LIKED_WORK)
     }
 
     private fun schedule(context: Context, wifiOnly: Boolean, replace: Boolean) {
@@ -216,23 +164,20 @@ object PlaylistSync {
     // ---- A check ------------------------------------------------------------
 
     /**
-     * Goes through every eligible playlist in turn, then Liked Music.
+     * Goes through every eligible playlist in turn.
      *
      * Only a check that read every playlist to its end is stamped as done, so
      * one that failed partway is due again the next time the app is opened.
-     *
-     * @param likedOnly the quick look after a like: the newest page of Liked
-     *   Music and nothing else. Never stamped, since it reads no whole list.
      */
-    internal suspend fun check(context: Context, approved: Boolean, likedOnly: Boolean = false) {
-        // An approval or a like waits its turn: the check already running may
-        // be past the part that would have covered it. Anything else would only
+    internal suspend fun check(context: Context, approved: Boolean) {
+        // An approval waits its turn: the check already running may be past
+        // the part that would have covered it. Anything else would only
         // repeat that check.
-        if (approved || likedOnly) running.lock() else if (!running.tryLock()) return
+        if (approved) running.lock() else if (!running.tryLock()) return
         try {
             if (!storageWritable(context)) return
             var whole = true
-            if (!likedOnly && AppSettings.syncDownloadedPlaylists.value) {
+            if (AppSettings.syncDownloadedPlaylists.value) {
                 for (id in Downloads.collections.value.keys) {
                     if (!AppSettings.syncDownloadedPlaylists.value || !AppSettings.downloadsAllowedNow) {
                         whole = false
@@ -240,8 +185,6 @@ object PlaylistSync {
                     }
                     val record = Downloads.collections.value[id] ?: continue
                     val browseId = syncableBrowseId(record) ?: continue
-                    // Its own pass below while that setting is on.
-                    if (browseId == YtMusicRepository.LIKED_MUSIC && AppSettings.downloadLikedSongs.value) continue
                     val listing = readWholePlaylist(
                         first = { YtMusicRepository.browseSongs(browseId) },
                         more = { YtMusicRepository.moreSongs(it) },
@@ -251,62 +194,13 @@ object PlaylistSync {
                     delay(PAUSE_MILLIS)
                 }
             }
-            if (AppSettings.downloadLikedSongs.value) {
-                if (!AppSettings.downloadsAllowedNow || !checkLiked(context, approved, likedOnly)) whole = false
-            }
-            if (whole && !likedOnly) prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+            if (whole) prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
         } finally {
             running.unlock()
         }
     }
 
     /**
-     * Brings the downloaded Liked Music up to date with the account's.
-     *
-     * With no record of it yet this is the first fill, which reads the whole
-     * list and fetches it without asking: turning the setting on was the ask.
-     * After that a [newestOnly] look reads one page, since a like always lands
-     * at the top, and leaves anything deeper to the scheduled whole check.
-     *
-     * Only ever adds, like the playlists: un-liking a song keeps its file.
-     *
-     * @return whether the list was read to its end.
-     */
-    private suspend fun checkLiked(context: Context, approved: Boolean, newestOnly: Boolean): Boolean {
-        val existing = Downloads.collections.value[YtMusicRepository.LIKED_MUSIC]
-        val listing = if (newestOnly && existing != null) {
-            val page = YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC).getOrNull()
-                ?: return false
-            Listing(page.songs.distinctBy { it.videoId }, complete = true, cover = page.header?.thumbnailUrl)
-        } else {
-            readWholePlaylist(
-                first = { YtMusicRepository.browseSongs(YtMusicRepository.LIKED_MUSIC) },
-                more = { YtMusicRepository.moreSongs(it) },
-            )
-        }
-        val record = existing ?: SavedCollection(
-            id = YtMusicRepository.LIKED_MUSIC,
-            title = context.getString(R.string.auto_liked),
-            thumbnailUrl = listing.cover,
-            playlist = true,
-        )
-        update(
-            context,
-            record,
-            listing,
-            approved = approved || existing == null,
-            create = existing == null,
-            // The download following each like is answer enough; a
-            // notification for every heart would be noise.
-            announce = !newestOnly,
-        )
-        return listing.complete
-    }
-
-    /**
-     * @param create write the record even though it is not on file, for the
-     *   first fill of Liked Music. Otherwise a record that has gone missing was
-     *   deleted meanwhile and is left gone.
      * @param announce post a notification saying how many arrived.
      */
     private suspend fun update(
@@ -314,7 +208,6 @@ object PlaylistSync {
         record: SavedCollection,
         listing: Listing,
         approved: Boolean,
-        create: Boolean = false,
         announce: Boolean = true,
     ) {
         val fresh = newTracks(listing.songs, record)
@@ -339,7 +232,8 @@ object PlaylistSync {
 
         // Read again: the listener may have deleted this download meanwhile, and
         // writing the record back would bring it back from the dead.
-        val current = Downloads.collections.value[record.id] ?: record.takeIf { create } ?: return
+        // A record that has gone missing was deleted meanwhile and is left gone.
+        val current = Downloads.collections.value[record.id] ?: return
         val order = listingToRecord(listing.songs, current, handled)
         Downloads.rememberCollection(
             DownloadTarget(
@@ -410,13 +304,16 @@ object PlaylistSync {
      * What a check looks at, under the id YouTube answers to: a playlist is
      * filed under whichever id it was downloaded from, with or without its `VL`.
      *
-     * Null for an album, and for the two kinds of playlist with no YouTube copy
-     * to compare against: Spotify's own and those imported to this device.
+     * Null for an album, for Liked Music — there is no account left to read
+     * the account's list from — and for the two kinds of playlist with no
+     * YouTube copy to compare against: Spotify's own and those imported to
+     * this device.
      */
     internal fun syncableBrowseId(record: SavedCollection): String? {
         val id = record.id
         return when {
             !record.playlist || ':' in id || id.startsWith("MP") -> null
+            id == YtMusicRepository.LIKED_MUSIC -> null
             id.startsWith("VL") -> id
             else -> "VL$id"
         }
@@ -488,14 +385,13 @@ object PlaylistSync {
 class PlaylistSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         // Turned off in a run of the app that died before it could cancel this.
-        if (!AppSettings.syncDownloadedPlaylists.value && !AppSettings.downloadLikedSongs.value) {
+        if (!AppSettings.syncDownloadedPlaylists.value) {
             PlaylistSync.cancel(applicationContext)
             return Result.success()
         }
         PlaylistSync.check(
             applicationContext,
             approved = inputData.getBoolean(PlaylistSync.KEY_APPROVED, false),
-            likedOnly = inputData.getBoolean(PlaylistSync.KEY_LIKED_ONLY, false),
         )
         // Never a retry: an incomplete check is due again when the app next
         // opens, and a playlist that has been deleted online would otherwise

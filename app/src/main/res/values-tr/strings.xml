@@ -34,11 +34,8 @@
     <string name="on_device">Cihazda</string>
     <string name="playlists">Çalma listeleri</string>
     <string name="new_playlist">Yeni çalma listesi</string>
-    <string name="saved_to_youtube_music">YouTube Music\'e kaydedildi</string>
     <string name="sign_in">Giriş yap</string>
-    <string name="sign_out">Çıkış yap</string>
     <string name="signed_in">Giriş yapıldı</string>
-    <string name="not_signed_in">Giriş yapılmadı</string>
     <string name="retry">Yeniden dene</string>
     <string name="shuffle">Karışık</string>
     <string name="more">Daha fazla</string>
@@ -47,7 +44,6 @@
     <string name="remove_from_library">Kitaplıktan kaldır</string>
     <string name="download_all">Tümünü indir</string>
     <string name="top_songs">En çok dinlenen şarkılar</string>
-    <string name="suggested">Önerilen</string>
     <string name="song_count">%1$d şarkı</string>
     <plurals name="song_count_plural">
         <item quantity="one">%1$d şarkı</item>
@@ -94,8 +90,7 @@
     <string name="testing">Test ediliyor…</string>
     <string name="connected">Bağlandı</string>
     <string name="account_integrations">Hesap ve entegrasyonlar</string>
-    <string name="youtube_premium_audio">YouTube Premium sesi</string>
-    <string name="youtube_premium_audio_subtitle">Premium\'um var: standart 160 kbps yerine daha yüksek kaliteli ~256 kbps Opus akışı</string>
+    <string name="account_integrations_subtitle">Scrobbling, Discord ve Spotify</string>
     <string name="account_scrobbling">Hesap ve scrobbling</string>
     <string name="rich_presence">Zengin varlık</string>
     <string name="scrobbling">Scrobbling</string>
@@ -124,7 +119,6 @@
     <string name="open_releases_page">Sürümler Sayfasını Aç</string>
     <string name="whats_new">Yenilikler</string>
     <string name="log_copied">Günlük kopyalandı · %1$d satır</string>
-    <string name="sign_in_youtube_music">YouTube Music\'e giriş yap</string>
     <string name="choose_a_channel">Bir kanal seç</string>
     <string name="channel_session_unavailable">Bu sayfada henüz oturum yok — önce YouTube Music\'i aç</string>
     <string name="channel_switch_instructions">Avatarla değiştir, sonra Bu kanalı kullan\'a dokun</string>
@@ -309,7 +303,6 @@
     <string name="connected_presence_off">Bağlandı, varlık kapalı</string>
     <string name="copy_log">Günlüğü kopyala</string>
     <string name="couldnt_find">%1$s bulunamadı</string>
-    <string name="couldnt_open_link">Bu bağlantı açılamadı</string>
     <string name="create_playlist">Çalma listesi oluştur</string>
     <string name="customize_card">Kartı özelleştir</string>
     <string name="customize_card_subtitle">Durum, metin ve her iki düğme</string>
@@ -318,7 +311,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord hesabı</string>
     <string name="discord_button_variables">{song_name}, {artist_name} ve {album_name} geçerli parçayla değiştirilir.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} ve {album_name} parçayla değiştirilir. İlk düğme şarkıyı YouTube Music\'te açar, ikincisi ise bu projeyi açar.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} ve {album_name} parçayla değiştirilir. Düğme bu projeyi açar.</string>
     <string name="discord_presence_footer">Parça, konum veya çalma durumu değiştiğinde kart güncellenir. Çalma durduğunda temizlenir.</string>
     <string name="discord_show_audio_quality">Ses kalitesini göster</string>
     <string name="discord_show_audio_quality_subtitle">Durum kartında Hi-Res, kayıpsız ve Dolby bilgileri</string>
@@ -327,7 +320,6 @@
     <string name="discord_token_description">Discord hesap belirtecinizi yapıştırın. Bu cihazda şifreli kalır ve yalnızca Discord\'a gönderilir.</string>
     <string name="discord_token_rejected">Discord bu belirteci reddetti.</string>
     <string name="discord_token_warning">Discord, uygulamaların varlığınızı ayarlamasına izin veren bir API sunmuyor, bu yüzden bu özellik hesabınız olarak giriş yapar ve Discord\'un protokolünü kullanır. Belirteciniz bu cihazda şifreli kalır ve yalnızca Discord\'a gönderilir. Tüm hesabınıza erişim sağlar ve hesap otomasyonu Discord\'un hizmet şartlarını ihlal eder. Yalnızca bu riski kabul ediyorsanız kullanın.</string>
-    <string name="dislike">Beğenme</string>
     <string name="done">Tamam</string>
     <string name="download">İndir</string>
     <string name="download_quality_dialog_subtitle">Bu cihazda tutulan dosyalar için</string>
@@ -337,7 +329,6 @@
     <string name="enter_token_instead">Bunun yerine bir belirteç girin</string>
     <string name="enter_token_instead_subtitle">Giriş sayfası yüklenmiyorsa bunu kullanın</string>
     <string name="enter_token_to_enable">Etkinleştirmek için bir belirteç girin</string>
-    <string name="first_button">İlk düğme</string>
     <string name="got_it">Anladım</string>
     <string name="pause">Duraklat</string>
     <string name="shuffle_on">Karışık çalma açık</string>
@@ -364,7 +355,6 @@
     <string name="nothing_to_explore">Şu anda keşfedilecek bir şey yok</string>
     <string name="no_youtube_music_results">YouTube Music\'ten sonuç yok</string>
     <string name="library_empty">Kitaplığında henüz bir şey yok</string>
-    <string name="history_sign_in_required">Ne dinlediğini görmek için giriş yap</string>
     <string name="history_empty">Henüz bir şey çalınmadı</string>
     <string name="no_results">Sonuç yok</string>
     <string name="downloaded_playlist_empty">Bu çalma listesinden bu cihazda hiçbir şey kalmadı</string>
@@ -394,7 +384,6 @@
         <item quantity="other">%1$d şarkının tümü indirildi</item>
     </plurals>
     <string name="your_playlists">Çalma listeleriniz</string>
-    <string name="who_can_see_it">Kimler görebilir</string>
     <string name="about_artist">Sanatçı hakkında</string>
     <string name="about_album">Albüm hakkında</string>
     <string name="nothing_matches">“%1$s” ile eşleşen bir şey yok</string>
@@ -461,14 +450,11 @@
     <string name="remove_from_playlist">Bu çalma listesinden kaldır</string>
     <string name="rename_playlist">Çalma listesini yeniden adlandır</string>
     <string name="reorder_songs">Şarkıları yeniden sırala</string>
-    <string name="reorder_failed">Yeni sıralama kaydedilemedi</string>
-    <string name="playlist_reordered">Çalma listesi sıralaması kaydedildi</string>
-    <string name="save_order">Kaydet</string>
     <string name="reset_to_default">Varsayılana sıfırla</string>
     <string name="rich_presence_footer">Discord profilinde ne çaldığını göster.</string>
     <string name="save_name">Adı kaydet</string>
     <string name="saved_to_downloads">İndirilenlere kaydedildi</string>
-    <string name="saved_to_youtube_music_account">YouTube Music hesabına kaydedildi</string>
+    <string name="saved_to_your_server">Sunucuna kaydedildi</string>
     <string name="scrobble_delay">Scrobble gecikmesi</string>
     <string name="scrobble_delay_subtitle">Bir şarkının ne kadarı çalındığında scrobble edileceği</string>
     <string name="scrobble_timing">Scrobble zamanlaması</string>
@@ -697,8 +683,6 @@
     <string name="swipe_plays_next">Bir şarkıyı kaydırmak onu sonraki olarak çalar</string>
     <string name="swipe_adds_to_queue">Kapalıyken kaydırmak şarkıyı sıranın sonuna ekler</string>
     <string name="import_backup_warning">Bu, dosyanın içeriğiyle bu cihazın ayarlarını ve dinleme geçmişini değiştirir. Korumak istiyorsan önce mevcut verileri dışa aktar.</string>
-    <string name="youtube_music_account">YouTube Music hesabı</string>
-    <string name="tap_to_sign_in_google">Google ile giriş yapmak için dokun</string>
     <string name="export_succeeded">Ayarlar ve %1$s dışa aktarıldı</string>
     <string name="export_failed">Dışa aktarma başarısız: %1$s</string>
     <string name="import_succeeded">v%2$s\'den %1$s içe aktarıldı</string>
@@ -715,29 +699,14 @@
     <string name="this_month">Bu ay</string>
     <string name="this_year">Bu yıl</string>
     <string name="all_time">Tüm zamanlar</string>
-    <string name="switch_account">Hesap değiştir</string>
-    <string name="accounts">Hesaplar</string>
     <string name="profiles">Profiller</string>
-    <string name="personal">Kişisel</string>
-    <string name="brand_account">Marka hesabı</string>
-    <string name="add_account">Hesap ekle</string>
-    <string name="manage_accounts">Hesapları yönet</string>
     <string name="current_account">Mevcut hesap</string>
     <string name="current_profile">Mevcut profil</string>
-    <string name="selected_account">Seçili hesap</string>
-    <string name="listen_as">Şu şekilde dinle</string>
-    <string name="default_youtube_profile">YouTube Music varsayılan profili</string>
-    <string name="account_profiles_help">Bir Google hesabının Kişisel ve Marka profilleri olabilir. Her birinin kendi kitaplığı, beğenileri ve geçmişi vardır.</string>
-    <string name="choose_profile">Bir profil seç</string>
-    <string name="use_this_profile">Bu profili kullan</string>
-    <string name="switch_profile_hint">Avatarı kullanarak değiştir, sonra bu profili kullan.</string>
-    <string name="profile_unavailable">Bu sayfada henüz giriş yapılmış bir profil yok.</string>
 
     <!-- Listen together -->
     <string name="listen_together">Birlikte dinle</string>
     <string name="listen_together_subtitle">Bir kod paylaş, aynı müziği aynı anda dinleyin</string>
     <string name="listen_together_in_party">Partide · %1$s</string>
-    <string name="listen_together_sign_in_footer">Birlikte dinlemek için hesap gerekir; böylece partideki herkes kimlerin olduğunu görür.</string>
     <string name="listen_together_server">Parti sunucusu</string>
     <string name="listen_together_server_online">Çevrimiçi · %1$d ms</string>
     <string name="listen_together_server_online_fallback">Çevrimiçi (varsayılan yedek) · %1$d ms</string>
@@ -876,8 +845,6 @@
     <string name="export_compatible_downloads">Uyumlu indirmeleri dışa aktar</string>
     <string name="sync_downloaded_playlists">Çalma listelerini güncel tut</string>
     <string name="sync_downloaded_playlists_subtitle">Günde iki kez kontrol eder ve indirilen çalma listelerine eklenen yeni şarkıları indirir</string>
-    <string name="download_liked_songs">Beğenilen şarkıları indir</string>
-    <string name="download_liked_songs_subtitle">Beğendiğin müzikleri ve bundan sonra beğendiğin her şarkıyı indirir</string>
     <string name="playlist_sync_ask_title">%1$s içinde yeni şarkılar: %2$d</string>
     <string name="playlist_sync_ask_text">İndirmek için dokunun</string>
     <string name="playlist_sync_done_title">%1$s listesine eklendi: %2$d</string>
@@ -1008,7 +975,6 @@
     <string name="sort_default">Varsayılan sıra</string>
     <string name="sort_track_number">Parça numarası</string>
 
-    <string name="unsubscribe">Abonelikten çık</string>
 
     <string name="upgrade_quality">Kaliteyi yükselt</string>
 
@@ -1025,9 +991,7 @@
 
     <string name="auto_liked">Beğenilen şarkılar</string>
 
-    <string name="auto_login_title">Telefonunuzda YouTube\'a giriş yapın</string>
 
-    <string name="auto_login_subtitle">Giriş yapmak için telefonunuzda BitChord\'u açın</string>
 
     <string name="auto_empty_recents_title">Son çalınan şarkı yok</string>
 
@@ -1037,13 +1001,9 @@
 
     <string name="auto_empty_quick_picks_subtitle">Bağlantınızı kontrol edip tekrar deneyin</string>
 
-    <string name="auto_empty_playlists_title">Kullanılabilir çalma listesi yok</string>
 
-    <string name="auto_empty_playlists_subtitle">Bağlantınızı kontrol edip tekrar deneyin</string>
 
-    <string name="auto_empty_liked_title">Beğenilen şarkı yok</string>
 
-    <string name="auto_empty_liked_subtitle">Bir şarkıyı buraya kaydetmek için kalbe dokunun</string>
 
     <string name="auto_empty_offline_title">Çevrimdışı şarkı yok</string>
 
@@ -1222,7 +1182,6 @@
 
 
 
-    <string name="shared_link">Paylaşılan bağlantı</string>
 
     <string name="song_will_play_next">Şarkı sonra çalacak</string>
 
@@ -1282,20 +1241,7 @@
     <string name="spotify_disconnect">Bağlantıyı kes</string>
     <string name="spotify_empty_playlists">Bu hesapta çalma listesi yok</string>
     <string name="spotify_empty_tracks">Bu çalma listesinde şarkı yok</string>
-    <string name="spotify_import_button">İçe aktar</string>
-    <string name="spotify_import_description">Herkese açık bir çalma listesi bağlantısı yapıştırın. Şarkılar YouTube Music’de eşleştirilir.</string>
-    <string name="spotify_import_description_local">Herkese açık bir çalma listesi bağlantısı yapıştırın. Şarkılar YouTube Music’de eşleştirilir ve bu cihaza kaydedilir.</string>
-    <string name="spotify_import_done">‘%1$s’ içe aktarıldı</string>
     <string name="spotify_import_empty_playlist">Bu çalma listesinde şarkı yok</string>
-    <string name="spotify_import_failed">Çalma listesi içe aktarılamadı: %1$s</string>
-    <string name="spotify_import_fetching">Spotify çalma listesi okunuyor…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Bu bir Spotify çalma listesi bağlantısı değil.</string>
-    <string name="spotify_import_local_fallback">YouTube Music’de oluşturulamadı, bu yüzden ‘%1$s’ bu cihaza kaydedildi.</string>
-    <string name="spotify_import_matching">Şarkılar eşleştiriliyor %1$d / %2$d</string>
-    <string name="spotify_import_none">Bu şarkılardan hiçbiri YouTube Music’de bulunamadı.</string>
-    <string name="spotify_import_title">Spotify çalma listesini içe aktar</string>
-    <string name="spotify_import_unmatched">%1$d şarkı YouTube Music’de bulunamadı</string>
     <string name="spotify_library_subtitle">Spotify çalma listeleriniz</string>
     <string name="spotify_sign_in">Spotify ile oturum aç</string>
     <string name="spotify_use_spdc_token">sp_dc token\'ı kullan</string>
@@ -1364,7 +1310,6 @@
     <string name="wear_os_code_hint">Eşleme kodu</string>
     <string name="wear_os_done">Bitti</string>
     <string name="signed_by">%1$s tarafından imzalandı</string>
-    <string name="opened_file">Açılan dosya</string>
     <string name="folders">Klasörler</string>
     <string name="folder">Klasör</string>
     <string name="no_local_folders">Müzik içeren klasör yok</string>
@@ -1377,7 +1322,6 @@
     <string name="progressive_blur">Kademeli bulanıklık</string>
     <string name="glass_performance">Cam için daha iyi performans</string>
     <string name="remove_from_history">Geçmişten kaldır</string>
-    <string name="remove_from_history_failed">Geçmişten kaldırılamadı</string>
     <string name="addon_blocked_title">Bu şarkı çalınamıyor</string>
     <string name="addon_blocked_quality">%1$s üzerindeki ses kalitesi %2$s olarak ayarlı. %3$s şarkıları yalnızca Kayıpsız çalar; bunu çalmak için Ayarlar → Ses kalitesi bölümünden değiştirin.</string>
     <string name="addon_blocked_watch">Müzik saatiniz üzerinden çalıyor ve saat sesi Kayıpsız kalitenin altında sınırlıyor. Telefonunuz müziği geri aldığında %1$s şarkıları yeniden çalar.</string>

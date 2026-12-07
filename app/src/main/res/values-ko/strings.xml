@@ -37,11 +37,8 @@
     <string name="on_device">기기 내</string>
     <string name="playlists">재생목록</string>
     <string name="new_playlist">새 재생목록</string>
-    <string name="saved_to_youtube_music">YouTube Music에 저장했습니다</string>
     <string name="sign_in">로그인</string>
-    <string name="sign_out">로그아웃</string>
     <string name="signed_in">로그인함</string>
-    <string name="not_signed_in">로그인하지 않음</string>
     <string name="retry">재시도</string>
     <string name="shuffle">셔플</string>
     <string name="more">더보기</string>
@@ -49,16 +46,10 @@
     <string name="auto_quick_picks">빠른 선곡</string>
     <string name="auto_recents">최근</string>
     <string name="auto_liked">좋아요 표시한 음악</string>
-    <string name="auto_login_title">폰에서 YouTube에 로그인하세요</string>
-    <string name="auto_login_subtitle">로그인하려면 폰에서 BitChord를 여세요</string>
     <string name="auto_empty_recents_title">최근 곡 없음</string>
     <string name="auto_empty_recents_subtitle">재생한 곡이 여기에 나타납니다</string>
     <string name="auto_empty_quick_picks_title">추천 없음</string>
     <string name="auto_empty_quick_picks_subtitle">연결을 확인하고 다시 시도하세요</string>
-    <string name="auto_empty_playlists_title">사용할 수 있는 재생목록 없음</string>
-    <string name="auto_empty_playlists_subtitle">연결을 확인하고 다시 시도하세요</string>
-    <string name="auto_empty_liked_title">좋아요 표시한 음악 없음</string>
-    <string name="auto_empty_liked_subtitle">곡에 하트를 눌러주면 여기에 저장됩니다</string>
     <string name="auto_empty_offline_title">오프라인 저장 음악 없음</string>
     <string name="auto_empty_offline_subtitle">폰에 다운로드한 음악을 여기에서 들을 수 있습니다</string>
     <string name="auto_unavailable_title">콘텐츠 이용 불가</string>
@@ -67,10 +58,8 @@
     <string name="add_to_library">라이브러리에 추가</string>
     <string name="remove_from_library">라이브러리에서 제거</string>
     <string name="subscribe">구독</string>
-    <string name="unsubscribe">구독 취소</string>
     <string name="download_all">모두 다운로드</string>
     <string name="top_songs">인기 음악</string>
-    <string name="suggested">추천</string>
     <string name="song_count">%1$d곡</string>
     <plurals name="song_count_plural">
         <item quantity="one">%1$d곡</item>
@@ -119,8 +108,7 @@
     <string name="testing">시험 중…</string>
     <string name="connected">연결됨</string>
     <string name="account_integrations">계정 및 연동</string>
-    <string name="youtube_premium_audio">YouTube Premium 오디오</string>
-    <string name="youtube_premium_audio_subtitle">Premium 사용 중: 기본 160kbps 대신 더 높은 음질의 약 256kbps Opus로 스트리밍</string>
+    <string name="account_integrations_subtitle">스코블링, Discord, Spotify</string>
     <string name="spotify">Spotify</string>
     <string name="spotify_connect_subtitle">로그인하여 재생목록을 불러오세요. 재생에는 YouTube Music을 사용합니다.</string>
     <string name="spotify_sign_in">Spotify에 로그인</string>
@@ -157,7 +145,6 @@
     <string name="open_releases_page">릴리스 페이지 열기</string>
     <string name="whats_new">새로운 기능</string>
     <string name="log_copied">로그 복사함 · %1$d줄</string>
-    <string name="sign_in_youtube_music">YouTube Music에 로그인</string>
     <string name="choose_a_channel">채널 선택</string>
     <string name="channel_session_unavailable">아직 이 페이지에 세션 없음 — 먼저 YouTube Music을 여세요</string>
     <string name="channel_switch_instructions">아바타를 골라 전환하고, 이 채널 사용 버튼을 누르세요</string>
@@ -447,7 +434,6 @@
     <string name="connected_presence_off">연결됨, 활동 공유 꺼짐</string>
     <string name="copy_log">로그 복사</string>
     <string name="couldnt_find">%1$s 찾을 수 없음</string>
-    <string name="couldnt_open_link">링크를 열 수 없음</string>
     <string name="create_playlist">재생목록 생성</string>
     <string name="customize_card">카드 맞춤 설정</string>
     <string name="customize_card_subtitle">상태, 단어, 버튼 2개 설정</string>
@@ -456,7 +442,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord 계정</string>
     <string name="discord_button_variables">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다. 첫 번째 버튼은 YouTube Music에서 곡을 열고, 두 번째 버튼은 이 프로젝트를 엽니다.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name}, {album_name}은 현재 곡의 정보로 교체됩니다. 버튼은 이 프로젝트를 엽니다.</string>
     <string name="discord_presence_footer">카드는 음악, 위치, 재생 상태가 바뀔 때 업데이트됩니다. 재생이 중지되면 카드를 지웁니다.</string>
     <string name="discord_show_audio_quality">오디오 품질 표시</string>
     <string name="discord_show_audio_quality_subtitle">활동 카드에 고품질, 무손실, Dolby 사양 표시</string>
@@ -465,7 +451,6 @@
     <string name="discord_token_description">Discord 계정의 토큰을 붙여넣으세요. 기기 내에서 암호화된 채로 유지되며 Discord로만 전송됩니다.</string>
     <string name="discord_token_rejected">Discord에서 이 토큰을 거부했습니다.</string>
     <string name="discord_token_warning">Discord에서는 앱에서 사용자의 활동 정보를 설정할 수 있도록 하는 API를 제공하지 않습니다. 따라서 본 기능은 사용자의 계정으로 직접 로그인하여 Discord 프로토콜을 사용합니다. 토큰은 이 기기 내에서 암호화된 채로 유지되며 Discord로만 전송됩니다. 이 방식을 사용하면 계정 전체의 접근 권한을 부여하게 되며, 계정 자동화는 Discord 서비스 약관을 위반하는 행위입니다. 위험을 감수할 수 있는 경우에만 사용하세요.</string>
-    <string name="dislike">싫어요</string>
     <string name="done">완료</string>
     <string name="download">다운로드</string>
     <string name="download_quality_dialog_subtitle">이 기기에 보관할 파일에 적용</string>
@@ -475,7 +460,6 @@
     <string name="enter_token_instead">대신 토큰을 입력하세요</string>
     <string name="enter_token_instead_subtitle">로그인 페이지를 불러올 수 없으면 이용하세요</string>
     <string name="enter_token_to_enable">켜려면 토큰을 입력하세요</string>
-    <string name="first_button">첫 번째 버튼</string>
     <string name="got_it">확인</string>
     <string name="pause">중지</string>
     <string name="shuffle_on">셔플 켬</string>
@@ -530,14 +514,12 @@
     <string name="downloading_progress">다운로드 · %1$d%%</string>
     <string name="starting">시작 중</string>
     <string name="start_radio">라디오 시작</string>
-    <string name="shared_link">공유 링크</string>
     <string name="radio_started">%1$s 라디오 시작함</string>
     <string name="saved_to_bitchord_folder">Music/BitChord에 저장 완료</string>
     <string name="nothing_downloading">다운로드 중인 항목 없음</string>
     <string name="nothing_to_explore">지금은 탐색할 항목 없음</string>
     <string name="no_youtube_music_results">YouTube Music 내 결과 없음</string>
     <string name="library_empty">아직 라이브러리에 아무것도 없음</string>
-    <string name="history_sign_in_required">로그인하여 무엇을 들었는지 확인하세요</string>
     <string name="history_empty">아직 재생한 항목 없음</string>
     <string name="no_results">결과 없음</string>
     <string name="downloaded_playlist_empty">이 재생목록의 음악 중 기기에 남은 것이 없음</string>
@@ -567,7 +549,6 @@
         <item quantity="other">%1$d곡 모두 다운로드 완료</item>
     </plurals>
     <string name="your_playlists">내 재생목록</string>
-    <string name="who_can_see_it">볼 수 있는 사람</string>
     <string name="about_artist">아티스트 정보</string>
     <string name="recent_album">최근 앨범</string>
     <string name="recent_single">최근 싱글</string>
@@ -651,14 +632,11 @@
     <string name="remove_from_playlist">이 재생목록에서 제거</string>
     <string name="rename_playlist">재생목록 이름 변경</string>
     <string name="reorder_songs">음악 순서 변경</string>
-    <string name="reorder_failed">새 순서를 저장할 수 없음</string>
-    <string name="playlist_reordered">재생목록 순서 저장함</string>
     <string name="reset_to_default">기본값으로 초기화</string>
     <string name="rich_presence_footer">Discord 프로필에 무엇을 재생하고 있는지 표시합니다.</string>
     <string name="save_name">이름 저장</string>
-    <string name="save_order">저장</string>
     <string name="saved_to_downloads">다운로드에 저장함</string>
-    <string name="saved_to_youtube_music_account">YouTube Music 계정에 저장함</string>
+    <string name="saved_to_your_server">서버에 저장됨</string>
     <string name="scrobble_delay">스크로블 지연</string>
     <string name="scrobble_delay_subtitle">스크로블을 시작할 곡 재생 시간입니다</string>
     <string name="scrobble_timing">스크로블 타이밍</string>
@@ -895,8 +873,6 @@
     <string name="swipe_plays_next">곡을 밀어서 다음에 재생합니다</string>
     <string name="swipe_adds_to_queue">끈 경우 곡을 밀면 대기열의 맨 끝에 추가합니다</string>
     <string name="import_backup_warning">이 기기의 설정과 감상 기록을 파일의 내용으로 교체하게 됩니다. 유지하고 싶다면 먼저 현재 데이터를 내보내세요.</string>
-    <string name="youtube_music_account">YouTube Music 계정</string>
-    <string name="tap_to_sign_in_google">눌러서 Google로 로그인</string>
     <string name="export_succeeded">설정 및 %1$s 내보냄</string>
     <string name="export_failed">내보내기 실패: %1$s</string>
     <string name="import_succeeded">v%2$s에서 %1$s 가져옴</string>
@@ -914,29 +890,14 @@
     <string name="replay_this_week">이번 주</string>
     <string name="this_year">올해</string>
     <string name="all_time">전체</string>
-    <string name="switch_account">계정 전환</string>
-    <string name="accounts">계정</string>
     <string name="profiles">프로필</string>
-    <string name="personal">개인</string>
-    <string name="brand_account">브랜드 계정</string>
-    <string name="add_account">계정 추가</string>
-    <string name="manage_accounts">계정 관리</string>
     <string name="current_account">현재 계정</string>
     <string name="current_profile">현재 프로필</string>
-    <string name="selected_account">선택한 계정</string>
-    <string name="listen_as">감상할 계정</string>
-    <string name="default_youtube_profile">YouTube Music 기본 프로필</string>
-    <string name="account_profiles_help">Google 계정에는 개인 프로필과 브랜드 프로필이 있습니다. 각각에 다른 라이브러리, 좋아요, 기록을 저장할 수 있습니다.</string>
-    <string name="choose_profile">프로필 선택</string>
-    <string name="use_this_profile">이 프로필 사용</string>
-    <string name="switch_profile_hint">아바타를 골라 전환하고, 이 프로필을 사용하세요.</string>
-    <string name="profile_unavailable">아직 이 페이지에서 이용할 수 있는 로그인한 프로필이 없습니다.</string>
 
     <!-- Listen together -->
     <string name="listen_together">함께 듣기</string>
     <string name="listen_together_subtitle">코드를 공유하고 같은 시간에, 같은 음악을 재생합니다</string>
     <string name="listen_together_in_party">파티 중 · %1$s</string>
-    <string name="listen_together_sign_in_footer">함께 듣기를 이용하려면, 누가 들어왔는지 확인할 수 있도록 계정이 필요합니다.</string>
     <string name="listen_together_server">파티 서버</string>
     <string name="listen_together_server_online">온라인 · %1$d ms</string>
     <string name="listen_together_server_online_fallback">온라인 (기본 폴백) · %1$d ms</string>
@@ -1041,8 +1002,6 @@
     <string name="export_compatible_downloads">호환되는 다운로드 내보내기</string>
     <string name="sync_downloaded_playlists">재생목록 최신 상태로 유지</string>
     <string name="sync_downloaded_playlists_subtitle">하루 두 번 확인하여 다운로드한 재생목록에 새로 추가된 노래를 다운로드합니다</string>
-    <string name="download_liked_songs">좋아요 표시한 곡 다운로드</string>
-    <string name="download_liked_songs_subtitle">좋아요 표시한 음악과 앞으로 좋아요 표시하는 모든 곡을 다운로드합니다</string>
     <string name="playlist_sync_ask_title">%1$s의 새 노래: %2$d</string>
     <string name="playlist_sync_ask_text">탭하여 다운로드</string>
     <string name="playlist_sync_done_title">%1$s에 추가됨: %2$d</string>
@@ -1190,19 +1149,6 @@
     <string name="clear_song_cache_warning">캐시된 음악이 모두 지워지고 캐시된 음악 폴더가 비워집니다. 다음에 재생하면 다시 채워집니다.</string>
     <string name="import_spotify">Spotify 가져오기</string>
     <string name="import_spotify_subtitle">플레이리스트 링크에서 가져오기</string>
-    <string name="spotify_import_title">Spotify 플레이리스트 가져오기</string>
-    <string name="spotify_import_description">공개 플레이리스트 링크를 붙여넣으세요. 곡은 YouTube Music에 매칭합니다.</string>
-    <string name="spotify_import_description_local">공개 플레이리스트 링크를 붙여넣으세요. 곡은 YouTube Music 또는 이 기기에 저장된 곡에 매칭합니다.</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Spotify 플레이리스트 링크가 아닙니다.</string>
-    <string name="spotify_import_fetching">Spotify 플레이리스트 읽는 중…</string>
-    <string name="spotify_import_matching">곡 %1$d / %2$d 매칭 중</string>
-    <string name="spotify_import_none">이 곡들은 YouTube Music에서 찾을 수 없습니다.</string>
-    <string name="spotify_import_failed">플레이리스트 가져오기 실패: %1$s</string>
-    <string name="spotify_import_button">가져오기</string>
-    <string name="spotify_import_local_fallback">\'%1$s\' 항목을 YouTube Music에 생성할 수 없어, 대신 이 기기에 저장했습니다.</string>
-    <string name="spotify_import_done">\'%1$s\' 항목을 가져왔습니다</string>
-    <string name="spotify_import_unmatched">%1$d곡은 YouTube Music에서 찾을 수 없었습니다</string>
     <string name="local_playlist_subtitle">%1$d곡 · 이 기기</string>
     <string name="spotify_import_empty_playlist">이 플레이리스트에는 곡이 없습니다</string>
     <string name="spotify_library_subtitle">내 Spotify 플레이리스트</string>
@@ -1245,7 +1191,6 @@
     <string name="direct_source_stream_in_party">함께 듣기 파티 중에는 꺼집니다</string>
     <string name="progressive_blur">점진적 흐림</string>
     <string name="glass_performance">유리 효과 성능 향상</string>
-    <string name="opened_file">열린 파일</string>
     <string name="sleep_timer_custom">사용자 지정</string>
     <string name="start_sleep_timer">타이머 시작</string>
     <string name="replay_period_weekly">주간</string>
@@ -1255,7 +1200,6 @@
     <string name="cached_song_partial">일부</string>
     <string name="remove_from_cache">캐시에서 삭제</string>
     <string name="remove_from_history">기록에서 삭제</string>
-    <string name="remove_from_history_failed">기록에서 삭제하지 못했습니다</string>
     <string name="cached_song_remove">삭제</string>
     <string name="removed_from_cache">노래 캐시에서 삭제됨</string>
     <string name="folders">폴더</string>

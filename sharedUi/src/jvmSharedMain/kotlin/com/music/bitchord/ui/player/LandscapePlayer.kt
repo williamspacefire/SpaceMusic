@@ -454,8 +454,7 @@ internal fun LandscapeMainPane(
 internal fun LandscapeCredits(
     song: Song,
     infoTransition: SongInfoTransition,
-    signedIn: Boolean,
-    canLike: Boolean = signedIn,
+    canLike: Boolean,
     likeStatus: LikeStatus,
     /** The menu glyph is briefly the undo arrow after a quality upgrade. */
     showRevertCue: Boolean,

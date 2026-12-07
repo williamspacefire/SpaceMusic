@@ -141,6 +141,14 @@ object SourceRegistry {
     val configs = MutableStateFlow<List<SourceConfig>>(emptyList())
 
     /**
+     * Whether a complete, enabled Subsonic library is configured —
+     * [hasLibrary] as a flow, restated on every publish. UI gates read this
+     * rather than polling the configs: the server being the catalogue is one
+     * fact, published where the configs it is read from are published.
+     */
+    val libraryConfigured = MutableStateFlow(false)
+
+    /**
      * Built instances, keyed by config id, rebuilt whenever [configs] changes.
      *
      * Held rather than constructed per call so that a source with any warmed
@@ -533,6 +541,13 @@ object SourceRegistry {
 
     private fun publish(next: List<SourceConfig>, persist: Boolean = true) {
         configs.value = next
+        // One fact about the app, published beside the configs it is read
+        // from: whether a complete, enabled Subsonic library is configured.
+        // The screens gate on this where they once gated on a signed-in
+        // account — the server is the catalogue.
+        libraryConfigured.value = next.any {
+            it.kind == SourceKind.SUBSONIC && it.enabled && it.isComplete
+        }
         // The Subsonic passwords are read from the credential store, not
         // carried on the configs, so they need their own publish — otherwise
         // a password typed on the sources screen would not reach a source

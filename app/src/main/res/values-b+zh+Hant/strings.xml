@@ -33,11 +33,8 @@
     <string name="on_device">裝置內</string>
     <string name="playlists">播放列表</string>
     <string name="new_playlist">新建播放列表</string>
-    <string name="saved_to_youtube_music">已儲存到 YouTube Music</string>
     <string name="sign_in">登入</string>
-    <string name="sign_out">退出登入</string>
     <string name="signed_in">已登入</string>
-    <string name="not_signed_in">未登入</string>
     <string name="retry">重試</string>
     <string name="shuffle">隨機播放</string>
     <string name="more">更多</string>
@@ -46,7 +43,6 @@
     <string name="remove_from_library">從資料庫中移除</string>
     <string name="download_all">全部下載</string>
     <string name="top_songs">熱門歌曲</string>
-    <string name="suggested">推薦內容</string>
     <string name="song_count">%1$d 首歌曲</string>
     <plurals name="song_count_plural">
         <item quantity="other">%1$d 首歌曲</item>
@@ -85,8 +81,7 @@
     <string name="testing">測試中…</string>
     <string name="connected">已連線</string>
     <string name="account_integrations">賬號與整合</string>
-    <string name="youtube_premium_audio">YouTube Premium 音訊</string>
-    <string name="youtube_premium_audio_subtitle">我有 Premium：串流更高音質的約 256 kbps Opus，而非標準的 160 kbps</string>
+    <string name="account_integrations_subtitle">Scrobbling、Discord 和 Spotify</string>
     <string name="account_scrobbling">賬號與Scrobbling</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Scrobbling</string>
@@ -114,7 +109,6 @@
     <string name="open_releases_page">開啟發布頁面</string>
     <string name="whats_new">新版本說明</string>
     <string name="log_copied">日誌已複製 · %1$d 行</string>
-    <string name="sign_in_youtube_music">登入 YouTube Music</string>
     <string name="sign_in_discord">登入 Discord</string>
     <string name="personalized_recommendations">獲取個性化推薦</string>
     <string name="play_next">下一首播放</string>
@@ -281,7 +275,6 @@
     <string name="connected_presence_off">已連線，狀態顯示已關閉</string>
     <string name="copy_log">複製日誌</string>
     <string name="couldnt_find">找不到%1$s</string>
-    <string name="couldnt_open_link">無法開啟該連結</string>
     <string name="create_playlist">建立播放列表</string>
     <string name="customize_card">自定義卡片</string>
     <string name="customize_card_subtitle">狀態、文字和兩個按鈕</string>
@@ -290,7 +283,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord 賬號</string>
     <string name="discord_button_variables">{song_name}、{artist_name} 和 {album_name} 會被替換為當前曲目的資訊。</string>
-    <string name="discord_buttons_footer">{song_name}、{artist_name} 和 {album_name} 會被替換為該曲目的資訊。第一個按鈕會在 YouTube Music 中開啟這首歌，第二個按鈕會開啟本專案。</string>
+    <string name="discord_buttons_footer">{song_name}、{artist_name} 和 {album_name} 會被替換為該曲目的資訊。按鈕會開啟本專案。</string>
     <string name="discord_presence_footer">當曲目、播放進度或播放狀態發生變化時，卡片會隨之更新；播放停止時會清除。</string>
     <string name="discord_show_audio_quality">顯示音質</string>
     <string name="discord_show_audio_quality_subtitle">在狀態卡片上顯示 Hi-Res、無損和 Dolby 規格</string>
@@ -299,7 +292,6 @@
     <string name="discord_token_description">貼上你的 Discord 賬號令牌。它會在此裝置上加密儲存，且只會傳送給 Discord。</string>
     <string name="discord_token_rejected">Discord 拒絕了該令牌。</string>
     <string name="discord_token_warning">Discord 沒有提供可供應用設定狀態的 API，因此此功能會以你的賬號登入並使用 Discord 的協議。你的令牌會在此裝置上加密儲存，且只會傳送給 Discord。它會授予對你整個賬號的訪問許可權，而賬號自動化違反了 Discord 的服務條款。請僅在你接受此風險時使用此功能。</string>
-    <string name="dislike">不喜歡</string>
     <string name="done">完成</string>
     <string name="download">下載</string>
     <string name="download_quality_dialog_subtitle">適用於儲存在此裝置上的檔案</string>
@@ -309,7 +301,6 @@
     <string name="enter_token_instead">改為輸入令牌</string>
     <string name="enter_token_instead_subtitle">如果登入頁面無法載入，請使用此方式</string>
     <string name="enter_token_to_enable">輸入令牌以啟用</string>
-    <string name="first_button">第一個按鈕</string>
     <string name="got_it">知道了</string>
     <string name="pause">暫停</string>
     <string name="shuffle_on">隨機播放已開啟</string>
@@ -334,7 +325,6 @@
     <string name="nothing_to_explore">目前沒有可探索的內容</string>
     <string name="no_youtube_music_results">YouTube Music 沒有搜尋結果</string>
     <string name="library_empty">你的資料庫還是空的</string>
-    <string name="history_sign_in_required">登入後即可檢視你的收聽記錄</string>
     <string name="history_empty">尚未播放過任何內容</string>
     <string name="no_results">沒有結果</string>
     <string name="downloaded_playlist_empty">此裝置上已沒有該播放列表中的任何內容</string>
@@ -359,7 +349,6 @@
         <item quantity="other">全部 %1$d 首歌曲已下載</item>
     </plurals>
     <string name="your_playlists">你的播放列表</string>
-    <string name="who_can_see_it">誰可以看到</string>
     <string name="about_artist">關於這位藝人</string>
     <string name="about_album">關於這張專輯</string>
     <string name="nothing_matches">這裡沒有與“%1$s”匹配的內容</string>
@@ -420,14 +409,11 @@
     <string name="remove_from_playlist">從此播放列表中移除</string>
     <string name="rename_playlist">重新命名播放列表</string>
     <string name="reorder_songs">重新排序歌曲</string>
-    <string name="reorder_failed">無法儲存新的順序</string>
-    <string name="playlist_reordered">已儲存播放列表順序</string>
-    <string name="save_order">儲存</string>
     <string name="reset_to_default">恢復預設設定</string>
     <string name="rich_presence_footer">在你的 Discord 個人資料中顯示正在播放的內容。</string>
     <string name="save_name">儲存名稱</string>
     <string name="saved_to_downloads">已儲存到 Downloads</string>
-    <string name="saved_to_youtube_music_account">已儲存到你的 YouTube Music 賬號</string>
+    <string name="saved_to_your_server">已儲存到你的伺服器</string>
     <string name="scrobble_delay">Scrobble 延遲</string>
     <string name="scrobble_delay_subtitle">歌曲播放到什麼進度時進行 Scrobble</string>
     <string name="scrobble_timing">Scrobble 時機</string>
@@ -650,8 +636,6 @@
     <string name="swipe_plays_next">滑動歌曲後將其設為下一首播放</string>
     <string name="swipe_adds_to_queue">關閉後，滑動會將歌曲新增到播放佇列末尾</string>
     <string name="import_backup_warning">這將用檔案中的內容替換此裝置上的設定和收聽記錄。如果想保留當前資料，請先將其匯出。</string>
-    <string name="youtube_music_account">YouTube Music 賬號</string>
-    <string name="tap_to_sign_in_google">點按以使用 Google 登入</string>
     <string name="export_succeeded">已匯出設定和%1$s</string>
     <string name="export_failed">匯出失敗：%1$s</string>
     <string name="import_succeeded">已從 v%2$s 匯入%1$s</string>
@@ -672,7 +656,6 @@
     <string name="listen_together">一起聽</string>
     <string name="listen_together_subtitle">分享一個程式碼，同步播放同一首音樂</string>
     <string name="listen_together_in_party">派對中 · %1$s</string>
-    <string name="listen_together_sign_in_footer">一起聽需要賬號，這樣派對裡的每個人都能看到還有誰在。</string>
     <string name="listen_together_server">派對伺服器</string>
     <string name="listen_together_server_online">線上 · %1$d 毫秒</string>
     <string name="listen_together_server_online_fallback">線上（預設備用）· %1$d 毫秒</string>
@@ -779,11 +762,8 @@
         <item quantity="other">%1$d 首曲目</item>
     </plurals>
 
-    <string name="account_profiles_help">Google 賬號可以擁有個人和品牌資料。每個資料都有自己的媒體庫、頂和歷史記錄。</string>
 
-    <string name="accounts">賬號</string>
 
-    <string name="add_account">新增賬號</string>
 
     <string name="add_addon">新增外掛</string>
     <string name="add_subsonic">新增 Navidrome / Subsonic</string>
@@ -825,7 +805,6 @@
 
     <string name="blur_unfocused_lyrics_subtitle">突出顯示當前歌詞行</string>
 
-    <string name="brand_account">品牌賬號</string>
 
     <string name="card_plays_format">%1$s 次播放</string>
 
@@ -839,7 +818,6 @@
 
     <string name="choose_a_channel">選擇頻道</string>
 
-    <string name="choose_profile">選擇個人資料</string>
 
 
     <string name="converting_to_audio">正在轉換為音訊…</string>
@@ -848,7 +826,6 @@
 
     <string name="current_profile">當前個人資料</string>
 
-    <string name="default_youtube_profile">YouTube Music 預設個人資料</string>
 
     <string name="dolby_atmos">杜比全景聲 （Dolby Atmos）</string>
 
@@ -859,8 +836,6 @@
     <string name="export_compatible_downloads">匯出相容的下載</string>
     <string name="sync_downloaded_playlists">保持播放清單更新</string>
     <string name="sync_downloaded_playlists_subtitle">每天檢查兩次，並下載已下載播放清單中新加入的歌曲</string>
-    <string name="download_liked_songs">下載喜歡的歌曲</string>
-    <string name="download_liked_songs_subtitle">下載你喜歡的音樂，以及之後你喜歡的每首歌曲</string>
     <string name="playlist_sync_ask_title">%1$s 有新歌曲：%2$d</string>
     <string name="playlist_sync_ask_text">輕觸即可下載</string>
     <string name="playlist_sync_done_title">已新增至 %1$s：%2$d</string>
@@ -881,17 +856,14 @@
 
     <string name="liquid_glass_unavailable">需要 Android 12 或更高版本</string>
 
-    <string name="listen_as">以該身份收聽</string>
 
     <string name="lyrics_debug_logs">歌詞除錯日誌</string>
 
     <string name="lyrics_debug_logs_subtitle">在歌詞面板顯示實時 API 查詢與抓取動態</string>
 
-    <string name="manage_accounts">管理賬號</string>
 
     <string name="output_precision">輸出精度</string>
 
-    <string name="personal">個人</string>
 
 
     <string name="playlist_action">播放列表</string>
@@ -911,7 +883,6 @@
     <string name="loudness_gain_db">%1$s dB</string>
     <string name="loudness_lufs">%1$s LUFS</string>
 
-    <string name="profile_unavailable">此頁面暫無已登入的個人資料。</string>
 
     <string name="profiles">個人資料</string>
 
@@ -924,7 +895,6 @@
 
     <string name="select_all">全選</string>
 
-    <string name="selected_account">已選賬號</string>
 
     <string name="shelf_100_on_repeat">迴圈播放</string>
 
@@ -1023,17 +993,13 @@
 
     <string name="subscriptions">訂閱</string>
 
-    <string name="switch_account">切換賬號</string>
 
-    <string name="switch_profile_hint">點選頭像切換，然後使用此個人資料。</string>
 
-    <string name="unsubscribe">取消訂閱</string>
 
     <string name="upgrade_quality">提升音質</string>
 
     <string name="use_this_channel">使用此頻道</string>
 
-    <string name="use_this_profile">使用此資料</string>
 
 
     <string name="lyrics_offset">Lyrics offset</string>
@@ -1048,9 +1014,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1060,13 +1024,9 @@
 
     <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
 
     <string name="auto_empty_offline_title">No offline songs</string>
 
@@ -1243,7 +1203,6 @@
 
 
 
-    <string name="shared_link">Shared link</string>
 
     <string name="song_will_play_next">Song will play next</string>
 
@@ -1300,24 +1259,10 @@
     <string name="spotify_disconnect">斷開連線</string>
     <string name="spotify_empty_playlists">此賬號沒有播放列表</string>
     <string name="spotify_empty_tracks">此播放列表沒有歌曲</string>
-    <string name="spotify_import_button">匯入</string>
-    <string name="spotify_import_description">貼上公開播放列表連結。歌曲將在 YouTube Music 上匹配。</string>
-    <string name="spotify_import_description_local">貼上公開播放列表連結。歌曲將在 YouTube Music 上匹配並儲存到本裝置。</string>
-    <string name="spotify_import_done">已匯入“%1$s”</string>
     <string name="spotify_import_empty_playlist">此播放列表中沒有歌曲</string>
-    <string name="spotify_import_failed">無法匯入播放列表：%1$s</string>
-    <string name="spotify_import_fetching">正在讀取 Spotify 播放列表…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">這不是 Spotify 播放列表連結。</string>
-    <string name="spotify_import_local_fallback">無法在 YouTube Music 上建立，因此“%1$s”已儲存到本裝置。</string>
-    <string name="spotify_import_matching">正在匹配歌曲 %1$d / %2$d</string>
-    <string name="spotify_import_none">這些歌曲都未在 YouTube Music 上找到。</string>
-    <string name="spotify_import_title">匯入 Spotify 播放列表</string>
-    <string name="spotify_import_unmatched">%1$d 首歌曲未在 YouTube Music 上找到</string>
     <string name="spotify_library_subtitle">你的 Spotify 播放列表</string>
     <string name="spotify_sign_in">使用 Spotify 登入</string>
     <string name="spotify_track_unavailable">在 YouTube Music 上找不到該歌曲</string>
-    <string name="opened_file">已開啟的檔案</string>
     <string name="folders">資料夾</string>
     <string name="folder">資料夾</string>
     <string name="no_local_folders">沒有包含音樂的資料夾</string>
@@ -1352,7 +1297,6 @@
     <string name="replay_period_yearly">每年</string>
     <string name="replay_period_lifetime">全部</string>
     <string name="remove_from_history">從歷史記錄中移除</string>
-    <string name="remove_from_history_failed">無法從歷史記錄中移除</string>
     <string name="song_info">歌曲資訊</string>
     <string name="song_info_album">專輯</string>
     <string name="song_info_release_date">發行日期</string>

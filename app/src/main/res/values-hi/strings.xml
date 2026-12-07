@@ -34,11 +34,8 @@
     <string name="on_device">डिवाइस पर</string>
     <string name="playlists">प्लेलिस्ट</string>
     <string name="new_playlist">नई प्लेलिस्ट</string>
-    <string name="saved_to_youtube_music">YouTube Music में सेव की गई</string>
     <string name="sign_in">साइन इन करें</string>
-    <string name="sign_out">साइन आउट करें</string>
     <string name="signed_in">साइन इन है</string>
-    <string name="not_signed_in">साइन इन नहीं है</string>
     <string name="retry">फिर कोशिश करें</string>
     <string name="shuffle">शफ़ल</string>
     <string name="more">और</string>
@@ -47,7 +44,6 @@
     <string name="remove_from_library">लाइब्रेरी से हटाएं</string>
     <string name="download_all">सभी डाउनलोड करें</string>
     <string name="top_songs">टॉप गाने</string>
-    <string name="suggested">सुझाए गए</string>
     <string name="song_count">%1$d गाना</string>
     <plurals name="song_count_plural">
         <item quantity="one">%1$d गाना</item>
@@ -90,8 +86,7 @@
     <string name="testing">जांच हो रही है…</string>
     <string name="connected">कनेक्टेड</string>
     <string name="account_integrations">खाता और एकीकरण</string>
-    <string name="youtube_premium_audio">YouTube Premium ऑडियो</string>
-    <string name="youtube_premium_audio_subtitle">मेरे पास Premium है: सामान्य 160 kbps के बजाय उच्च गुणवत्ता वाला ~256 kbps Opus स्ट्रीम करें</string>
+    <string name="account_integrations_subtitle">स्क्रॉब्लिंग, Discord और Spotify</string>
     <string name="account_scrobbling">खाता और स्क्रॉबलिंग</string>
     <string name="rich_presence">रिच प्रेज़ेंस</string>
     <string name="scrobbling">स्क्रॉबलिंग</string>
@@ -119,7 +114,6 @@
     <string name="open_releases_page">रिलीज़ पेज खोलें</string>
     <string name="whats_new">नया क्या है</string>
     <string name="log_copied">लॉग कॉपी किया गया · %1$d लाइनें</string>
-    <string name="sign_in_youtube_music">YouTube Music में साइन इन करें</string>
     <string name="sign_in_discord">Discord में साइन इन करें</string>
     <string name="personalized_recommendations">अपने लिए पर्सनलाइज़्ड सुझाव पाएं</string>
     <string name="play_next">आगे चलाएं</string>
@@ -287,7 +281,6 @@
     <string name="connected_presence_off">कनेक्टेड, प्रेज़ेंस बंद</string>
     <string name="copy_log">लॉग कॉपी करें</string>
     <string name="couldnt_find">%1$s नहीं मिला</string>
-    <string name="couldnt_open_link">वह लिंक नहीं खोला जा सका</string>
     <string name="create_playlist">प्लेलिस्ट बनाएं</string>
     <string name="customize_card">कार्ड कस्टमाइज़ करें</string>
     <string name="customize_card_subtitle">स्टेटस, शब्द और दोनों बटन</string>
@@ -296,7 +289,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Discord खाता</string>
     <string name="discord_button_variables">{song_name}, {artist_name} और {album_name} की जगह मौजूदा ट्रैक की जानकारी आ जाती है।</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} और {album_name} की जगह ट्रैक की जानकारी आ जाती है। पहला बटन गाने को YouTube Music पर खोलता है और दूसरा इस प्रोजेक्ट को खोलता है।</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} और {album_name} की जगह ट्रैक की जानकारी आ जाती है। बटन इस प्रोजेक्ट को खोलता है।</string>
     <string name="discord_presence_footer">ट्रैक, पोज़िशन या प्लेबैक स्थिति बदलने पर कार्ड अपडेट होता है। प्लेबैक रुकने पर यह साफ़ हो जाता है।</string>
     <string name="discord_show_audio_quality">ऑडियो क्वालिटी दिखाएँ</string>
     <string name="discord_show_audio_quality_subtitle">स्टेटस कार्ड पर Hi-Res, लॉसलेस और Dolby जानकारी</string>
@@ -305,7 +298,6 @@
     <string name="discord_token_description">अपना Discord खाता टोकन पेस्ट करें। यह इस डिवाइस पर एन्क्रिप्टेड रहता है और केवल Discord को भेजा जाता है।</string>
     <string name="discord_token_rejected">Discord ने वह टोकन अस्वीकार कर दिया।</string>
     <string name="discord_token_warning">Discord कोई ऐसा API नहीं देता जिससे ऐप्स आपकी प्रेज़ेंस सेट कर सकें, इसलिए यह फ़ीचर आपके खाते के रूप में साइन इन करता है और Discord के प्रोटोकॉल का इस्तेमाल करता है। आपका टोकन इस डिवाइस पर एन्क्रिप्टेड रहता है और केवल Discord को भेजा जाता है। यह आपके पूरे खाते तक पहुंच देता है, और खाता ऑटोमेशन Discord की शर्तों का उल्लंघन करता है। इसे तभी इस्तेमाल करें जब आप यह जोखिम स्वीकार करते हों।</string>
-    <string name="dislike">नापसंद</string>
     <string name="done">हो गया</string>
     <string name="download">डाउनलोड करें</string>
     <string name="download_quality_dialog_subtitle">इस डिवाइस पर रखी गई फ़ाइलों के लिए</string>
@@ -315,7 +307,6 @@
     <string name="enter_token_instead">इसके बजाय टोकन डालें</string>
     <string name="enter_token_instead_subtitle">अगर लॉगिन पेज लोड न हो तो इसका इस्तेमाल करें</string>
     <string name="enter_token_to_enable">चालू करने के लिए टोकन डालें</string>
-    <string name="first_button">पहला बटन</string>
     <string name="got_it">समझ गए</string>
     <string name="pause">रोकें</string>
     <string name="shuffle_on">शफ़ल चालू</string>
@@ -340,7 +331,6 @@
     <string name="nothing_to_explore">अभी एक्सप्लोर करने के लिए कुछ नहीं है</string>
     <string name="no_youtube_music_results">YouTube Music से कोई नतीजे नहीं मिले</string>
     <string name="library_empty">आपकी लाइब्रेरी में अभी कुछ नहीं है</string>
-    <string name="history_sign_in_required">आपने क्या सुना है, यह देखने के लिए साइन इन करें</string>
     <string name="history_empty">अभी तक कुछ नहीं चलाया गया</string>
     <string name="no_results">कोई नतीजे नहीं मिले</string>
     <string name="downloaded_playlist_empty">इस प्लेलिस्ट का कुछ भी इस डिवाइस पर मौजूद नहीं है</string>
@@ -370,7 +360,6 @@
         <item quantity="other">सभी %1$d गाने डाउनलोड हुए</item>
     </plurals>
     <string name="your_playlists">आपकी प्लेलिस्ट</string>
-    <string name="who_can_see_it">इसे कौन देख सकता है</string>
     <string name="about_artist">कलाकार के बारे में</string>
     <string name="about_album">एल्बम के बारे में</string>
     <string name="nothing_matches">यहां कुछ भी “%1$s” से मेल नहीं खाता</string>
@@ -435,14 +424,11 @@
     <string name="remove_from_playlist">इस प्लेलिस्ट से हटाएं</string>
     <string name="rename_playlist">प्लेलिस्ट का नाम बदलें</string>
     <string name="reorder_songs">गानों का क्रम बदलें</string>
-    <string name="reorder_failed">नया क्रम सेव नहीं हो सका</string>
-    <string name="playlist_reordered">प्लेलिस्ट का क्रम सेव हो गया</string>
-    <string name="save_order">सेव करें</string>
     <string name="reset_to_default">डिफ़ॉल्ट पर रीसेट करें</string>
     <string name="rich_presence_footer">अपनी Discord प्रोफ़ाइल पर दिखाएं कि आप क्या चला रहे हैं।</string>
     <string name="save_name">नाम सेव करें</string>
     <string name="saved_to_downloads">डाउनलोड्स में सेव किया गया</string>
-    <string name="saved_to_youtube_music_account">आपके YouTube Music खाते में सेव किया गया</string>
+    <string name="saved_to_your_server">आपके सर्वर पर सेव किया गया</string>
     <string name="scrobble_delay">स्क्रॉबल देरी</string>
     <string name="scrobble_delay_subtitle">गाने में कितनी देर बाद उसे स्क्रॉबल करना है</string>
     <string name="scrobble_timing">स्क्रॉबल टाइमिंग</string>
@@ -670,8 +656,6 @@
     <string name="swipe_plays_next">किसी गाने को स्वाइप करने पर वह आगे चलता है</string>
     <string name="swipe_adds_to_queue">बंद होने पर, स्वाइप करने से गाना कतार के आखिर में जुड़ जाता है</string>
     <string name="import_backup_warning">इससे इस डिवाइस की सेटिंग्स और सुनने का इतिहास फ़ाइल की सामग्री से बदल जाता है। अगर मौजूदा डेटा रखना चाहते हैं तो पहले उसे एक्सपोर्ट करें।</string>
-    <string name="youtube_music_account">YouTube Music खाता</string>
-    <string name="tap_to_sign_in_google">Google से साइन इन करने के लिए टैप करें</string>
     <string name="export_succeeded">सेटिंग्स और %1$s एक्सपोर्ट किए गए</string>
     <string name="export_failed">एक्सपोर्ट विफल: %1$s</string>
     <string name="import_succeeded">v%2$s से %1$s इंपोर्ट किया गया</string>
@@ -693,7 +677,6 @@
     <string name="listen_together">साथ में सुनें</string>
     <string name="listen_together_subtitle">एक कोड शेयर करें और एक ही म्यूज़िक, एक साथ सुनें</string>
     <string name="listen_together_in_party">पार्टी में · %1$s</string>
-    <string name="listen_together_sign_in_footer">साथ में सुनने के लिए अकाउंट चाहिए, ताकि पार्टी में सबको दिखे कि और कौन है।</string>
     <string name="listen_together_server">पार्टी सर्वर</string>
     <string name="listen_together_server_online">ऑनलाइन · %1$d मि.से.</string>
     <string name="listen_together_server_online_fallback">ऑनलाइन (डिफ़ॉल्ट फ़ॉलबैक) · %1$d मि.से.</string>
@@ -801,11 +784,8 @@
         <item quantity="other">%1$d ट्रैक</item>
     </plurals>
 
-    <string name="account_profiles_help">Google खाते में व्यक्तिगत और ब्रांड प्रोफ़ाइल हो सकती हैं। प्रत्येक की अपनी लाइब्रेरी और इतिहास होता है।</string>
 
-    <string name="accounts">खाते</string>
 
-    <string name="add_account">खाता जोड़ें</string>
 
     <string name="add_addon">एडऑन जोड़ें</string>
     <string name="add_subsonic">Navidrome / Subsonic जोड़ें</string>
@@ -847,7 +827,6 @@
 
     <string name="blur_unfocused_lyrics_subtitle">वर्तमान पंक्ति पर ध्यान केंद्रित रखता है</string>
 
-    <string name="brand_account">ब्रांड खाता</string>
 
     <string name="card_plays_format">%1$s बार सुना गया</string>
 
@@ -861,7 +840,6 @@
 
     <string name="choose_a_channel">चैनल चुनें</string>
 
-    <string name="choose_profile">प्रोफ़ाइल चुनें</string>
 
 
     <string name="converting_to_audio">ऑडियो में बदला जा रहा है…</string>
@@ -870,7 +848,6 @@
 
     <string name="current_profile">वर्तमान प्रोफ़ाइल</string>
 
-    <string name="default_youtube_profile">YouTube Music डिफ़ॉल्ट प्रोफ़ाइल</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
 
@@ -881,8 +858,6 @@
     <string name="export_compatible_downloads">संगत डाउनलोड निर्यात करें</string>
     <string name="sync_downloaded_playlists">प्लेलिस्ट अपडेट रखें</string>
     <string name="sync_downloaded_playlists_subtitle">दिन में दो बार जाँचता है और डाउनलोड की गई प्लेलिस्ट में जोड़े गए नए गाने डाउनलोड करता है</string>
-    <string name="download_liked_songs">पसंद किए गए गाने डाउनलोड करें</string>
-    <string name="download_liked_songs_subtitle">आपके पसंद किए गए गाने और अब से पसंद किया गया हर गाना डाउनलोड करता है</string>
     <string name="playlist_sync_ask_title">%1$s में नए गाने: %2$d</string>
     <string name="playlist_sync_ask_text">डाउनलोड करने के लिए टैप करें</string>
     <string name="playlist_sync_done_title">%1$s में जोड़े गए: %2$d</string>
@@ -903,17 +878,14 @@
 
     <string name="liquid_glass_unavailable">Android 12 या नए की आवश्यकता है</string>
 
-    <string name="listen_as">इस रूप में सुनें</string>
 
     <string name="lyrics_debug_logs">बोल डीबग लॉग</string>
 
     <string name="lyrics_debug_logs_subtitle">लिरिक्स पैनल में लाइव API क्वेरी दिखाएं</string>
 
-    <string name="manage_accounts">खाते प्रबंधित करें</string>
 
     <string name="output_precision">आउटपुट परिशुद्धता</string>
 
-    <string name="personal">व्यक्तिगत</string>
 
 
     <string name="playlist_action">प्लेलिस्ट</string>
@@ -933,7 +905,6 @@
     <string name="loudness_gain_db">%1$s dB</string>
     <string name="loudness_lufs">%1$s LUFS</string>
 
-    <string name="profile_unavailable">इस पृष्ठ पर अभी कोई साइन-इन प्रोफ़ाइल उपलब्ध नहीं है।</string>
 
     <string name="profiles">प्रोफ़ाइलें</string>
 
@@ -946,7 +917,6 @@
 
     <string name="select_all">सभी चुनें</string>
 
-    <string name="selected_account">चयनित खाता</string>
 
     <string name="shelf_100_on_repeat">लगातार रिपीट</string>
 
@@ -1045,17 +1015,13 @@
 
     <string name="subscriptions">सदस्यताएं</string>
 
-    <string name="switch_account">खाता बदलें</string>
 
-    <string name="switch_profile_hint">अवतार से बदलें, फिर इस प्रोफ़ाइल का उपयोग करें।</string>
 
-    <string name="unsubscribe">सदस्यता छोड़ें</string>
 
     <string name="upgrade_quality">गुणवत्ता सुधारें</string>
 
     <string name="use_this_channel">इस चैनल का उपयोग करें</string>
 
-    <string name="use_this_profile">इस प्रोफ़ाइल का उपयोग करें</string>
 
 
     <string name="lyrics_offset">Lyrics offset</string>
@@ -1070,9 +1036,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1082,13 +1046,9 @@
 
     <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
 
     <string name="auto_empty_offline_title">No offline songs</string>
 
@@ -1265,7 +1225,6 @@
 
 
 
-    <string name="shared_link">Shared link</string>
 
     <string name="song_will_play_next">Song will play next</string>
 
@@ -1325,20 +1284,7 @@
     <string name="spotify_disconnect">डिस्कनेक्ट</string>
     <string name="spotify_empty_playlists">इस खाते में कोई प्लेलिस्ट नहीं</string>
     <string name="spotify_empty_tracks">इस प्लेलिस्ट में कोई गाना नहीं</string>
-    <string name="spotify_import_button">आयात</string>
-    <string name="spotify_import_description">सार्वजनिक प्लेलिस्ट लिंक चिपकाएँ. गाने YouTube Music पर मिलाए जाते हैं.</string>
-    <string name="spotify_import_description_local">सार्वजनिक प्लेलिस्ट लिंक चिपकाएँ. गाने YouTube Music पर मिलाए जाते हैं और इस डिवाइस पर सहेजे जाते हैं.</string>
-    <string name="spotify_import_done">‘%1$s’ आयात हुई</string>
     <string name="spotify_import_empty_playlist">इस प्लेलिस्ट में कोई गाना नहीं</string>
-    <string name="spotify_import_failed">प्लेलिस्ट आयात नहीं हो सकी: %1$s</string>
-    <string name="spotify_import_fetching">Spotify प्लेलिस्ट पढ़ी जा रही है…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">यह Spotify प्लेलिस्ट लिंक नहीं है.</string>
-    <string name="spotify_import_local_fallback">इसे YouTube Music पर नहीं बनाया जा सका, इसलिए ‘%1$s’ इस डिवाइस पर सहेज ली गई.</string>
-    <string name="spotify_import_matching">गाने मिलाए जा रहे हैं %1$d / %2$d</string>
-    <string name="spotify_import_none">वे गाने YouTube Music पर नहीं मिले.</string>
-    <string name="spotify_import_title">Spotify प्लेलिस्ट आयात करें</string>
-    <string name="spotify_import_unmatched">%1$d गाने YouTube Music पर नहीं मिले</string>
     <string name="spotify_library_subtitle">आपकी Spotify प्लेलिस्ट</string>
     <string name="spotify_sign_in">Spotify से साइन इन करें</string>
     <string name="spotify_use_spdc_token">sp_dc टोकन इस्तेमाल करें</string>
@@ -1407,7 +1353,6 @@
     <string name="song_info_unavailable">उपलब्ध नहीं</string>
     <string name="song_info_error">कुछ जानकारी लोड नहीं हो सकी।</string>
     <string name="song_info_retry">फिर से कोशिश करें</string>
-    <string name="opened_file">खोली गई फ़ाइल</string>
     <string name="folders">फ़ोल्डर</string>
     <string name="folder">फ़ोल्डर</string>
     <string name="no_local_folders">संगीत वाला कोई फ़ोल्डर नहीं</string>
@@ -1420,7 +1365,6 @@
     <string name="progressive_blur">क्रमिक ब्लर</string>
     <string name="glass_performance">ग्लास के लिए बेहतर परफ़ॉर्मेंस</string>
     <string name="remove_from_history">इतिहास से हटाएँ</string>
-    <string name="remove_from_history_failed">इतिहास से नहीं हटाया जा सका</string>
     <string name="addon_blocked_title">यह गाना नहीं चल सकता</string>
     <string name="addon_blocked_quality">%1$s पर ऑडियो क्वालिटी %2$s पर सेट है। %3$s के गाने सिर्फ़ लॉसलेस में चलते हैं — इसे चलाने के लिए सेटिंग्स → ऑडियो क्वालिटी में बदलें।</string>
     <string name="addon_blocked_watch">संगीत आपकी घड़ी से चल रहा है, जो ऑडियो को लॉसलेस से नीचे सीमित करती है। फ़ोन पर संगीत वापस आते ही %1$s के गाने फिर चलेंगे।</string>

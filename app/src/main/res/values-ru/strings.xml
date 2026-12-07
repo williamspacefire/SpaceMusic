@@ -36,11 +36,8 @@
     <string name="on_device">На устройстве</string>
     <string name="playlists">Плейлисты</string>
     <string name="new_playlist">Новый плейлист</string>
-    <string name="saved_to_youtube_music">Сохранено в YouTube Music</string>
     <string name="sign_in">Войти</string>
-    <string name="sign_out">Выйти</string>
     <string name="signed_in">Вход выполнен</string>
-    <string name="not_signed_in">Вход не выполнен</string>
     <string name="retry">Повторить</string>
     <string name="shuffle">Перемешать</string>
     <string name="more">Ещё</string>
@@ -49,7 +46,6 @@
     <string name="remove_from_library">Убрать из библиотеки</string>
     <string name="download_all">Загрузить всё</string>
     <string name="top_songs">Топ песен</string>
-    <string name="suggested">Рекомендации</string>
     <string name="song_count">%1$d песня</string>
     <plurals name="song_count_plural">
         <item quantity="one">%1$d песня</item>
@@ -100,8 +96,7 @@
     <string name="testing">Проверка…</string>
     <string name="connected">Подключено</string>
     <string name="account_integrations">Аккаунт и интеграции</string>
-    <string name="youtube_premium_audio">Звук YouTube Premium</string>
-    <string name="youtube_premium_audio_subtitle">У меня есть Premium: воспроизводить Opus повышенного качества ~256 кбит/с вместо стандартных 160 кбит/с</string>
+    <string name="account_integrations_subtitle">Скробблинг, Discord и Spotify</string>
     <string name="account_scrobbling">Аккаунт и скробблинг</string>
     <string name="rich_presence">Rich Presence</string>
     <string name="scrobbling">Скробблинг</string>
@@ -129,7 +124,6 @@
     <string name="open_releases_page">Открыть страницу релизов</string>
     <string name="whats_new">Что нового</string>
     <string name="log_copied">Журнал скопирован · %1$d строк</string>
-    <string name="sign_in_youtube_music">Войти в YouTube Music</string>
     <string name="sign_in_discord">Войти в Discord</string>
     <string name="personalized_recommendations">Получайте персональные рекомендации</string>
     <string name="play_next">Следующим</string>
@@ -297,7 +291,6 @@
     <string name="connected_presence_off">Подключено, Presence отключён</string>
     <string name="copy_log">Скопировать журнал</string>
     <string name="couldnt_find">Не удалось найти %1$s</string>
-    <string name="couldnt_open_link">Не удалось открыть эту ссылку</string>
     <string name="create_playlist">Создать плейлист</string>
     <string name="customize_card">Настроить карточку</string>
     <string name="customize_card_subtitle">Статус, текст и обе кнопки</string>
@@ -306,7 +299,7 @@
     <string name="discord">Discord</string>
     <string name="discord_account">Аккаунт Discord</string>
     <string name="discord_button_variables">{song_name}, {artist_name} и {album_name} заменяются данными текущего трека.</string>
-    <string name="discord_buttons_footer">{song_name}, {artist_name} и {album_name} заменяются данными трека. Первая кнопка открывает песню в YouTube Music, а вторая — этот проект.</string>
+    <string name="discord_buttons_footer">{song_name}, {artist_name} и {album_name} заменяются данными трека. Кнопка открывает этот проект.</string>
     <string name="discord_presence_footer">Карточка обновляется при изменении трека, позиции воспроизведения или его состояния. Она исчезает, когда воспроизведение останавливается.</string>
     <string name="discord_show_audio_quality">Показывать качество звука</string>
     <string name="discord_show_audio_quality_subtitle">Характеристики Hi-Res, lossless и Dolby в карточке статуса</string>
@@ -315,7 +308,6 @@
     <string name="discord_token_description">Вставьте токен своего аккаунта Discord. Он хранится в зашифрованном виде на этом устройстве и отправляется только в Discord.</string>
     <string name="discord_token_rejected">Discord отклонил этот токен.</string>
     <string name="discord_token_warning">Discord не предоставляет API, позволяющий приложениям задавать ваш статус, поэтому эта функция выполняет вход в ваш аккаунт и использует протокол Discord. Ваш токен хранится в зашифрованном виде на этом устройстве и отправляется только в Discord. Он даёт доступ ко всему вашему аккаунту, а автоматизация аккаунта нарушает условия использования Discord. Используйте эту функцию, только если принимаете этот риск.</string>
-    <string name="dislike">Не нравится</string>
     <string name="done">Готово</string>
     <string name="download">Загрузить</string>
     <string name="download_quality_dialog_subtitle">Для файлов, хранящихся на этом устройстве</string>
@@ -325,7 +317,6 @@
     <string name="enter_token_instead">Ввести токен вручную</string>
     <string name="enter_token_instead_subtitle">Используйте это, если страница входа не загружается</string>
     <string name="enter_token_to_enable">Введите токен, чтобы включить</string>
-    <string name="first_button">Первая кнопка</string>
     <string name="got_it">Понятно</string>
     <string name="pause">Пауза</string>
     <string name="shuffle_on">Перемешивание включено</string>
@@ -350,7 +341,6 @@
     <string name="nothing_to_explore">Сейчас нечего смотреть в обзоре</string>
     <string name="no_youtube_music_results">Нет результатов из YouTube Music</string>
     <string name="library_empty">В библиотеке пока ничего нет</string>
-    <string name="history_sign_in_required">Войдите, чтобы увидеть, что вы слушали</string>
     <string name="history_empty">Пока ничего не воспроизводилось</string>
     <string name="no_results">Нет результатов</string>
     <string name="downloaded_playlist_empty">На этом устройстве не осталось ничего из этого плейлиста</string>
@@ -385,7 +375,6 @@
         <item quantity="many">Загружены все %1$d песен</item>
     </plurals>
     <string name="your_playlists">Ваши плейлисты</string>
-    <string name="who_can_see_it">Кто может это видеть</string>
     <string name="about_artist">Об исполнителе</string>
     <string name="about_album">Об альбоме</string>
     <string name="nothing_matches">Здесь ничего не соответствует запросу «%1$s»</string>
@@ -454,14 +443,11 @@
     <string name="remove_from_playlist">Удалить из этого плейлиста</string>
     <string name="rename_playlist">Переименовать плейлист</string>
     <string name="reorder_songs">Изменить порядок треков</string>
-    <string name="reorder_failed">Не удалось сохранить новый порядок</string>
-    <string name="playlist_reordered">Порядок плейлиста сохранён</string>
-    <string name="save_order">Сохранить</string>
     <string name="reset_to_default">Сбросить по умолчанию</string>
     <string name="rich_presence_footer">Показывать, что вы слушаете, в вашем профиле Discord.</string>
     <string name="save_name">Сохранить название</string>
     <string name="saved_to_downloads">Сохранено в Загрузки</string>
-    <string name="saved_to_youtube_music_account">Сохранено в вашем аккаунте YouTube Music</string>
+    <string name="saved_to_your_server">Сохранено на вашем сервере</string>
     <string name="scrobble_delay">Задержка скробблинга</string>
     <string name="scrobble_delay_subtitle">Насколько далеко в песню скробблить</string>
     <string name="scrobble_timing">Время скробблинга</string>
@@ -695,8 +681,6 @@
     <string name="swipe_plays_next">Свайп песни ставит её следующей</string>
     <string name="swipe_adds_to_queue">Если отключено, свайп добавляет песню в конец очереди</string>
     <string name="import_backup_warning">Это заменит настройки и историю прослушивания на этом устройстве содержимым файла. Сначала экспортируйте текущие данные, если хотите их сохранить.</string>
-    <string name="youtube_music_account">Аккаунт YouTube Music</string>
-    <string name="tap_to_sign_in_google">Нажмите, чтобы войти через Google</string>
     <string name="export_succeeded">Экспортированы настройки и %1$s</string>
     <string name="export_failed">Ошибка экспорта: %1$s</string>
     <string name="import_succeeded">Импортировано %1$s из v%2$s</string>
@@ -719,7 +703,6 @@
     <string name="listen_together">Слушать вместе</string>
     <string name="listen_together_subtitle">Поделитесь кодом и слушайте одну музыку синхронно</string>
     <string name="listen_together_in_party">В вечеринке · %1$s</string>
-    <string name="listen_together_sign_in_footer">Для совместного прослушивания нужен аккаунт, чтобы все участники видели, кто ещё слушает.</string>
     <string name="listen_together_server">Сервер вечеринки</string>
     <string name="listen_together_server_online">В сети · %1$d мс</string>
     <string name="listen_together_server_online_fallback">В сети (резервный по умолчанию) · %1$d мс</string>
@@ -829,11 +812,8 @@
         <item quantity="other">%1$d треков</item>
     </plurals>
 
-    <string name="account_profiles_help">У аккаунта Google могут быть личный и брендовый профили. У каждого своя медиатека и история.</string>
 
-    <string name="accounts">Аккаунты</string>
 
-    <string name="add_account">Добавить аккаунт</string>
 
     <string name="add_addon">Добавить плагин</string>
     <string name="add_subsonic">Добавить Navidrome / Subsonic</string>
@@ -875,7 +855,6 @@
 
     <string name="blur_unfocused_lyrics_subtitle">Акцентирует внимание на текущей строке</string>
 
-    <string name="brand_account">Брендовый аккаунт</string>
 
     <string name="card_plays_format">%1$s прослушиваний</string>
 
@@ -889,7 +868,6 @@
 
     <string name="choose_a_channel">Выберите канал</string>
 
-    <string name="choose_profile">Выберите профиль</string>
 
 
     <string name="converting_to_audio">Конвертация в аудио…</string>
@@ -898,7 +876,6 @@
 
     <string name="current_profile">Текущий профиль</string>
 
-    <string name="default_youtube_profile">Стандартный профиль YouTube Music</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
 
@@ -909,8 +886,6 @@
     <string name="export_compatible_downloads">Экспорт совместимых загрузок</string>
     <string name="sync_downloaded_playlists">Обновлять плейлисты</string>
     <string name="sync_downloaded_playlists_subtitle">Проверяет дважды в день и загружает новые песни в загруженных плейлистах</string>
-    <string name="download_liked_songs">Скачивать понравившиеся треки</string>
-    <string name="download_liked_songs_subtitle">Скачивает понравившиеся треки и каждый трек, который вам понравится в дальнейшем</string>
     <string name="playlist_sync_ask_title">Новые песни в «%1$s»: %2$d</string>
     <string name="playlist_sync_ask_text">Нажмите, чтобы загрузить</string>
     <string name="playlist_sync_done_title">Добавлено в «%1$s»: %2$d</string>
@@ -931,17 +906,14 @@
 
     <string name="liquid_glass_unavailable">Требуется Android 12 или новее</string>
 
-    <string name="listen_as">Слушать как</string>
 
     <string name="lyrics_debug_logs">Отладка текстов песен</string>
 
     <string name="lyrics_debug_logs_subtitle">Показывать запросы API в панели текстов песен</string>
 
-    <string name="manage_accounts">Управление аккаунтами</string>
 
     <string name="output_precision">Точность вывода</string>
 
-    <string name="personal">Личный</string>
 
 
     <string name="playlist_action">Плейлист</string>
@@ -961,7 +933,6 @@
     <string name="loudness_gain_db">%1$s dB</string>
     <string name="loudness_lufs">%1$s LUFS</string>
 
-    <string name="profile_unavailable">На этой странице еще нет авторизованного профиля.</string>
 
     <string name="profiles">Профили</string>
 
@@ -974,7 +945,6 @@
 
     <string name="select_all">Выбрать все</string>
 
-    <string name="selected_account">Выбранный аккаунт</string>
 
     <string name="shelf_100_on_repeat">На повторе</string>
 
@@ -1073,17 +1043,13 @@
 
     <string name="subscriptions">Подписки</string>
 
-    <string name="switch_account">Сменить аккаунт</string>
 
-    <string name="switch_profile_hint">Смените через аватар и используйте этот профиль.</string>
 
-    <string name="unsubscribe">Отписаться</string>
 
     <string name="upgrade_quality">Улучшить качество</string>
 
     <string name="use_this_channel">Использовать этот канал</string>
 
-    <string name="use_this_profile">Использовать этот профиль</string>
 
 
     <string name="lyrics_offset">Lyrics offset</string>
@@ -1098,9 +1064,7 @@
 
     <string name="auto_liked">Liked songs</string>
 
-    <string name="auto_login_title">Sign in to YouTube on your phone</string>
 
-    <string name="auto_login_subtitle">Open BitChord on your phone to sign in</string>
 
     <string name="auto_empty_recents_title">No recent songs</string>
 
@@ -1110,13 +1074,9 @@
 
     <string name="auto_empty_quick_picks_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_playlists_title">No playlists available</string>
 
-    <string name="auto_empty_playlists_subtitle">Check your connection and try again</string>
 
-    <string name="auto_empty_liked_title">No liked songs</string>
 
-    <string name="auto_empty_liked_subtitle">Tap the heart on a song to save it here</string>
 
     <string name="auto_empty_offline_title">No offline songs</string>
 
@@ -1293,7 +1253,6 @@
 
 
 
-    <string name="shared_link">Shared link</string>
 
     <string name="song_will_play_next">Song will play next</string>
 
@@ -1357,20 +1316,7 @@
     <string name="spotify_disconnect">Отключить</string>
     <string name="spotify_empty_playlists">В этом аккаунте нет плейлистов</string>
     <string name="spotify_empty_tracks">В этом плейлисте нет треков</string>
-    <string name="spotify_import_button">Импорт</string>
-    <string name="spotify_import_description">Вставьте ссылку на публичный плейлист. Треки сопоставляются на YouTube Music.</string>
-    <string name="spotify_import_description_local">Вставьте ссылку на публичный плейлист. Треки сопоставляются на YouTube Music и сохраняются на этом устройстве.</string>
-    <string name="spotify_import_done">Импортирован «%1$s»</string>
     <string name="spotify_import_empty_playlist">В этом плейлисте нет треков</string>
-    <string name="spotify_import_failed">Не удалось импортировать плейлист: %1$s</string>
-    <string name="spotify_import_fetching">Читаем плейлист Spotify…</string>
-    <string name="spotify_import_hint">open.spotify.com/playlist/…</string>
-    <string name="spotify_import_invalid">Это не ссылка на плейлист Spotify.</string>
-    <string name="spotify_import_local_fallback">Не удалось создать её на YouTube Music, поэтому «%1$s» сохранена на этом устройстве.</string>
-    <string name="spotify_import_matching">Сопоставление треков %1$d из %2$d</string>
-    <string name="spotify_import_none">Ни один из этих треков не найден на YouTube Music.</string>
-    <string name="spotify_import_title">Импорт плейлиста из Spotify</string>
-    <string name="spotify_import_unmatched">%1$d треков не найдено на YouTube Music</string>
     <string name="spotify_library_subtitle">Ваши плейлисты Spotify</string>
     <string name="spotify_sign_in">Войти через Spotify</string>
     <string name="spotify_use_spdc_token">Использовать токен sp_dc</string>
@@ -1439,7 +1385,6 @@
     <string name="song_info_unavailable">Недоступно</string>
     <string name="song_info_error">Не удалось загрузить часть информации.</string>
     <string name="song_info_retry">Повторить</string>
-    <string name="opened_file">Открытый файл</string>
     <string name="folders">Папки</string>
     <string name="folder">Папка</string>
     <string name="no_local_folders">Нет папок с музыкой</string>
@@ -1452,7 +1397,6 @@
     <string name="progressive_blur">Плавное размытие</string>
     <string name="glass_performance">Производительность стекла</string>
     <string name="remove_from_history">Удалить из истории</string>
-    <string name="remove_from_history_failed">Не удалось удалить из истории</string>
     <string name="addon_blocked_title">Не удаётся воспроизвести этот трек</string>
     <string name="addon_blocked_quality">Качество звука через %1$s установлено на «%2$s». Треки из %3$s воспроизводятся только без потерь — измените это в Настройки → Качество звука, чтобы воспроизвести этот трек.</string>
     <string name="addon_blocked_watch">Музыка играет через часы, которые ограничивают звук ниже качества без потерь. Треки из %1$s снова заиграют, когда телефон вернёт себе воспроизведение.</string>
