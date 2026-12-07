@@ -42,7 +42,6 @@ import com.music.bitchord.data.subsonic.SubsonicRecents
 import com.music.bitchord.data.subsonic.SubsonicScrobbler
 import com.music.bitchord.data.scrobbling.ScrobbleHistoryImporter
 import com.music.bitchord.data.subsonic.SubsonicSync
-import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.settings.SearchHistory
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.stats.ArtistFacts
@@ -140,13 +139,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             // The offline library refreshes itself on the listener's
             // periodicity, whatever the process lives long enough to see.
             SubsonicSync.startAuto(this) { AppSettings.subsonicSyncPeriodicity.value.hours }
-            // A configured library is the catalogue with nothing to switch
-            // back to: YouTube's browsable pages list its own streams, and
-            // those are no longer played — see SourceRegistry.youtubeEnabled.
-            // ...and the welcome screen, whose whole offer is signing in to
-            // YouTube, has nothing left to ask a listener who has a server.
+            // A configured library is the catalogue: the welcome screen,
+            // whose whole offer is signing in to YouTube, has nothing left to
+            // ask a listener who has a server.
             if (SourceRegistry.hasLibrary()) {
-                AppSettings.setCatalogueMode(CatalogueMode.SUBSONIC)
                 AppSettings.setOnboardingComplete()
             }
             // Its own directory: canvas clips are looping video, not audio, and

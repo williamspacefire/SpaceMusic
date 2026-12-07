@@ -2193,7 +2193,6 @@ fun NowPlayingScreen(
                 animationSpec = tween(durationMillis = ARTWORK_SCALE_DURATION_MS, easing = ArtworkScaleEasing),
                 label = "landscapeArtworkScale",
             )
-            val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
             val transitionWindow by PlayerSettings.smartTransitionWindow.collectAsStateWithLifecycle()
             val panelOpen = lyricsOpen || queueOpen
 
@@ -2391,7 +2390,6 @@ fun NowPlayingScreen(
                                 PlayerScrubber(
                                     shown = shown,
                                     durationMs = durationMs,
-                                    loading = versionAligning,
                                     mixing = mixing && !scrub.scrubbing,
                                     transitionWindow = transitionWindow
                                         ?.takeIf { !scrub.scrubbing && it.end > it.start }
@@ -3137,9 +3135,6 @@ fun NowPlayingScreen(
                     // ---- Top and centre: artwork, then the credits ----
                     // Everything that changes between the artwork and the queue lives
                     // in this one weighted box, so the controls below it never move.
-                    // The loading state the scrubber wears while an alignment is
-                    // being fetched and measured — see [ThinSlider.loading].
-                    val versionAligning by PlayerSettings.versionAlignmentInProgress.collectAsStateWithLifecycle()
                     // Height the artwork block below turns out not to need, spent by the
                     // controls at the foot of the screen. Filled in from inside the box,
                     // where the sleeve's real size is known; see [lastControlSpread].
@@ -4345,7 +4340,6 @@ fun NowPlayingScreen(
                     PlayerScrubber(
                         shown = shown,
                         durationMs = durationMs,
-                        loading = versionAligning,
                         mixing = mixing && !scrub.scrubbing,
                         // Hidden while scrubbing: the planner is still describing
                         // where the transition *would* be, and a marker sitting under

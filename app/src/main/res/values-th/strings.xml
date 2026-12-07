@@ -793,6 +793,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">อารมณ์</string>
+
+    <string name="auto_albums_newest">เพิ่มใหม่ล่าสุด</string>
+
+    <string name="auto_albums_recent">เล่นล่าสุด</string>
+
+    <string name="auto_albums_frequent">เล่นมากที่สุด</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

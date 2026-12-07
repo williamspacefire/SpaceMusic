@@ -1013,6 +1013,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">心情</string>
+
+    <string name="auto_albums_newest">最近添加</string>
+
+    <string name="auto_albums_recent">最近播放</string>
+
+    <string name="auto_albums_frequent">最常播放</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

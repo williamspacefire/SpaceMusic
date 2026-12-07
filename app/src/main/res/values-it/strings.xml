@@ -42,6 +42,10 @@
     <string name="more">Altro</string>
     <string name="auto_quick_picks">Scelte rapide</string>
     <string name="auto_recents">Recenti</string>
+    <string name="auto_moods">Atmosfere</string>
+    <string name="auto_albums_newest">Aggiunti di recente</string>
+    <string name="auto_albums_recent">Ascoltati di recente</string>
+    <string name="auto_albums_frequent">Più ascoltati</string>
     <string name="auto_liked">Brani che ti piacciono</string>
     <string name="auto_empty_recents_title">Nessun brano recente</string>
     <string name="auto_empty_recents_subtitle">I brani ascoltati appariranno qui</string>

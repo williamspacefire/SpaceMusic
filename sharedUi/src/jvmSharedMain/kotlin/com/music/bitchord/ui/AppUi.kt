@@ -38,7 +38,6 @@ interface AppUiHost {
      * Apple Music's looping clip of the YouTube artist [browseId], billed as
      * [artistName], for Home's Top Picks. Null as for [releaseMotion].
      */
-    suspend fun artistMotion(browseId: String, artistName: String): CanvasArtwork? = null
 }
 
 object AppUi {

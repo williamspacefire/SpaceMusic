@@ -1044,6 +1044,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">Climas</string>
+
+    <string name="auto_albums_newest">Adicionados recentemente</string>
+
+    <string name="auto_albums_recent">Reproduzidos recentemente</string>
+
+    <string name="auto_albums_frequent">Mais reproduzidos</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

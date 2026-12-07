@@ -126,8 +126,6 @@ fun HomeScreen(
      * collection opens the album / playlist one.
      */
     onItemLongPress: ((ShelfItem) -> Unit)? = null,
-    // Explore doesn't page — only Home has a continuation worth following.
-    onLoadMore: (() -> Unit)? = null,
     loadingMore: Boolean = false,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
@@ -137,7 +135,6 @@ fun HomeScreen(
      * drawn by a caller that can act on it, i.e. passes [onTopPickClick].
      */
     topPicks: List<TopPick>? = null,
-    topPicksLoading: Boolean = false,
     onTopPickClick: ((TopPick, String) -> Unit)? = null,
     onTopPickLongPress: ((TopPick) -> Unit)? = null,
     /** A Find Your Mood tile, and its name. The shelf is only drawn when this is set. */
@@ -182,16 +179,13 @@ fun HomeScreen(
             if (title != null) {
                 item { HomeTitle(title, replayYear) }
             }
-            if (onTopPickClick != null) {
-                when {
-                    !topPicks.isNullOrEmpty() -> item(key = "top-picks") {
-                        TopPicksShelf(
-                            picks = topPicks,
-                            onClick = onTopPickClick,
-                            onLongPress = onTopPickLongPress,
-                        )
-                    }
-                    topPicks == null && topPicksLoading -> topPicksSkeleton()
+            if (onTopPickClick != null && !topPicks.isNullOrEmpty()) {
+                item(key = "top-picks") {
+                    TopPicksShelf(
+                        picks = topPicks,
+                        onClick = onTopPickClick,
+                        onLongPress = onTopPickLongPress,
+                    )
                 }
             }
             when (state) {
@@ -218,24 +212,6 @@ fun HomeScreen(
     }
     }
 
-    if (onLoadMore != null && state is UiState.Success) {
-        val loadMore by rememberUpdatedState(onLoadMore)
-        // Re-checked on every layout change, rather than on the rising edge of
-        // "the tail is in view". A page that appends only a shelf or two leaves
-        // the list still near its end, so an edge-triggered effect would never
-        // fire a second time: the feed dead-ended at the bottom with no
-        // skeleton and no request in flight to explain it. Restarting on
-        // [loadingMore] re-checks the moment a page settles, so the next one is
-        // asked for while the tail is still on screen to show it loading.
-        LaunchedEffect(listState, loadingMore) {
-            snapshotFlow {
-                val layout = listState.layoutInfo
-                (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
-            }.collect { (lastVisible, total) ->
-                if (!loadingMore && total > 0 && lastVisible >= total - 3) loadMore()
-            }
-        }
-    }
 }
 
 /** Recents mirrors the artist page's top-tracks pager; other shelves use square cards. */
@@ -642,10 +618,6 @@ internal fun localizeShelfSubtitle(subtitle: String): String {
             trimmed.equals("Từ cộng đồng", ignoreCase = true) ||
             trimmed.equals("コミュニティより", ignoreCase = true) ->
             stringResource(Res.string.shelf_from_the_community)
-        trimmed.equals("YouTube Charts", ignoreCase = true) ||
-            trimmed.equals("Bảng xếp hạng YouTube", ignoreCase = true) ||
-            trimmed.equals("YouTube チャート", ignoreCase = true) ->
-            stringResource(Res.string.shelf_youtube_charts)
         else -> subtitle
     }
 }

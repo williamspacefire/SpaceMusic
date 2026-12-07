@@ -55,7 +55,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -100,8 +99,6 @@ fun SearchScreen(
     /** The filters offered. Every one of them unless the catalogue has none to answer. */
     filters: List<SearchFilter> = SearchFilter.entries,
     results: UiState<List<SearchResult>>?,
-    loadingMore: Boolean,
-    onLoadMore: () -> Unit,
     listState: LazyListState,
     scrollResetTrigger: Int,
     focusRequested: Boolean,
@@ -140,11 +137,6 @@ fun SearchScreen(
      * the one search box the window needs, so the page there is results only.
      */
     showField: Boolean = true,
-    /**
-     * Whether the page is searching the device's Local Music folder instead of
-     * YouTube. The phone's top bar flips this; the desktop never does.
-     */
-    searchingLibrary: Boolean = false,
     /** Whether the page is showing the enabled addons' combined results; see [addonResults]. */
     searchingAddons: Boolean = false,
     /** The Addons source's tracks for the submitted query; null until one is submitted. */
@@ -161,12 +153,10 @@ fun SearchScreen(
     onAddonHistoryClick: (String) -> Unit = {},
     onAddonHistoryRemove: (String) -> Unit = {},
     onAddonHistoryClear: () -> Unit = {},
-    /** The Library source's tracks for [query]; null while nothing is typed. */
-    libraryResults: UiState<List<Song>>? = null,
-    /** Files on the device are a running order to play through, not a station seed. */
-    onLibrarySongClick: (List<Song>, Int) -> Unit = onSongClick,
+    /** Addon rows are a running order to play through, not a station seed. */
+    onAddonSongClick: (List<Song>, Int) -> Unit = onSongClick,
     /**
-     * The YouTube / Library switcher, full width at the head of the page. Up
+     * The Library / Addons switcher, full width at the head of the page. Up
      * only while the field is empty: once something is typed the page is
      * about the results, and the switcher would just push them down.
      */
@@ -194,21 +184,12 @@ fun SearchScreen(
     // MainViewModel.suggestions. Nothing below it is worth showing while it is
     // up: the results are for whatever was searched before this edit began,
     // and so are the filter tabs above them.
-    val suggesting = suggestions.isNotEmpty() && !searchingLibrary && !searchingAddons
+    val suggesting = suggestions.isNotEmpty() && !searchingAddons
     // Live media results arrive from the parallel typeahead pipeline; show
     // them only while the user is still typing (suggestions visible), so they
     // appear as a dropdown beneath the text completions rather than floating
     // after the search has committed.
     val showTypeahead = typeaheadResults.isNotEmpty() && suggesting
-    LaunchedEffect(listState, results, loadingMore, searchingLibrary, searchingAddons) {
-        if (results !is UiState.Success || searchingLibrary || searchingAddons) return@LaunchedEffect
-        snapshotFlow {
-            val layout = listState.layoutInfo
-            (layout.visibleItemsInfo.lastOrNull()?.index ?: -1) to layout.totalItemsCount
-        }.collect { (lastVisible, total) ->
-            if (!loadingMore && total > 0 && lastVisible >= total - 4) onLoadMore()
-        }
-    }
     Column(modifier = modifier.fillMaxSize()) {
         // Search field and filter tabs stay fixed at the top, outside the
         // scrolling list, so they're always reachable rather than scrolling
@@ -223,9 +204,7 @@ fun SearchScreen(
                     onQueryChange = onQueryChange,
                     onSubmit = onSubmit,
                     focusRequester = focusRequester,
-                    placeholder = if (searchingLibrary) {
-                        stringResource(Res.string.search_library_hint)
-                    } else if (searchingAddons) {
+                    placeholder = if (searchingAddons) {
                         stringResource(Res.string.search_addons_hint)
                     } else {
                         stringResource(Res.string.search_hint)
@@ -247,10 +226,9 @@ fun SearchScreen(
             // The filters only mean something once there is a result set to narrow;
             // they stay up for an empty or failed search too, or picking a filter
             // that finds nothing would take away the control needed to leave it.
-            // They are YouTube's categories, so the Library source has none.
             // The same selector as the sources above it and a folder's tabs, so
             // the app has one look for "pick one of these".
-            if (results != null && !suggesting && !searchingLibrary && !searchingAddons) {
+            if (results != null && !suggesting && !searchingAddons) {
                 PillSegmentedControl(
                     options = filters.map { it.label },
                     selectedIndex = filters.indexOf(filter).coerceAtLeast(0),
@@ -266,20 +244,19 @@ fun SearchScreen(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
         ) {
             when {
-                searchingLibrary || searchingAddons -> librarySearchResults(
+                searchingAddons -> addonSearchResults(
                     query = query.trim(),
-                    results = if (searchingAddons) addonResults else libraryResults,
-                    addons = searchingAddons,
+                    results = addonResults,
                     addonHistory = addonHistory,
                     onAddonHistoryClick = onAddonHistoryClick,
                     onAddonHistoryRemove = onAddonHistoryRemove,
                     onAddonHistoryClear = onAddonHistoryClear,
                     currentSong = currentSong,
                     isPlaying = isPlaying,
-                    onSongClick = onLibrarySongClick,
+                    onSongClick = onAddonSongClick,
                     onSongLongPress = onSongLongPress,
                     onSongSwipe = onSongSwipe,
-                    isBlocked = if (searchingAddons) isBlocked else { _ -> false },
+                    isBlocked = isBlocked,
                     onBlockedSongClick = onBlockedSongClick,
                 )
                 suggesting -> {
@@ -402,13 +379,6 @@ fun SearchScreen(
                             }
                         }
                     }
-                    if (loadingMore) {
-                        songListSkeleton(
-                            count = 3,
-                            keyPrefix = "skeleton:search:more",
-                            circular = filter == SearchFilter.ARTISTS,
-                        )
-                    }
                 }
             }
         }
@@ -430,14 +400,13 @@ private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List
 }
 
 /**
- * The Library source's page: the Local Music folder's tracks that match, as
+ * The Addons source's page: every enabled addon's tracks that match, as
  * plain song rows. An artist or album hit needs no row of its own — every
  * track under that name matches too, so they are already here.
  */
-private fun LazyListScope.librarySearchResults(
+private fun LazyListScope.addonSearchResults(
     query: String,
     results: UiState<List<Song>>?,
-    addons: Boolean,
     addonHistory: List<String>,
     onAddonHistoryClick: (String) -> Unit,
     onAddonHistoryRemove: (String) -> Unit,
@@ -451,29 +420,21 @@ private fun LazyListScope.librarySearchResults(
     onBlockedSongClick: (Song) -> Unit,
 ) {
     when (results) {
-        null -> if (addons && query.isEmpty() && addonHistory.isNotEmpty()) {
+        null -> if (query.isEmpty() && addonHistory.isNotEmpty()) {
             recentAddonSearches(addonHistory, onAddonHistoryClick, onAddonHistoryRemove, onAddonHistoryClear)
-        } else item(key = "library:empty") {
-            MessageState(
-                stringResource(if (addons) Res.string.search_addons_empty else Res.string.search_library_empty),
-            )
+        } else item(key = "addons:empty") {
+            MessageState(stringResource(Res.string.search_addons_empty))
         }
-        UiState.Loading -> songListSkeleton(keyPrefix = "skeleton:search:library")
-        is UiState.Error -> item(key = "library:error") { MessageState(results.message) }
+        UiState.Loading -> songListSkeleton(keyPrefix = "skeleton:search:addons")
+        is UiState.Error -> item(key = "addons:error") { MessageState(results.message) }
         is UiState.Success -> if (results.data.isEmpty()) {
-            item(key = "library:no-match") {
-                MessageState(
-                    if (addons) {
-                        stringResource(Res.string.search_addons_no_results, query)
-                    } else {
-                        stringResource(Res.string.search_library_no_results, query)
-                    },
-                )
+            item(key = "addons:no-match") {
+                MessageState(stringResource(Res.string.search_addons_no_results, query))
             }
         } else {
             val tracks = results.data
             val isCurrentRow = playingRowMatcher(tracks, currentSong)
-            itemsIndexed(tracks, key = { index, song -> "${if (addons) "addon" else "library"}_${song.videoId}_$index" }) { index, song ->
+            itemsIndexed(tracks, key = { index, song -> "addon_${song.videoId}_$index" }) { index, song ->
                 val blocked = isBlocked(song)
                 SongRow(
                     song = song,
@@ -495,7 +456,7 @@ private fun LazyListScope.librarySearchResults(
                     isCurrent = isCurrentRow(song),
                     isPlaying = isPlaying && isCurrentRow(song),
                     searchPlayingStyle = true,
-                    showSourceQuality = addons,
+                    showSourceQuality = true,
                 )
                 if (index < tracks.lastIndex) {
                     HorizontalDivider(

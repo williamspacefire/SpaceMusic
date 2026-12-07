@@ -479,11 +479,10 @@ object SourceRegistry {
      * out of the box, so a switch on a fresh install would offer an off
      * position that leaves nothing to play and nothing to show. With a
      * complete Subsonic library configured and enabled, that stops being
-     * true: the user's own server is the catalogue (see
-     * [CatalogueMode][com.music.bitchord.data.settings.CatalogueMode]), and a
-     * listener who wants YouTube out of the app entirely can now have exactly
-     * that. The switch refuses everywhere else rather than lying, the same
-     * policy it always had.
+     * true: the user's own server is the catalogue, and a listener who wants
+     * YouTube out of the app entirely can have exactly that. The switch
+     * refuses everywhere else rather than lying, the same policy it always
+     * had.
      */
     fun setEnabled(configId: String, enabled: Boolean) {
         val target = config(configId) ?: return

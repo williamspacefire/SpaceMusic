@@ -220,8 +220,6 @@ internal fun PlayerScrubber(
      */
     shown: () -> Float,
     durationMs: Long,
-    /** A version switch's wait, drawn along the bar — see [ThinSlider.loading]. */
-    loading: Boolean,
     /** An analysed Automix handoff, drawn as a travelling sheen. */
     mixing: Boolean,
     transitionWindow: ClosedFloatingPointRange<Float>?,
@@ -246,7 +244,6 @@ internal fun PlayerScrubber(
             value = shown,
             onValueChange = onScrub,
             onValueChangeFinished = onScrubFinished,
-            loading = loading,
             mixing = mixing,
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,

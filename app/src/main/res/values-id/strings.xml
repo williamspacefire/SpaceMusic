@@ -1013,6 +1013,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">Suasana</string>
+
+    <string name="auto_albums_newest">Baru ditambahkan</string>
+
+    <string name="auto_albums_recent">Baru diputar</string>
+
+    <string name="auto_albums_frequent">Paling sering diputar</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

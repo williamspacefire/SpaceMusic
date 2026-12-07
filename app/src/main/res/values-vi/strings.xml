@@ -784,6 +784,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">Không khí</string>
+
+    <string name="auto_albums_newest">Mới thêm</string>
+
+    <string name="auto_albums_recent">Nghe gần đây</string>
+
+    <string name="auto_albums_frequent">Nghe nhiều nhất</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

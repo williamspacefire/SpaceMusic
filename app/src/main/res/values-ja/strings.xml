@@ -1014,6 +1014,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">ムード</string>
+
+    <string name="auto_albums_newest">追加されたばかり</string>
+
+    <string name="auto_albums_recent">最近再生</string>
+
+    <string name="auto_albums_frequent">最も再生</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

@@ -777,8 +777,8 @@ object ListeningStats {
                         RankedEntry(
                             title = entry.name,
                             subtitle = entry.sub,
-                            artworkUrl = ArtistFacts.imageFor(entry.name) ?: entry.art,
-                            browseId = entry.id ?: ArtistFacts.browseIdFor(entry.name),
+                            artworkUrl = entry.art,
+                            browseId = entry.id,
                             ms = ms,
                             plays = plays,
                         )
@@ -790,8 +790,8 @@ object ListeningStats {
                         RankedEntry(
                             title = it.name,
                             subtitle = it.sub,
-                            artworkUrl = ArtistFacts.imageFor(it.name) ?: it.art,
-                            browseId = it.id ?: ArtistFacts.browseIdFor(it.name),
+                            artworkUrl = it.art,
+                            browseId = it.id,
                             ms = it.ms,
                             plays = it.plays,
                         )

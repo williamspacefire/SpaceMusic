@@ -1034,6 +1034,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">मूड</string>
+
+    <string name="auto_albums_newest">हाल में जोड़े गए</string>
+
+    <string name="auto_albums_recent">हाल में चलाए गए</string>
+
+    <string name="auto_albums_frequent">सबसे अधिक चले</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

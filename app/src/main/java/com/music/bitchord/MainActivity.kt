@@ -141,6 +141,7 @@ import com.music.bitchord.data.TrackLog
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.SearchFilter
@@ -304,8 +305,6 @@ import com.music.bitchord.ui.components.WebDavConflictAlert
 import com.music.bitchord.ui.components.FieldConfig
 import com.music.bitchord.ui.icons.BitChordIcons
 import androidx.media3.common.Player
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.model.TopPick
 import com.music.bitchord.data.model.TopPickKind
 import com.music.bitchord.data.model.TopPickMood
@@ -582,11 +581,6 @@ private fun BitChordApp(
     // app in the background or Now Playing pulled up over the page.
     val appForeground = com.music.bitchord.ui.rememberIsForeground()
     val artworkMotion = appForeground && !showNowPlaying
-    // Top Picks turns over each hour; coming back to the app after a
-    // turn-over is an open too.
-    LaunchedEffect(appForeground) {
-        if (appForeground) viewModel.refreshTopPicksIfStale()
-    }
     // Where the two ends of opening and closing the player meet: the mini
     // player's cover reports itself here, the sheet its offset, and the player
     // flies its artwork between them — see [PlayerDock].
@@ -850,7 +844,7 @@ private fun BitChordApp(
         val loaded = homeState as? UiState.Success
         if (loaded != null && (hideHomeVideos || hideRecents)) {
             var shelves = loaded.data
-            if (hideRecents) shelves = shelves.filterNot { it.title == YtMusicRepository.RECENT_TITLE }
+            if (hideRecents) shelves = shelves.filterNot { it.title == SubsonicRepository.RECENTS_TITLE }
             if (hideHomeVideos) shelves = shelves.withoutVideos()
             UiState.Success(shelves)
         } else {
@@ -859,7 +853,6 @@ private fun BitChordApp(
     }
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
-    val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
 
     // The top bar's icon is the quiet, always-there nudge; this is the
     // once-per-launch popup version of the same news. `updateDialogShown`
@@ -891,7 +884,6 @@ private fun BitChordApp(
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
-    val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()
     val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
     // Collected rather than read once, so addon rows in search re-dim the
     // moment the quality setting, the connection or the watch's cap moves.
@@ -925,7 +917,6 @@ private fun BitChordApp(
     val lyricsProviderStates by viewModel.lyricsProviderStates.collectAsStateWithLifecycle()
     val searchHistory by viewModel.searchHistory.collectAsStateWithLifecycle()
     val searchSuggestions by viewModel.suggestions.collectAsStateWithLifecycle()
-    val searchLoadingMore by viewModel.searchLoadingMore.collectAsStateWithLifecycle()
     val searchScrollReset by viewModel.searchScrollReset.collectAsStateWithLifecycle()
     // Local Music, Downloads and the other device folders draw as release
     // pages, but they have no artwork to wash the top inset in, so they keep
@@ -974,7 +965,7 @@ private fun BitChordApp(
     // Greyed rows answer whether the track's audio can arrive — the server's
     // reachability alone: whatever the toggle, the app streams what it does
     // not hold, so an unreachable server is the only thing that greys a row.
-    LibraryAvailability.offline = AppSettings.catalogueMode.value.isSubsonic &&
+    LibraryAvailability.offline =
         SubsonicRepository.activeSource() != null && !serverOnline
     LibraryAvailability.trackUnplayable = { song ->
         song.localUri == null && Downloads.verifiedSavedUri(song.videoId) == null
@@ -1557,8 +1548,7 @@ private fun BitChordApp(
      * does, and AutoPlay carries it on past its last track.
      */
     /** Whether the browsable screens are drawing on the user's own server. */
-    val libraryCatalogue = AppSettings.catalogueMode.value.isSubsonic &&
-        SubsonicRepository.activeSource() != null
+    val libraryCatalogue = SubsonicRepository.activeSource() != null
 
     val openTopPick: (TopPick, String) -> Unit = { pick, label ->
         val browseId = pick.browseId
@@ -1596,30 +1586,6 @@ private fun BitChordApp(
                 subtitle = pick.artistName.orEmpty(),
                 thumbnailUrl = pick.images.firstOrNull(),
             )
-        } else if (controller != null && !refusedByHost()) {
-            val request = ++playRequestGeneration
-            scope.launch {
-                val songs = TopPicks.queue(pick).getOrNull().orEmpty()
-                if (request != playRequestGeneration) return@launch
-                val activeController = controller ?: return@launch
-                if (songs.isEmpty()) {
-                    Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()
-                    return@launch
-                }
-                val sourceId = pick.watch?.playlistId ?: pick.mood?.name
-                val station = songs.map {
-                    it.copy(
-                        radioName = label,
-                        playbackSource = label,
-                        playbackSourceType = PlaybackSourceType.HOME,
-                        playbackSourceId = sourceId,
-                    )
-                }
-                activeRadioSeed = null
-                activeController.beginRadioQueue()
-                activeController.playSongs(station, 0)
-                activeController.commitRadioQueue()
-            }
         }
     }
     /**
@@ -1628,29 +1594,20 @@ private fun BitChordApp(
      * built with.
      */
     val playMood: (TopPickMood, String) -> Unit = { mood, title ->
-        // The library's catalogue answers a mood with AudioMuse's own reading
-        // of it, asked of the listener's tracks — never a YouTube station.
-        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            // The day rotates the mood's reading, as the Radio page's mood
-            // mixes rotate: same tile, different songs each day.
-            val day = java.time.LocalDate.now().toEpochDay()
-            val query = SubsonicRepository.moodQuery(mood) +
-                "@${(mood.ordinal + day).mod(97)}"
-            openTopPick(
-                TopPick(
-                    kind = TopPickKind.MOOD,
-                    mood = mood,
-                    browseId = SubsonicSongs.mixBrowseId(title, "clap:$query"),
-                ),
-                title,
-            )
-        } else {
-            val hints = topPicks?.firstOrNull { it.kind == TopPickKind.MOOD }?.hints
-            openTopPick(
-                if (hints != null) TopPicks.moodStation(mood, hints) else TopPicks.moodStation(mood),
-                title,
-            )
-        }
+        // The library answers a mood with AudioMuse's own reading of it, asked
+        // of the listener's tracks. The day rotates the mood's reading, as the
+        // Radio page's mood mixes rotate: same tile, different songs each day.
+        val day = java.time.LocalDate.now().toEpochDay()
+        val query = SubsonicRepository.moodQuery(mood) +
+            "@${(mood.ordinal + day).mod(97)}"
+        openTopPick(
+            TopPick(
+                kind = TopPickKind.MOOD,
+                mood = mood,
+                browseId = SubsonicSongs.mixBrowseId(title, "clap:$query"),
+            ),
+            title,
+        )
     }
     val addToQueue: (Song) -> Unit = { song ->
         scope.launch {
@@ -1730,10 +1687,8 @@ private fun BitChordApp(
      * nothing when tapped is worse than a row that isn't tappable — it reads as
      * the app having failed rather than as the app not offering.
      *
-     * Searching for the name is what the user would do next anyway, and it is
-     * what the app already does to find a video's catalogue release (see
-     * [YtMusicRepository.resolveAudio]). A search that finds nothing says so,
-     * which is at least an answer.
+     * Searching for the name is what the user would do next anyway. A search
+     * that finds nothing says so, which is at least an answer.
      */
     fun openByName(
         browseId: String?,
@@ -1756,7 +1711,7 @@ private fun BitChordApp(
                 SearchFilter.ALBUMS
             }
             val query = listOfNotNull(name, subtitle).joinToString(" ")
-            val hit = YtMusicRepository.search(query, filter).getOrNull()
+            val hit = SubsonicRepository.search(query, filter).getOrNull()
                 ?.filterIsInstance<SearchResult.Browse>()
                 ?.firstOrNull()
                 ?.item
@@ -1996,7 +1951,6 @@ private fun BitChordApp(
         if (granted) {
             viewModel.reloadLocalDetail("local:all")
             viewModel.reloadLocalDetail("local:downloads")
-            viewModel.loadLibrarySongs()
         } else {
             Toast.makeText(context, context.getString(R.string.storage_required_read), Toast.LENGTH_SHORT).show()
         }
@@ -2006,14 +1960,7 @@ private fun BitChordApp(
     } else {
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
-    // The Search tab's Library source reads the Local Music folder, so it asks
-    // for the same permission opening that folder does.
-    val onSearchSourceChange: (SearchSource) -> Unit = { source ->
-        if (source == SearchSource.LIBRARY && !LocalMediaRepository.hasStoragePermission(context)) {
-            mediaPermissionLauncher.launch(mediaPermission)
-        }
-        viewModel.setSearchSource(source)
-    }
+    val onSearchSourceChange: (SearchSource) -> Unit = viewModel::setSearchSource
     // Shared by the Library tab itself and by a shelf's "Show all" page, so a
     // card opens the same way from either.
     val onLibraryItemClick: (ShelfItem) -> Unit = { item ->
@@ -2571,24 +2518,10 @@ private fun BitChordApp(
                         BrowseType.ARTIST,
                     )
                 } else {
-                    scope.launch {
-                        val found = YtMusicRepository.findArtistPageId(name).getOrNull()
-                        if (found != null) {
-                            viewModel.openDetail(
-                                found,
-                                name,
-                                context.getString(R.string.artist),
-                                null,
-                                BrowseType.ARTIST,
-                            )
-                        } else {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.couldnt_find, name),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                        }
-                    }
+                    // The library answers a bare credit name: its artist page
+                    // opens when the server holds one, and nothing opens —
+                    // which beats opening a stranger — when it doesn't.
+                    openByName(null, name, null, BrowseType.ARTIST)
                 }
             },
             onOpenPlaybackSource = openSource@{
@@ -2850,7 +2783,7 @@ private fun BitChordApp(
                                     onItemLongPress = onBrowseLongPress,
                                     // Only the Playlists shelf can grow one — see
                                     // [PlaylistShelf].
-                                    onNewPlaylist = if (shelf.title == YtMusicRepository.PLAYLISTS_SHELF) {
+                                    onNewPlaylist = if (shelf.title == LibraryPage.PLAYLISTS_SHELF) {
                                         { creatingPlaylist = true }
                                     } else {
                                         null
@@ -3242,10 +3175,8 @@ private fun BitChordApp(
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
                                 pullState = homePull,
                                 contentPadding = listPadding,
-                                onLoadMore = viewModel::loadMoreHome,
                                 loadingMore = homeLoadingMore,
                                 topPicks = topPicks,
-                                topPicksLoading = topPicksLoading,
                                 // Neither shelf is drawn without its callback.
                                 onTopPickClick = openTopPick.takeUnless { hideTopPicks },
                                 onMoodClick = playMood.takeUnless { hideHomeMoods },
@@ -3316,17 +3247,11 @@ private fun BitChordApp(
                                 filter = filter,
                                 // A library holds no videos, so the filter
                                 // that asks for them is not offered.
-                                filters = if (libraryCatalogue) {
-                                    SearchFilter.entries.filterNot { it == SearchFilter.VIDEOS }
-                                } else {
-                                    SearchFilter.entries
-                                },
+                                filters = SearchFilter.entries.filterNot { it == SearchFilter.VIDEOS },
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
                                 onFilterChange = viewModel::onFilterChange,
                                 results = results,
-                                loadingMore = searchLoadingMore,
-                                onLoadMore = viewModel::loadMoreSearchResults,
                                 listState = searchListState,
                                 scrollResetTrigger = searchScrollReset,
                                 focusRequested = searchFocusRequested,
@@ -3450,14 +3375,11 @@ private fun BitChordApp(
                                 topPadding = topBarHeight() + 4.dp,
                                 showField = false,
                                 // The settings page's own two-state selector, so the
-                                // app has one look for "pick one of these".
+                                // app has one look for "pick one of these": the
+                                // listener's server, or the addons beside it.
                                 sourceSwitcher = {
                                     SegmentedControl(
                                         options = listOf(
-                                            stringResource(
-                                                if (libraryCatalogue) R.string.search_source_server
-                                                else R.string.search_source_youtube,
-                                            ),
                                             stringResource(R.string.library),
                                             stringResource(R.string.search_source_addons),
                                         ),
@@ -3465,8 +3387,6 @@ private fun BitChordApp(
                                         onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },
                                     )
                                 },
-                                searchingLibrary = searchSource == SearchSource.LIBRARY,
-                                libraryResults = libraryResults,
                                 searchingAddons = searchSource == SearchSource.ADDONS,
                                 addonResults = addonResults,
                                 isBlocked = { song ->
@@ -3483,23 +3403,15 @@ private fun BitChordApp(
                                 onAddonHistoryClear = viewModel::clearAddonSearchHistory,
                                 // The same queue opening the Local Music folder and
                                 // tapping the row there would give.
-                                onLibrarySongClick = { songs, index ->
+                                onAddonSongClick = { songs, index ->
                                     playFrom(
                                         songs,
                                         index,
-                                        if (searchSource == SearchSource.ADDONS) {
-                                            QueueSource(
-                                                context.getString(R.string.search_source_addons),
-                                                PlaybackSourceType.BROWSE,
-                                                "addons:search",
-                                            )
-                                        } else {
-                                            QueueSource(
-                                                context.getString(R.string.local_music),
-                                                PlaybackSourceType.BROWSE,
-                                                "local:all",
-                                            )
-                                        },
+                                        QueueSource(
+                                            context.getString(R.string.search_source_addons),
+                                            PlaybackSourceType.BROWSE,
+                                            "addons:search",
+                                        ),
                                     )
                                 },
                             )
@@ -3724,9 +3636,7 @@ private fun BitChordApp(
                                 onSubmit = viewModel::submitSearch,
                                 focusRequester = searchFieldFocus,
                                 placeholder = org.jetbrains.compose.resources.stringResource(
-                                    if (searchSource == SearchSource.LIBRARY) {
-                                        SharedRes.string.search_library_hint
-                                    } else if (searchSource == SearchSource.ADDONS) {
+                                    if (searchSource == SearchSource.ADDONS) {
                                         SharedRes.string.search_addons_hint
                                     } else {
                                         SharedRes.string.search_hint
@@ -5390,14 +5300,9 @@ private fun BitChordApp(
                 onDismiss = { addingSubsonic = false },
                 onSaved = {
                     addingSubsonic = false
-                    // The first thing a listener who just added their library
-                    // wants to know is that it can *be* the app's catalogue.
-                    // Offer the switch once, here, rather than burying it in
-                    // Settings — but as an offer, not a change: the mode only
-                    // moves when they say so.
-                    if (AppSettings.setSubsonicCatalogue()) {
-                        viewModel.loadHome()
-                    }
+                    // The server *is* the catalogue: everything browsable
+                    // re-points at it as soon as it is saved.
+                    viewModel.loadHome()
                 },
                 scope = scope,
             )

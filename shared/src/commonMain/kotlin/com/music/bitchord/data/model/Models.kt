@@ -639,6 +639,17 @@ data class LibraryPage(
 ) {
     val isEmpty: Boolean
         get() = likedSongs.isEmpty() && librarySongs.isEmpty() && shelves.isEmpty()
+
+    companion object {
+        /**
+         * What the playlists shelf is called, on the home feed and in the
+         * library tab. Named here rather than spelt out at each use because it
+         * is the one shelf anything else looks for by name: it is the one the
+         * create tile leads (see LibraryScreen) and the one a rename or a
+         * delete has to reach into (see MainViewModel's `editPlaylistShelf`).
+         */
+        const val PLAYLISTS_SHELF = "Playlists"
+    }
 }
 
 /** A browsed album / artist / playlist page. */

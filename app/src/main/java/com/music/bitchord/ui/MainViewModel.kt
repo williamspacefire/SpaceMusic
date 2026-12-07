@@ -7,23 +7,11 @@ import com.music.bitchord.R
 import com.music.bitchord.data.AppUpdateChecker
 import com.music.bitchord.data.LocalMediaRepository
 import com.music.bitchord.data.LikeState
-import com.music.bitchord.data.YtMusicRepository
-import com.music.bitchord.data.TopPicks
-import com.music.bitchord.data.AppleArtistPhotos
-import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.subsonic.SubsonicLibraryCache
 import com.music.bitchord.data.subsonic.SubsonicRecents
 import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.subsonic.SubsonicSync
-import com.music.bitchord.data.model.ArtistRef
 import com.music.bitchord.data.model.TopPick
-import com.music.bitchord.data.stats.ListeningStats
-import com.music.bitchord.data.stats.ReplayPeriod
-import android.util.Log
-import java.io.File
-import java.time.LocalDate
-import java.time.LocalDateTime
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.first
 import kotlin.coroutines.cancellation.CancellationException
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
@@ -37,16 +25,12 @@ import com.music.bitchord.data.lyrics.LyricsRepository
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.ui.navigation.AppNavigator
-import com.music.bitchord.data.innertube.Innertube
-import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.model.DetailPage
 import com.music.bitchord.data.model.HomeShelf
-import com.music.bitchord.data.model.withoutRepeatsOf
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.LibraryState
 import com.music.bitchord.data.model.LikeStatus
-import com.music.bitchord.data.model.SubscriptionState
 import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.MoodGenreSection
 import com.music.bitchord.data.model.SearchFilter
@@ -67,10 +51,6 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -82,64 +62,52 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import com.music.bitchord.data.sources.AddonSource
-import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
-import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.BoundedContextRequests
-import com.music.bitchord.playback.DirectSourceGate
 import com.music.bitchord.playback.contextEntryKey
-import com.music.bitchord.playback.StreamChoice
 import com.music.bitchord.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.music.bitchord.data.LocalGroup
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
-import com.music.bitchord.data.matchesSearch
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
-/** What the Search tab searches: YouTube Music, or the Local Music folder on this device. */
-enum class SearchSource { YOUTUBE, LIBRARY, ADDONS }
+/**
+ * An alternate catalogue the Search tab can be pointed at instead of the
+ * listener's server: the enabled addons, searched together.
+ */
+enum class SearchSource { LIBRARY, ADDONS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
     val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
 
-    /**
-     * Token for the next page of Home shelves; null once there's nothing
-     * more. Declared here rather than by [loadMoreHome] because [init] calls
-     * [loadHome] synchronously up to its first suspension point — a property
-     * declared after [init] would still be null when that runs.
-     */
-    private var homeContinuation: String? = null
-
     /** Titles already on screen, so a later page can't repeat a shelf. */
     private val homeSeenTitles = mutableSetOf<String>()
 
-    private val _homeLoadingMore = MutableStateFlow(false)
-
     /**
-     * Requests still filling out the first Play page. The core feed and each
-     * supplement browse run in parallel and publish as they land, so the list
-     * goes Success while several shelves are still on the wire — counted here
-     * so the feed can say more is coming instead of just ending mid-load.
+     * Requests still filling out the first Play page. The core feed and the
+     * AudioMuse supplement run in parallel and publish as they land, so the
+     * list goes Success while several shelves are still on the wire — counted
+     * here so the feed can say more is coming instead of just ending mid-load.
      */
     private val _homePendingShelves = MutableStateFlow(0)
 
-    /** True whenever shelves are still due at the end of the feed, from either source. */
-    val homeLoadingMore: StateFlow<Boolean> =
-        combine(_homeLoadingMore, _homePendingShelves) { paging, pending -> paging || pending > 0 }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** True whenever shelves are still due at the end of the feed. */
+    val homeLoadingMore: StateFlow<Boolean> = _homePendingShelves
+        .map { it > 0 }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val homeLoadGeneration = AtomicLong(0L)
 
@@ -150,9 +118,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val _topPicks = MutableStateFlow<List<TopPick>?>(null)
     val topPicks: StateFlow<List<TopPick>?> = _topPicks.asStateFlow()
-    private val _topPicksLoading = MutableStateFlow(false)
-    val topPicksLoading: StateFlow<Boolean> = _topPicksLoading.asStateFlow()
-    private var topPicksJob: Job? = null
 
     private val _explore = MutableStateFlow<UiState<List<MoodGenreSection>>>(UiState.Loading)
     val explore: StateFlow<UiState<List<MoodGenreSection>>> = _explore.asStateFlow()
@@ -173,12 +138,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _results = MutableStateFlow<UiState<List<SearchResult>>?>(null)
     val results: StateFlow<UiState<List<SearchResult>>?> = _results.asStateFlow()
 
-    /** The mixed YouTube Music result page is the fast, useful default. */
+    /** The mixed result page — every shape at once — is the fast, useful default. */
     private val _filter = MutableStateFlow(SearchFilter.ALL)
     val filter: StateFlow<SearchFilter> = _filter.asStateFlow()
-
-    private val _searchLoadingMore = MutableStateFlow(false)
-    val searchLoadingMore: StateFlow<Boolean> = _searchLoadingMore.asStateFlow()
 
     /** Increments once per first-page request so the UI can reset its list. */
     private val _searchScrollReset = MutableStateFlow(0)
@@ -197,26 +159,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * — see [submitSearch], [searchFor].
      *
      * Element 0 is always the raw text as typed. It's put there by the
-     * keystroke itself rather than taken from the response, so the row the
-     * thumb is already heading for is correct before the network answers, and
-     * stays correct if it never does — YouTube's list never contains the
-     * half-typed text, only completions of it.
+     * keystroke itself rather than taken from a response, so the row the
+     * thumb is already heading for is correct before any network answers, and
+     * stays correct if it never does.
      */
     private val _suggestions = MutableStateFlow<List<String>>(emptyList())
     val suggestions: StateFlow<List<String>> = _suggestions.asStateFlow()
 
     /**
-     * Live media results shown alongside typeahead suggestions. Populated by a
-     * lightweight search that runs in parallel with text completions; the UI
-     * renders these as playable track cards and browse items below the text
-     * suggestion rows. Cleared when the user commits to a search or empties
+     * Live media results shown alongside the typed text. Populated by a
+     * lightweight server search that runs behind the debounce; the UI renders
+     * these as playable track cards and browse items below the text
+     * suggestion row. Cleared when the user commits to a search or empties
      * the field.
      */
     private val _typeaheadResults = MutableStateFlow<List<SearchResult>>(emptyList())
     val typeaheadResults: StateFlow<List<SearchResult>> = _typeaheadResults.asStateFlow()
 
     /** Where the Search tab looks — see [setSearchSource]. */
-    private val _searchSource = MutableStateFlow(SearchSource.YOUTUBE)
+    private val _searchSource = MutableStateFlow(SearchSource.LIBRARY)
     val searchSource: StateFlow<SearchSource> = _searchSource.asStateFlow()
 
     /**
@@ -235,25 +196,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun removeAddonSearch(query: String) = SearchHistory.removeAddonQuery(query)
 
     fun clearAddonSearchHistory() = SearchHistory.clearAddonQueries()
-
-    /** Every track in the Local Music folder, read when the Library source is picked. */
-    private val _librarySongs = MutableStateFlow<UiState<List<Song>>>(UiState.Loading)
-
-    /**
-     * The Library source's answer for the current query: the Local Music
-     * folder narrowed by the same match its own filter box uses, so the two
-     * places never disagree about what is on the device. Null while the field
-     * is empty — there is nothing asked yet.
-     */
-    val libraryResults: StateFlow<UiState<List<Song>>?> = combine(_librarySongs, _query) { state, query ->
-        val term = query.trim()
-        when {
-            term.isEmpty() -> null
-            state is UiState.Success -> UiState.Success(state.data.filter { it.matchesSearch(term) })
-            else -> state
-        }
-    }.flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // The search pipeline's own state. Declared here, above [init], because
     // that is where the collector is started from and a property declared
@@ -289,7 +231,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * a filter tab, which re-runs the same text against a different tab and
      * then usually goes back, and a term tapped out of the recent searches.
      *
-     * Its other half is [prefixMatch], which is what the typeahead makes worth
+     * Its other half is [prefixMatch], which is what a long session makes worth
      * keeping: picking "coldplay yellow" off a list is normally preceded by
      * having searched "coldplay", and those results are close enough to leave
      * up for the moment the narrower one takes rather than blanking the page
@@ -297,18 +239,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private data class SearchCacheEntry(
         val rows: List<SearchResult>,
-        val continuation: String?,
-    )
-
-    private data class SearchSession(
-        val key: String,
-        val requestId: Long,
-        val filter: SearchFilter,
-        val continuation: String?,
     )
 
     private val searchCache = LruCache<String, SearchCacheEntry>(SEARCH_CACHE_ENTRIES)
-    private var searchSession: SearchSession? = null
 
     /** Synced lyrics for whatever is playing; null while unknown or absent. */
     private val _lyrics = MutableStateFlow<List<LyricLine>?>(null)
@@ -582,9 +515,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         clearDetails = ::clearDetail,
     )
 
-    /** UI-side continuation fetches that can be handed to the playback service. */
-    private val fillInJobs = mutableMapOf<String, Job>()
-
     /** Set once per launch if GitHub has a release newer than this build. */
     val updateAvailable: StateFlow<AppUpdateChecker.UpdateInfo?> = AppUpdateChecker.available
 
@@ -645,18 +575,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Takes an un-liked track out of the lists that exist *because* it was
-     * liked — the Library tab's Liked Music section, and the Liked Music page
-     * itself if it happens to be open.
+     * Takes an un-liked track out of the list that exists *because* it was
+     * liked — the Library tab's Liked Music section.
      *
      * Marking the library stale isn't enough on its own: that only acts when
      * the tab is next opened, and un-liking is nearly always done from inside
-     * one of these two lists, looking straight at the row. Leaving it there
-     * reads as the tap not having worked — the menu says "Like" again while
-     * the song sits in Liked Music.
+     * that list, looking straight at the row. Leaving it there reads as the
+     * tap not having worked — the menu says "Like" again while the song sits
+     * in Liked Music.
      *
      * Only ever removes. A track liked from somewhere else doesn't get spliced
-     * into a list that YouTube orders for itself; the next fetch places it.
+     * into a list the server orders for itself; the next fetch places it.
      */
     private fun dropFromLikedLists(videoId: String) {
         val library = (_library.value as? UiState.Success)?.data
@@ -664,14 +593,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _library.value = UiState.Success(
                 library.copy(likedSongs = library.likedSongs.filterNot { it.videoId == videoId }),
             )
-        }
-        _detailStack.value = _detailStack.value.map { page ->
-            val songs = (page.songs as? UiState.Success)?.data
-            if (page.browseId != YtMusicRepository.LIKED_MUSIC || songs == null) {
-                page
-            } else {
-                page.copy(songs = UiState.Success(songs.filterNot { it.videoId == videoId }))
-            }
         }
     }
 
@@ -738,13 +659,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * tab's — so a rename that only updated that list left the card on screen
      * still bearing the old name.
      *
-     * Re-fetching instead is what this replaces, and it did not work: YouTube's
-     * `FEmusic_liked_playlists` is eventually consistent, and a fetch fired the
-     * moment an edit returns reliably answers with the state from *before* it.
-     * So the edit was applied, the feed denied it, and the denial is what
-     * reached the screen — the bug this exists to fix. The re-fetch still
-     * happens, via [libraryStale], once the tab is next opened and the feed has
-     * caught up.
+     * Re-fetching instead is what this replaces, and it did not work: the
+     * server's playlist list can be a read behind an edit that just returned,
+     * and the denial is what reached the screen — the bug this exists to fix.
+     * The re-fetch still happens, via [libraryStale], once the tab is next
+     * opened and the feed has caught up.
      *
      * A shelf that isn't there yet is created by [edit] returning rows for it
      * (a first playlist has no shelf to add to), and one left empty is dropped —
@@ -752,7 +671,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private fun editPlaylistShelf(edit: (List<ShelfItem>) -> List<ShelfItem>) {
         val page = (_library.value as? UiState.Success)?.data ?: return
-        val existing = page.shelves.firstOrNull { it.title == YtMusicRepository.PLAYLISTS_SHELF }
+        val existing = page.shelves.firstOrNull { it.title == LibraryPage.PLAYLISTS_SHELF }
         val items = edit(existing?.items.orEmpty())
         if (items == existing?.items) return
         val shelves = when {
@@ -760,7 +679,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // No shelf yet: this is the account's first playlist, so the feed
             // has never had one to send. Leads the page, as the feed orders it.
             existing == null ->
-                listOf(HomeShelf(YtMusicRepository.PLAYLISTS_SHELF, items)) + page.shelves
+                listOf(HomeShelf(LibraryPage.PLAYLISTS_SHELF, items)) + page.shelves
             // Emptied by deleting the last playlist. Dropped rather than left as
             // a heading over nothing; the create tile is drawn either way.
             items.isEmpty() -> page.shelves.filterNot { it === existing }
@@ -1075,7 +994,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         startSearchPipeline()
-        startSuggestPipeline()
         startTypeaheadMediaPipeline()
         loadHome()
         // Which library tracks are already starred, so their hearts are full
@@ -1083,7 +1001,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // open. Waits for the registry, which opens off the main thread.
         viewModelScope.launch {
             SourceRegistry.configs.first { it.isNotEmpty() }
-            if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
+            if (libraryCatalogue()) {
                 loadLibrary()
             }
         }
@@ -1136,20 +1054,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             AppUpdateChecker.check()
         }
         viewModelScope.launch {
-            // The whole browsable surface follows the catalogue mode and the
-            // Subsonic sources it can draw on — a source enabled or disabled,
-            // or the mode switched on the sources screen, is a different
-            // library asking to be shown. [drop(1)] skips the initial value,
-            // which the first load of each screen already reads.
-            combine(
-                AppSettings.catalogueMode,
-                SourceRegistry.configs,
-            ) { mode, configs -> mode to configs }
+            // The whole browsable surface follows the Subsonic sources it can
+            // draw on — a source enabled or disabled on the sources screen is
+            // a different library asking to be shown. [drop(1)] skips the
+            // initial value, which the first load of each screen already reads.
+            SourceRegistry.configs
                 .drop(1)
-                .collect { (mode, _) ->
-                    val ready = mode.isSubsonic && SubsonicRepository.activeSource() != null
-                    // Whatever the switch to, the screens hold YouTube's rows
-                    // or Subsonic's from the other side of it: both reload.
+                .collect {
+                    val ready = libraryCatalogue()
+                    // Whatever the switch to, the screens hold the previous
+                    // library's rows or the new one's from the other side of
+                    // it: both reload.
                     if (ready || _home.value is UiState.Success) loadHome()
                     if (ready || _explore.value is UiState.Success) loadExplore()
                     if (ready || _library.value is UiState.Success) loadLibrary()
@@ -1237,8 +1152,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Whether the browsable screens are drawing on the user's own server. */
-    private fun libraryCatalogue(): Boolean =
-        AppSettings.catalogueMode.value.isSubsonic && SourceRegistry.libraryConfigured.value
+    private fun libraryCatalogue(): Boolean = SourceRegistry.libraryConfigured.value
 
     /** Public read for screens that need to know the server is the library. */
     val inLibraryCatalogue: Boolean get() = libraryCatalogue()
@@ -1259,109 +1173,57 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun fetchExplore() {
-        // The Subsonic catalogue's explore page is the library's own genres —
-        // and, when AudioMuse is configured, its mood clusters, which say
-        // more about *this* collection than any public genre list can.
-        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            val state = SubsonicRepository.explore().fold(
+        // The explore page is the library's own genres — and, when AudioMuse
+        // is configured, its mood clusters, which say more about *this*
+        // collection than any public genre list can.
+        _explore.value = if (!libraryCatalogue()) {
+            // Without a server there is nothing to explore; the onboarding is
+            // the way to fix that.
+            UiState.Error(text(R.string.nothing_to_explore))
+        } else {
+            SubsonicRepository.explore().fold(
                 onSuccess = { sections ->
                     if (sections.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
                     else UiState.Success(sections)
                 },
                 onFailure = { UiState.Error(it.friendly()) },
             )
-            _explore.value = state
-            return
-        }
-        val state = YtMusicRepository.moodAndGenres().fold(
-            onSuccess = { sections ->
-                if (sections.isEmpty()) {
-                    UiState.Error(text(R.string.nothing_to_explore))
-                } else {
-                    UiState.Success(sections)
-                }
-            },
-            onFailure = { UiState.Error(it.friendly()) },
-        )
-        _explore.value = state
-        (state as? UiState.Success)?.data?.let(::loadMoodGenreArtwork)
-    }
-
-    /**
-     * Category buttons do not carry thumbnails themselves. Resolve a small
-     * number at a time from the shelves they open, so the grid gains real art
-     * without saturating the browse client or delaying the category list.
-     */
-    private fun loadMoodGenreArtwork(sections: List<MoodGenreSection>) {
-        viewModelScope.launch {
-            val limiter = Semaphore(4)
-            coroutineScope {
-                sections.flatMap(MoodGenreSection::items).forEach { item ->
-                    launch {
-                        val artwork = limiter.withPermit {
-                            YtMusicRepository.moodGenreArtwork(item.browseId, item.params).getOrNull()
-                        } ?: return@launch
-                        val current = (_explore.value as? UiState.Success)?.data ?: return@launch
-                        _explore.value = UiState.Success(current.map { section ->
-                            section.copy(items = section.items.map { currentItem ->
-                                if (currentItem.browseId == item.browseId && currentItem.params == item.params) {
-                                    currentItem.copy(thumbnailUrl = artwork)
-                                } else {
-                                    currentItem
-                                }
-                            })
-                        })
-                    }
-                }
-            }
         }
     }
 
     fun openMoodGenre(item: MoodGenre) {
         _selectedMoodGenre.value = item
         _moodGenreShelves.value = UiState.Loading
-        // A Subsonic mood/genre opens as one shelf of its own songs — the
-        // library's answer, not a set of YouTube's playlists for the label.
-        if (SubsonicRepository.isSubsonicBrowseId(item.browseId)) {
-            viewModelScope.launch {
-                val songs = when {
-                    // A mix's own tracks — a mood's, as the Radio page holds it.
-                    SubsonicRepository.isLibraryMix(item.browseId) ->
-                        SubsonicRepository.mixSongs(item.browseId).take(30)
-                    else -> SubsonicRepository.moodSongs(item.title).getOrDefault(emptyList())
-                }
-                _moodGenreShelves.value = if (songs.isEmpty()) {
-                    UiState.Error(text(R.string.nothing_to_explore))
-                } else {
-                    UiState.Success(
-                        listOf(
-                            HomeShelf(
-                                title = item.title,
-                                items = songs.take(20).map { song ->
-                                    ShelfItem(
-                                        title = song.title,
-                                        subtitle = song.artist,
-                                        thumbnailUrl = song.thumbnailUrl,
-                                        videoId = song.videoId,
-                                        browseId = null,
-                                    )
-                                },
-                                layout = ShelfLayout.LIST,
-                            ),
-                        ),
-                    )
-                }
-            }
-            return
-        }
+        // A mood/genre opens as one shelf of its own songs — the library's
+        // answer, never a stranger's playlists for the label.
         viewModelScope.launch {
-            _moodGenreShelves.value = YtMusicRepository.moodGenreShelves(item.browseId, item.params).fold(
-                onSuccess = { shelves ->
-                    if (shelves.isEmpty()) UiState.Error(text(R.string.nothing_to_explore))
-                    else UiState.Success(shelves)
-                },
-                onFailure = { UiState.Error(it.friendly()) },
-            )
+            val songs = when {
+                // A mix's own tracks — a mood's, as the Radio page holds it.
+                SubsonicRepository.isLibraryMix(item.browseId) ->
+                    SubsonicRepository.mixSongs(item.browseId).take(30)
+                else -> SubsonicRepository.moodSongs(item.title).getOrDefault(emptyList())
+            }
+            _moodGenreShelves.value = if (songs.isEmpty()) {
+                UiState.Error(text(R.string.nothing_to_explore))
+            } else {
+                UiState.Success(
+                    listOf(
+                        HomeShelf(
+                            title = item.title,
+                            items = songs.take(20).map { song ->
+                                ShelfItem(
+                                    title = song.title,
+                                    subtitle = song.artist,
+                                    thumbnailUrl = song.thumbnailUrl,
+                                    videoId = song.videoId,
+                                    browseId = null,
+                                )
+                            },
+                            layout = ShelfLayout.LIST,
+                        ),
+                    ),
+                )
+            }
         }
     }
 
@@ -1380,136 +1242,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun loadHome() {
         val generation = homeLoadGeneration.incrementAndGet()
         _home.value = UiState.Loading
-        homeContinuation = null
         homeSeenTitles.clear()
-        _homeLoadingMore.value = false
-        // The Subsonic catalogue has its own feed — see [loadLibraryHome].
-        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            viewModelScope.launch { loadLibraryHome(generation) }
-            return
-        }
-        // The core feed plus one browse per supplement. Recently played is left
-        // out: it has its own skeleton at the head of the page rather than the
-        // one at the tail.
-        _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
-        loadTopPicks(rebuild = false)
-        viewModelScope.launch {
-            launch {
-                try {
-                    YtMusicRepository.home()
-                        .onSuccess { feed ->
-                            if (!isCurrentHomeLoad(generation)) return@onSuccess
-                            homeContinuation = feed.continuation
-                            publishHomeShelves(feed.shelves)
-                        }
-                        .onFailure { failure ->
-                            if (isCurrentHomeLoad(generation) && _home.value !is UiState.Success) {
-                                _home.value = UiState.Error(failure.friendly())
-                            }
-                        }
-                } finally {
-                    homeShelfRequestSettled(generation)
-                }
-            }
-            YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
-                launch {
-                    try {
-                        YtMusicRepository.homeSupplement(browseId).onSuccess { shelves ->
-                            if (isCurrentHomeLoad(generation)) publishHomeShelves(shelves)
-                        }
-                    } finally {
-                        homeShelfRequestSettled(generation)
-                    }
-                }
-            }
-        }
-    }
-
-    /**
-     * Puts the Top Picks row on screen. A row lasts one hour of the clock —
-     * 3:00 to 4:00, not sixty minutes from whenever it was first built — and
-     * the first open in a new hour builds the next one. Until that's ready the
-     * last row stays up, so Home never waits on it; within the hour an open
-     * makes no requests for it at all. [rebuild] builds one regardless.
-     */
-    private fun loadTopPicks(rebuild: Boolean) {
-        topPicksJob?.cancel()
-        val file = File(getApplication<Application>().filesDir, TOP_PICKS_FILE)
-        val slot = topPicksSlot()
-        topPicksJob = viewModelScope.launch {
-            val stored = withContext(Dispatchers.IO) {
-                runCatching { file.takeIf { it.exists() }?.readText() }.getOrNull()?.let(TopPicks::decode)
-            }?.takeIf { it.picks.isNotEmpty() }
-            stored?.let { AppleArtistPhotos.seed(it.photos) }
-            if (stored != null) {
-                _topPicks.value = stored.picks
-                topPicksSlotShown = stored.day
-            } else if (!rebuild) {
-                _topPicks.value = null
-            }
-            if (!rebuild && stored?.day == slot) {
-                _topPicksLoading.value = false
-                return@launch
-            }
-            _topPicksLoading.value = _topPicks.value == null
-            val picks = buildTopPicks()?.takeIf { it.isNotEmpty() }
-            _topPicksLoading.value = false
-            if (picks == null) {
-                if (_topPicks.value == null) _topPicks.value = emptyList()
-                return@launch
-            }
-            _topPicks.value = picks
-            topPicksSlotShown = slot
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    file.writeText(TopPicks.encode(TopPicks.Stored(null, slot, picks, AppleArtistPhotos.snapshot())))
-                }
-            }
-        }
-    }
-
-    /** The hour the row on screen was built in, e.g. `2026-10-21T15`. */
-    private var topPicksSlotShown: String? = null
-
-    /**
-     * Called when the app comes back to the foreground: if the clock has
-     * crossed into a new hour since the row on screen was built, build the
-     * next one. A no-op otherwise, and while one is building.
-     */
-    fun refreshTopPicksIfStale() {
-        if (topPicksJob?.isActive == true) return
-        if (topPicksSlotShown == null || topPicksSlotShown == topPicksSlot()) return
-        loadTopPicks(rebuild = false)
-    }
-
-    /** Which hour of the clock [now] falls in: the date and the hour, 00 to 23. */
-    private fun topPicksSlot(now: LocalDateTime = LocalDateTime.now()): String =
-        "${now.toLocalDate()}T%02d".format(now.hour)
-
-    private suspend fun buildTopPicks(): List<TopPick>? {
-        // Home's first page may already hold the account's mixes; give it a
-        // moment to land so the builder reads them off it instead of asking.
-        val shelves = withTimeoutOrNull(8_000L) { _home.first { it !is UiState.Loading } }
-            .let { (it as? UiState.Success)?.data.orEmpty() }
-        return try {
-            TopPicks.build(shelves, localTaste())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("BitChord", "topPicks failed: ${e.message}")
-            null
-        }
-    }
-
-    /** This app's own Replay chart for the month — Top Picks' second opinion, and all it has signed out. */
-    private suspend fun localTaste(): TopPicks.LocalTaste {
-        val month = runCatching { ListeningStats.summary(ReplayPeriod.THIS_MONTH) }.getOrNull()
-            ?: return TopPicks.LocalTaste()
-        return TopPicks.LocalTaste(
-            artists = month.artists.take(10).map { ArtistRef(name = it.title, browseId = it.browseId) },
-            songs = month.songs.take(5).map { it.song },
-            genres = month.genres.take(3).map { it.title },
-        )
+        _homePendingShelves.value = 0
+        viewModelScope.launch { loadLibraryHome(generation) }
     }
 
     /**
@@ -1528,7 +1263,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * first one as they arrive, where the mixes belong.
      *
      * [generation] is the load this answers for; a later one makes its
-     * results stale, exactly as for YouTube's feed.
+     * results stale.
      */
     private suspend fun loadLibraryHome(generation: Long, seed: Long = picksRotation) {
         if (_home.value !is UiState.Success) _home.value = UiState.Loading
@@ -1547,7 +1282,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _home.value !is UiState.Success
             ) {
                 homeSeenTitles.clear()
-                homeContinuation = null
                 val shelves = cachedFeed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
                 _home.value = UiState.Success(shelves)
             }
@@ -1555,7 +1289,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .onSuccess { feed ->
                     if (!isCurrentHomeLoad(generation)) return@onSuccess
                     homeSeenTitles.clear()
-                    homeContinuation = null
                     val shelves = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
                     _home.value = UiState.Success(shelves)
                     // The row above the feed: the library's own picks,
@@ -1598,68 +1331,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private fun isCurrentHomeLoad(generation: Long) =
         generation == homeLoadGeneration.get()
 
-    private fun publishHomeShelves(shelves: List<HomeShelf>, prepend: Boolean = false) {
-        val existing = (_home.value as? UiState.Success)?.data.orEmpty()
-        if (prepend) {
-            // YouTube's core home can also contain a stale "Recently played"
-            // shelf. The dedicated history endpoint wins and replaces it.
-            val replacing = shelves.map { it.title.lowercase(Locale.ROOT) }.toSet()
-            homeSeenTitles.addAll(replacing)
-            _home.value = UiState.Success(shelves + existing.filterNot {
-                it.title.lowercase(Locale.ROOT) in replacing
-            })
-            return
-        }
-        val added = shelves.withoutRepeatsOf(existing)
-            .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-        if (added.isNotEmpty()) _home.value = UiState.Success(existing + added)
-    }
-
     /** Refreshes the core feed without blanking the current Play page first. */
-    private suspend fun refreshHome() = coroutineScope {
-        // The Subsonic catalogue loads in two steps and slots its own shelves
-        // in — see [loadLibraryHome], which keeps the current feed showing.
-        // A pull asks the picks for a different rotation than they showed,
-        // and takes the chance to refresh the offline library with it.
-        if (AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null) {
-            SubsonicSync.start(getApplication())
-            loadLibraryHome(homeLoadGeneration.incrementAndGet(), ++picksRotation)
-            return@coroutineScope
-        }
-        // Top Picks keeps to its hour; a pull refreshes the feed, not the
-        // picks, unless the hour has already turned over.
-        if (topPicksJob?.isActive != true) loadTopPicks(rebuild = false)
-        YtMusicRepository.home().onSuccess { feed ->
-            homeContinuation = feed.continuation
-            homeSeenTitles.clear()
-            val shelves = feed.shelves.withoutRepeatsOf(emptyList())
-                .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-            if (shelves.isNotEmpty()) _home.value = UiState.Success(shelves)
-        }
-    }
-
-    /**
-     * Called as the Home list nears its end. A no-op while a page is already
-     * in flight, once the feed is exhausted, or before the first page has
-     * loaded — [homeContinuation] covers all three by construction.
-     */
-    fun loadMoreHome() {
-        val token = homeContinuation ?: return
-        if (_homeLoadingMore.value) return
-        _homeLoadingMore.value = true
-        viewModelScope.launch {
-            YtMusicRepository.moreHome(token).onSuccess { feed ->
-                val existing = (_home.value as? UiState.Success)?.data ?: emptyList()
-                val added = feed.shelves.withoutRepeatsOf(existing)
-                    .filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
-                // A page with nothing new signals the feed has looped back on
-                // itself rather than run dry with a token still attached —
-                // treat it the same as exhausted so scrolling can't spin here.
-                homeContinuation = feed.continuation.takeIf { added.isNotEmpty() }
-                if (added.isNotEmpty()) _home.value = UiState.Success(existing + added)
-            }
-            _homeLoadingMore.value = false
-        }
+    private suspend fun refreshHome() {
+        // The feed loads in two steps and slots its own shelves in — see
+        // [loadLibraryHome], which keeps the current feed showing. A pull
+        // asks the picks for a different rotation than they showed, and
+        // takes the chance to refresh the offline library with it.
+        SubsonicSync.start(getApplication())
+        loadLibraryHome(homeLoadGeneration.incrementAndGet(), ++picksRotation)
     }
 
     fun loadLibrary() {
@@ -1802,10 +1481,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchSubmitted = true
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
-        // Signed in, like any search the user commits to: an anonymous search
-        // ranks by what is popular, not by what this account listens to. A
-        // term picked here is a whole query, the same one YouTube Music's own
-        // app files in history when its suggestion is tapped.
         runSearch()
     }
 
@@ -1829,13 +1504,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _searchScrollReset.value += 1
             return
         }
-        // Reset the submission gate so typeahead pipelines fire again.
+        // Reset the submission gate so the typeahead pipeline fires again.
         searchSubmitted = false
-        // The Library source answers from the device on every keystroke (see
-        // [libraryResults]); YouTube's completions have nothing to add to it.
-        if (_searchSource.value != SearchSource.YOUTUBE) return
-        // While typing, surface text completions — the pipeline already feeds
-        // them through [suggestRequests] and publishes results via typeahead.
+        // The typed text is itself the first suggestion row — the thumb is
+        // already heading for it, and it stays correct even if the media
+        // pipeline below never answers. There are no completions to fetch:
+        // the server's search has no typeahead of its own.
+        _suggestions.value = listOf(newValue)
+        // While typing, surface the server's own rows as live media cards —
+        // the pipeline already feeds them through [suggestRequests].
         suggestRequests.tryEmit(newValue)
     }
 
@@ -1845,7 +1522,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun submitSearch() {
         val q = _query.value.trim()
-        if (q.isEmpty() || _searchSource.value == SearchSource.LIBRARY) return
+        if (q.isEmpty()) return
         searchSubmitted = true
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
@@ -1893,7 +1570,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Points the Search tab at YouTube Music or at the Local Music folder.
+     * Points the Search tab at the listener's server or at the enabled addons.
      *
      * The query carries over: whatever is in the field is answered again by
      * the source just picked, so flipping is a way to compare the two rather
@@ -1905,33 +1582,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
         _searchScrollReset.value += 1
-        when (source) {
-            SearchSource.LIBRARY -> loadLibrarySongs()
-            SearchSource.YOUTUBE -> submitSearch()
-            SearchSource.ADDONS -> if (_query.value.isNotBlank()) submitSearch()
-        }
-    }
-
-    /**
-     * Reads the Local Music folder for the Library source. Re-read on every
-     * switch to it, so files added since — or a permission granted since —
-     * are in the next answer; the last list stays up meanwhile.
-     */
-    fun loadLibrarySongs() {
-        viewModelScope.launch {
-            val context = getApplication<Application>()
-            _librarySongs.value = if (!LocalMediaRepository.hasStoragePermission(context)) {
-                UiState.Error(text(R.string.storage_required_read))
-            } else {
-                runCatching { LocalMediaRepository.getLocalMusic(context) }.fold(
-                    onSuccess = { songs ->
-                        if (songs.isEmpty()) UiState.Error(text(R.string.no_local_audio_found))
-                        else UiState.Success(songs)
-                    },
-                    onFailure = { UiState.Error(text(R.string.no_local_audio_found)) },
-                )
-            }
-        }
+        if (_query.value.isNotBlank()) submitSearch()
     }
 
     fun onFilterChange(value: SearchFilter) {
@@ -1939,8 +1590,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _filter.value = value
         searchSubmitted = true
         // A tab already fetched for this query is shown from the cache rather
-        // than asked again; one that has not been is fetched signed in, so its
-        // ranking is the account's like the rest of the search.
+        // than asked again; one that has not been is fetched from the server.
         runSearch()
     }
 
@@ -1952,7 +1602,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * written to the screen if its id is still the newest one asked for.
      *
      * [refresh] sends the request even when this exact query is cached: an
-     * explicit submit is what files the query in the account's history, and
+     * explicit submit is what files the query in the search history, and
      * what the user reaches for to get a fresh answer.
      */
     private data class SearchRequest(
@@ -1983,15 +1633,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // Nothing in flight can still be waiting to overwrite this: the
             // id it would be checked against has already moved past it.
             newestRequestId.incrementAndGet()
-            searchSession = null
-            _searchLoadingMore.value = false
             _results.value = null
             return
         }
         val id = newestRequestId.incrementAndGet()
         _searchScrollReset.value += 1
-        searchSession = null
-        _searchLoadingMore.value = false
         searchRequests.tryEmit(SearchRequest(query, _filter.value, id, refresh))
     }
 
@@ -2025,10 +1671,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cached = exact?.rows ?: prefixMatch(request.query, request.filter)
                 _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
                 // An explicit submit still has to reach the server even when
-                // the same query is cached: that call is what records it in
-                // the account's history.
+                // the same query is cached: the user reached for a fresh
+                // answer.
                 if (exact != null && !request.refresh) {
-                    searchSession = SearchSession(key, request.requestId, request.filter, exact.continuation)
                     return@collectLatest
                 }
 
@@ -2039,86 +1684,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val rows = SubsonicRepository.search(request.query, request.filter)
                     .getOrDefault(emptyList())
                 if (request.requestId != newestRequestId.get()) return@collectLatest
-                _results.value = if (rows.isEmpty()) {
-                    UiState.Error(text(R.string.no_results))
+                if (rows.isEmpty()) {
+                    _results.value = UiState.Error(text(R.string.no_results))
                 } else {
-                    UiState.Success(rows)
+                    searchCache.put(key, SearchCacheEntry(rows))
+                    _results.value = UiState.Success(rows)
                 }
-            }
-    }
-
-    fun loadMoreSearchResults() {
-        val session = searchSession ?: return
-        val token = session.continuation ?: return
-        if (_searchLoadingMore.value) return
-        _searchLoadingMore.value = true
-        viewModelScope.launch {
-            val next = YtMusicRepository.searchContinuation(token, session.filter)
-            val stillCurrent = searchSession == session && session.requestId == newestRequestId.get()
-            if (stillCurrent) {
-                next.onSuccess { page ->
-                    val current = (_results.value as? UiState.Success)?.data.orEmpty()
-                    val merged = (current + page.rows).distinctBy(::searchResultKey)
-                    searchCache.put(session.key, SearchCacheEntry(merged, page.continuation))
-                    searchSession = session.copy(continuation = page.continuation)
-                    _results.value = UiState.Success(merged)
-                }
-                _searchLoadingMore.value = false
-            }
-        }
-    }
-
-    /**
-     * The typeahead pipeline, alongside [startSearchPipeline] and for the same
-     * structural reason — one long-lived collector rather than a coroutine per
-     * keystroke, so a lookup the user has typed past doesn't take a pooled
-     * socket down with it.
-     *
-     * This one *does* debounce, and that isn't the timer that was taken off the
-     * search. It's two orders of magnitude shorter, and it's paid for by the
-     * request behind it being a few hundred bytes rather than a full page of
-     * results — a burst of keystrokes shouldn't each cost a round trip, but the
-     * gap has to be short enough that the list is up before the next letter is
-     * typed. Nothing is waiting on it either way: the row the user typed is
-     * already on screen from the keystroke itself.
-     *
-     * A failure is left on the floor. There is no worthwhile way to report
-     * "couldn't suggest anything" in a list of suggestions, and the typed text
-     * is standing there as a working first row regardless.
-     */
-    @OptIn(FlowPreview::class)
-    private fun startSuggestPipeline() = viewModelScope.launch {
-        // Whether a list for [input] is still wanted. False once the field has
-        // moved on: typed further, or searched — which empties [_suggestions],
-        // and a late answer writing to it would reopen the suggestions over
-        // the results the user is by then reading.
-        fun stillWanted(input: String) = _query.value == input && !searchSubmitted
-
-        suggestRequests
-            .debounce(SUGGEST_DEBOUNCE_MS)
-            .collectLatest { input ->
-                if (!stillWanted(input)) return@collectLatest
-                // With YouTube off its suggestion endpoint is off with it —
-                // the raw query stands in, and the library's own rows answer
-                // in the typeahead below. No completions are worth a call the
-                // listener has switched off.
-                if (!SourceRegistry.youtubeEnabled()) {
-                    _suggestions.value = listOf(input)
-                    return@collectLatest
-                }
-                val fetched = YtMusicRepository.searchSuggestions(input).getOrNull()
-                    ?: return@collectLatest
-                // Asked again on the way back; the field is live throughout.
-                if (!stillWanted(input)) return@collectLatest
-                _suggestions.value = listOf(input) +
-                    fetched.filterNot { it.equals(input, ignoreCase = true) }
             }
     }
 
     /**
      * Parallel pipeline that fetches live media results (tracks, artists,
-     * albums) for the current query text. Runs alongside [startSuggestPipeline]
-     * with its own debounce so a fast typist doesn't saturate the network.
+     * albums) for the current query text. Debounced so a fast typist doesn't
+     * saturate the network.
+     *
+     * A failure is left on the floor. There is no worthwhile way to report
+     * "nothing yet" in a dropdown of cards, and the typed text is standing
+     * there as a working first suggestion row regardless.
      */
     @OptIn(FlowPreview::class)
     private fun startTypeaheadMediaPipeline() = viewModelScope.launch {
@@ -2131,169 +1713,36 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Only show media results while the user is still typing — not
                 // reading committed search results. The query-text check on its
-                // own isn't enough: a late suggestion callback can repopulate
+                // own isn't enough: a late callback can repopulate
                 // _suggestions after submission, and we must not re-open the
                 // typeahead dropdown under an already-committed search.
                 if (searchSubmitted) {
                     _typeaheadResults.value = emptyList()
                     return@collectLatest
                 }
-                // The catalogue answers while it is Subsonic: its rows are
-                // the live suggestions, the same ones a submitted search
-                // would land on. YouTube's typeahead is not consulted, since
-                // what it suggests are its own streams.
-                if (AppSettings.catalogueMode.value.isSubsonic &&
-                    SubsonicRepository.activeSource() != null
-                ) {
-                    val libraryRows = SubsonicRepository.search(input).getOrDefault(emptyList())
-                    if (_query.value != input) {
-                        _typeaheadResults.value = emptyList()
-                        return@collectLatest
-                    }
-                    _typeaheadResults.value = libraryRows.take(TYPEAHEAD_MAX_RESULTS)
+                // The library answers: its rows are the live suggestions, the
+                // same ones a submitted search would land on.
+                val libraryRows = SubsonicRepository.search(input).getOrDefault(emptyList())
+                if (_query.value != input) {
+                    _typeaheadResults.value = emptyList()
                     return@collectLatest
                 }
+                _typeaheadResults.value = libraryRows.take(TYPEAHEAD_MAX_RESULTS)
             }
-    }
-
-    /** Caches and publishes the initial result page without waiting for later pages. */
-    private fun published(
-        page: YtMusicRepository.SearchPage,
-        key: String,
-        requestId: Long,
-    ): UiState<List<SearchResult>> {
-        val rows = page.rows
-        if (rows.isEmpty()) return UiState.Error(text(R.string.no_results))
-        searchCache.put(key, SearchCacheEntry(rows, page.continuation))
-        searchSession = SearchSession(key, requestId, _filter.value, page.continuation)
-        prefetchTopResult(rows)
-        return UiState.Success(rows)
-    }
-
-    private fun searchResultKey(row: SearchResult): String = when (row) {
-        is SearchResult.TopTrack -> "v:${row.song.videoId}"
-        is SearchResult.Track -> "v:${row.song.videoId}"
-        is SearchResult.Browse -> "b:${row.item.browseId}"
-    }
-
-    /**
-     * The enabled non-YouTube sources, asked at the same time and returned
-     * split at YouTube's own place in the order.
-     *
-     * The split is what makes the Sources screen's ordering visible where it
-     * matters most. A library server ranked above YouTube puts its own copies
-     * at the top of the results — which is the whole point of ranking it there —
-     * and one ranked below appears under them instead.
-     *
-     * Only the Songs filter fans out: albums, artists and playlists are
-     * browse-shaped, and [MusicSource] deliberately answers for tracks only.
-     *
-     * Asked of the playback list rather than every enabled source, so a result
-     * offered here is one this connection's ceiling would actually let play —
-     * a row that can only be tapped into a YouTube stream is a lie about where
-     * the track is coming from.
-     */
-    private suspend fun sourceResults(
-        query: String,
-        filter: SearchFilter,
-    ): Pair<List<SearchResult>, List<SearchResult>> = coroutineScope {
-        if (filter != SearchFilter.SONGS) return@coroutineScope emptyList<SearchResult>() to emptyList()
-        val active = SourceRegistry.activeForPlayback()
-        val youtubeRank = active.indexOfFirst { it.kind == SourceKind.YOUTUBE }
-            .let { if (it < 0) active.size else it }
-
-        val answers = active
-            .filter { it.kind != SourceKind.YOUTUBE }
-            .map { source ->
-                source to async {
-                    // Per-source, so one slow or unreachable server delays the
-                    // results by at most this much rather than for as long as
-                    // its socket takes to give up.
-                    runCatching {
-                        withTimeout(SOURCE_SEARCH_TIMEOUT_MS) { source.search(query, SOURCE_SEARCH_LIMIT) }
-                    }.getOrDefault(emptyList())
-                }
-            }
-
-        val above = mutableListOf<SearchResult>()
-        val below = mutableListOf<SearchResult>()
-        answers.forEach { (source, job) ->
-            val rows = job.await().map { SearchResult.Track(it) }
-            val rank = active.indexOfFirst { it.configId == source.configId }
-            if (rank in 0 until youtubeRank) above += rows else below += rows
-        }
-        above to below
-    }
-
-    /**
-     * Warms the stream URL for the top song result the instant results land,
-     * not when it's tapped. [AudioCache] gives a head start to whatever's
-     * already queued; a fresh search has nothing queued yet, and the top
-     * result is overwhelmingly what gets tapped — see [play][MainActivity.play].
-     * The exact search result is warmed because video tracks now play their
-     * own audio by default; catalogue matching is only requested manually.
-     */
-    private fun prefetchTopResult(rows: List<SearchResult>) {
-        val song = rows.firstNotNullOfOrNull {
-            when (it) {
-                is SearchResult.TopTrack -> it.song
-                is SearchResult.Track -> it.song
-                is SearchResult.Browse -> null
-            }
-        } ?: return
-        // Direct Source Stream fetches nothing before it is played. Warming
-        // here would also pin JioSaavn's quick answer ahead of the addon.
-        if (DirectSourceGate.isActive()) return
-        viewModelScope.launch {
-            runCatching {
-                val audio = song
-                // A source-backed row resolves through its own source already
-                // and never takes the YouTube path — warming either half of
-                // this for one would be work nothing asks for.
-                if (SourceRegistry.parseTrackKey(audio.videoId) != null) return@runCatching
-                // JioSaavn first, on the same reasoning as the queue's
-                // read-ahead: it is the copy that will actually be played if it
-                // has the track, so warming YouTube's URL instead warms the one
-                // that loses. Pinned through [StreamChoice] so playback opens
-                // this very stream rather than racing for it again — see
-                // [SourceResolver.prefetchSubstitute], which requires it.
-                val warmed = SourceResolver.prefetchSubstitute(
-                    TrackMatcher.Target(
-                        title = audio.title,
-                        artist = audio.artist,
-                        durationSec = TrackMatcher.secondsOf(audio.durationText),
-                        album = audio.albumName,
-                        isExplicit = audio.isExplicit,
-                        isVideo = audio.isVideo,
-                    ),
-                )
-                if (warmed != null) {
-                    StreamChoice.remember(audio.videoId, warmed, substituted = true)
-                    return@runCatching
-                }
-                // Disabled, or hasn't got it: the tap path falls back to
-                // YouTube, so that is what is worth having ready.
-                StreamResolver.resolve(audio.videoId)
-            }
-        }
     }
 
     companion object {
-        /** Today's Top Picks row, kept so the next launch paints it before any request. */
-        private const val TOP_PICKS_FILE = "top_picks_v4.json"
-
         /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
-        /** How many Spotify tracks are looked up on YouTube Music at once. */
+        /** How many Spotify tracks are matched at once. */
         private const val SPOTIFY_MATCH_PARALLELISM = 6
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.
          *
-         * Not the search's timer — searches aren't on a timer any more. This
-         * one only stops a fast typist spending a round trip per letter, so it
+         * It only stops a fast typist spending a round trip per letter, so it
          * wants to be as short as it can be while still collapsing a burst:
          * long enough that "cold" isn't four lookups, short enough that the
          * list is up by the time the thumb has left the key.
@@ -2302,9 +1751,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         /**
          * Debounce for the parallel media-search pipeline. Slightly longer than
-         * text suggestions so it doesn't fire on every single keystroke — a
-         * full search is heavier than a suggestion request, and the UI only
-         * needs a few results to fill the dropdown.
+         * the suggestion debounce so it doesn't fire on every single keystroke
+         * — a full search is heavier than the field needs per letter, and the
+         * UI only needs a few results to fill the dropdown.
          */
         const val TYPEAHEAD_MEDIA_DEBOUNCE_MS = 350L
 
@@ -2315,20 +1764,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         const val TYPEAHEAD_MAX_RESULTS = 15
 
         const val SEARCH_CACHE_ENTRIES = 100
-
-        /**
-         * How long any one source gets to answer a search.
-         *
-         * Short on purpose: these run alongside the YouTube search, and their
-         * only job is to be *there* when it lands. A home server reached over
-         * a VPN that takes eight seconds has effectively not answered, and
-         * holding the whole result list for it would make search feel worse
-         * for the sake of results the user can still get by searching again.
-         */
-        const val SOURCE_SEARCH_TIMEOUT_MS = 4000L
-
-        /** Enough to be worth scrolling, short enough not to bury YouTube's own rows. */
-        const val SOURCE_SEARCH_LIMIT = 12
 
         /**
          * What a page with an empty listing says.
@@ -2443,35 +1878,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             type = resolved,
         )
         viewModelScope.launch {
-            var sections = emptyList<HomeShelf>()
-            // Callers that open an artist from a track — the player, the
+            // Callers that open a page from a track — the player, the
             // long-press menu — only have that track's cover art and its full
-            // credit ("A, B & C") to hand, so the page swaps in the artist's
-            // own picture and name once they arrive.
+            // credit ("A, B & C") to hand.
             var artwork: String? = null
             var name: String? = null
             /** The credit line, when the page had to supply its own. */
             var credit: String? = null
-            /** Set when the track list carries on past its first response. */
-            var more: String? = null
-            /** Tracks YouTube offers to round the playlist out — see [DetailPage.suggestedSongs]. */
-            var suggested: List<Song> = emptyList()
-            /** Whether this release is already saved — see [DetailPage.library]. */
-            var library: LibraryState? = null
-            /** YouTube's own "About" blurb — see [DetailPage.description]. */
-            var description: String? = null
-            /** Artist header stats — see [DetailPage.subscriberCountText]. */
-            var subscriberCountText: String? = null
-            var monthlyListenerCount: String? = null
-            /** Whether this artist is subscribed to — see [DetailPage.subscription]. */
-            var subscription: SubscriptionState? = null
             val localPlaylist = com.music.bitchord.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
             val remote = remoteLibrary(browseId)
-            // A release downloaded whole and opened by its YouTube id — the
-            // Playlists shelf, a search hit — used to wait on the network for
-            // tracks already on the device, and showed an error with no
-            // connection at all. Its downloaded copy goes up first; the
-            // online listing replaces it if and when that arrives.
+            // A release downloaded whole and opened by its download id —
+            // a search hit, a card — shows the tracks already on the device
+            // rather than a page the network has to fill.
             val onDevice = if (localPlaylist == null && remote == null && !browseId.startsWith("local:")) {
                 downloadedCopyOf(browseId)
             } else {
@@ -2492,8 +1910,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             OfflinePlaylists.get(browseId)?.let { name = it.title }
             val local = localPageState(browseId)
             // Reopened by id alone — the player's "Playing from" — a page off
-            // the device arrives with only its title, and offline nothing from
-            // YouTube or Apple ever lends it a cover. It takes the cover and
+            // the device arrives with only its title. It takes the cover and
             // credit its own card had instead.
             if (local is UiState.Success) {
                 val record = Downloads.recordIdOf(browseId)?.let { Downloads.collections.value[it] }
@@ -2501,92 +1918,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (thumbnailUrl == null) artwork = record?.thumbnailUrl ?: group?.thumbnailUrl
                 if (subtitle.isBlank()) credit = (record?.subtitle ?: group?.subtitle)?.ifBlank { null }
             }
-            val state = when {
-                local != null -> local
-                resolved == BrowseType.ARTIST -> {
-                    YtMusicRepository.artistPage(browseId).fold(
-                        onSuccess = { page ->
-                            sections = page.sections
-                            artwork = page.thumbnailUrl
-                            name = page.name
-                            description = page.description
-                            subscriberCountText = page.subscriberCountText
-                            monthlyListenerCount = page.monthlyListenerCount
-                            subscription = page.subscription
-                            if (page.songs.isEmpty()) {
-                                UiState.Error(text(R.string.no_tracks_here))
-                            } else {
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
-                            }
-                        },
-                        onFailure = { UiState.Error(it.friendly()) },
-                    )
-                }
-                else -> {
-                    YtMusicRepository.browseSongs(browseId).fold(
-                        onSuccess = { page ->
-                            // Free here — the page that returned these rows is
-                            // the one thing that states who made the playlist,
-                            // so its own menu never has to go and ask. Recorded
-                            // even when the listing came back empty.
-                            // Only for the caller that had nothing: a card's own
-                            // title is what the user just tapped, and must not
-                            // be swapped for the header's wording underneath them.
-                            page.header?.let { header ->
-                                if (title.isBlank()) name = header.title
-                                // Album cards often only carry the artist, while
-                                // the page header also carries the release year.
-                                // Prefer that richer line so the year appears
-                                // directly below the artist on the album page.
-                                if (resolved == BrowseType.ALBUM && header.subtitle.isNotBlank()) {
-                                    credit = header.subtitle
-                                } else if (subtitle.isBlank()) {
-                                    credit = header.subtitle
-                                }
-                                if (thumbnailUrl == null) artwork = header.thumbnailUrl
-                            }
-                            description = page.description
-                            if (page.songs.isEmpty()) {
-                                UiState.Error(text(R.string.no_tracks_here))
-                            } else {
-                                more = page.continuation
-                                suggested = page.suggested.withArtwork(thumbnailUrl ?: artwork)
-                                library = page.library
-                                UiState.Success(page.songs.withArtwork(thumbnailUrl ?: artwork))
-                            }
-                        },
-                        onFailure = { UiState.Error(it.friendly()) },
-                    )
-                }
-            }
+            // Everything browsable is served from the server or read off this
+            // device. An id neither of them knows — a queue row remembered
+            // from before the app's pages all came from the library — is an
+            // empty page, not a lookup.
+            val state = local ?: UiState.Error(text(R.string.no_tracks_here))
             // Update by id — the user may have pushed another page meanwhile.
             // A page showing its downloaded copy takes only a real listing: a
-            // failed or empty fetch leaves the downloaded tracks up.
+            // failed or empty read leaves the downloaded tracks up.
             _detailStack.value = _detailStack.value.map {
                 if (it.browseId == browseId &&
                     (it.songs is UiState.Loading || (onDevice.isNotEmpty() && state is UiState.Success))
                 ) {
                     it.copy(
                         songs = state,
-                        sections = sections,
                         thumbnailUrl = artwork ?: it.thumbnailUrl,
                         title = name ?: it.title,
                         subtitle = credit ?: it.subtitle,
-                        suggestedSongs = suggested,
-                        continuation = more,
-                        library = library,
-                        description = description,
-                        subscriberCountText = subscriberCountText,
-                        monthlyListenerCount = monthlyListenerCount,
-                        subscription = subscription,
                     )
                 } else {
                     it
                 }
             }
-            // Only once the first page is on screen: [fillIn] appends to it,
-            // and has nothing to append to before this.
-            more?.let { fillIn(browseId, it, thumbnailUrl ?: artwork) }
         }
     }
 
@@ -2756,15 +2109,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     /**
-     * The catalogue row a Spotify track's own metadata points at: search the
-     * words, pick the best candidate by title, artist, length and album, and
-     * fail that the search's first hit.
+     * The library row a Spotify track's own metadata points at: search the
+     * server's words, pick the best candidate by title, artist, length and
+     * album, and fail that the search's first hit.
      */
     private suspend fun matchSpotifyTrack(track: SpotifyTrack): Song? {
         val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        val candidates = YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull()
-            ?.filterIsInstance<SearchResult.Track>()
-            ?.map { it.song }
+        val candidates = SubsonicRepository.searchByText(query)
             .orEmpty()
         return TrackMatcher.best(
             candidates,
@@ -2902,85 +2253,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Follows a detail page's continuations in the background, appending each
-     * page to what is already being read.
-     *
-     * A playlist of a few hundred tracks is several round trips, and taking
-     * them before showing anything meant a spinner for all of them. Growing
-     * the list underneath the reader is also what makes it safe to keep
-     * following continuations however deep the playlist runs — nobody is
-     * waiting on the last one — so a playlist past YouTube's ~1000-track,
-     * ten-page shelf still loads to the end instead of stopping there.
-     *
-     * Stops the moment the page leaves the stack: there is no one to append
-     * for. A page that adds nothing new (below) is the other exit, for a feed
-     * that loops back on itself instead of running dry.
-     */
-    private fun fillIn(browseId: String, token: String, artworkFallback: String?) {
-        fillInJobs[browseId]?.cancel()
-        fillInJobs[browseId] = viewModelScope.launch {
-            // Publish and draw the first response before spending the shared
-            // connection on page two. On a long playlist the continuation can
-            // otherwise start in the same main-loop turn as the state update,
-            // making a ready first screen feel as if it were still loading.
-            delay(150)
-            var next: String? = token
-            while (next != null) {
-                val token = next
-                // One dropped request used to end the walk for good, leaving a
-                // long playlist cut short on screen and in its menu (#1178).
-                val fetched = retryingOrNull(FILL_IN_RETRIES_MS) {
-                    YtMusicRepository.moreSongs(token).getOrNull()
-                } ?: return@launch
-                // Repository calls may finish after cancellation. Do not let
-                // an in-flight UI page append after the playback service has
-                // taken the continuation over.
-                currentCoroutineContext().ensureActive()
-                // The same page can be on the stack twice (opened again from
-                // inside itself). One walk per browseId grows every copy; a
-                // second walk replaces the first, so each copy merges by key
-                // and only takes a token from a page that taught it something.
-                val stack = _detailStack.value
-                if (stack.none { it.browseId == browseId }) return@launch
-                var progressed = false
-                val updated = stack.map { current ->
-                    if (current.browseId != browseId) return@map current
-                    val existing = (current.songs as? UiState.Success)?.data ?: return@map current
-                    val known = existing.mapTo(HashSet()) { it.contextEntryKey() }
-                    val added = fetched.songs
-                        .filter { known.add(it.contextEntryKey()) }
-                        .withArtwork(artworkFallback)
-                    val knownVideoIds = (existing + added).mapTo(HashSet()) { it.videoId }
-                    // Suggestions can arrive on a later page than the real
-                    // tracks, once the playlist's own continuation runs dry —
-                    // see parsePlaylistShelf — so they're tracked separately
-                    // rather than folded into [known].
-                    val knownSuggested = current.suggestedSongs.mapTo(HashSet()) { it.videoId }
-                    val addedSuggested = fetched.suggested
-                        .filter { it.videoId !in knownVideoIds && knownSuggested.add(it.videoId) }
-                        .withArtwork(artworkFallback)
-                    if (added.isEmpty() && addedSuggested.isEmpty()) return@map current
-                    progressed = true
-                    current.copy(
-                        songs = UiState.Success(existing + added),
-                        suggestedSongs = current.suggestedSongs + addedSuggested,
-                        continuation = fetched.continuation,
-                    )
-                }
-                // A page with nothing new for any copy means the feed has looped
-                // back rather than run dry with a token still attached.
-                if (!progressed) return@launch
-                _detailStack.value = updated
-                next = fetched.continuation
-            }
-        }.also { job ->
-            job.invokeOnCompletion {
-                if (fillInJobs[browseId] === job) fillInJobs.remove(browseId)
-            }
-        }
-    }
-
-    /**
      * Applies the service-owned canonical context to its matching open page.
      *
      * The service only materialises a small queue window, while its registry
@@ -2994,40 +2266,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (index < 0) return
         val page = stack[index]
         if (page.type != BrowseType.ALBUM && page.type != BrowseType.PLAYLIST) return
-        // Exactly one loader walks the continuation. While the service owns
-        // it the page's own fill-in stops; when the service gives up (or never
-        // took it — a party, a Cast race) the page resumes from the newest token.
-        if (snapshot.serviceOwned) {
-            if (snapshot.continuationToken != null) fillInJobs.remove(browseId)?.cancel()
-        } else if (snapshot.released && snapshot.continuationToken != null &&
-            fillInJobs[browseId]?.isActive != true
-        ) {
-            fillIn(browseId, snapshot.continuationToken, page.thumbnailUrl)
-        }
         val existing = (page.songs as? UiState.Success)?.data ?: return
         val known = existing.mapTo(HashSet()) { it.contextEntryKey() }
         val added = snapshot.songs
             .filter { known.add(it.contextEntryKey()) }
             .withArtwork(page.thumbnailUrl)
-        // Never move the page's token backwards: a page whose own fill-in is
-        // ahead of the service would otherwise hand a later tap a token for
-        // songs it already has, which the registry rejects as a duplicate page.
-        val continuation = if (snapshot.songs.size >= existing.size) snapshot.continuationToken else page.continuation
-        if (added.isEmpty() && page.continuation == continuation) return
+        if (added.isEmpty() && page.continuation == snapshot.continuationToken) return
         _detailStack.value = stack.toMutableList().also {
             it[index] = page.copy(
                 songs = UiState.Success(existing + added),
-                continuation = continuation,
+                continuation = snapshot.continuationToken,
             )
         }
     }
 
     /**
-     * Returns the newest page snapshot for a bounded playback handoff. The
-     * page's own fill-in keeps running until the service reports that it has
-     * taken the continuation over (see [applyBoundedContextSnapshot]); the
-     * tap may yet go down another path, and cancelling here left the page
-     * permanently cut short whenever it did.
+     * Returns the newest page snapshot for a bounded playback handoff, with
+     * the service's own mirror of it already applied (see
+     * [applyBoundedContextSnapshot]).
      */
     fun takePlaybackContext(browseId: String): DetailPage? {
         val stack = _detailStack.value
@@ -3053,9 +2309,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Home and Explore cards don't say what they point at, and an artist
-     * fetched as an album only yields the five songs on its landing page.
-     * YouTube's browse ids are prefixed by kind, so use that.
+     * Home and Explore cards don't say what they point at. The library's own
+     * ids are prefixed by kind, and a page remembered from before the app's
+     * pages all came from the library still is, so use that.
      *
      * Public because the long-press menus ask the same question of a card
      * before offering to queue what is behind it — an artist is not a running
@@ -3065,13 +2321,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         Companion.browseTypeOf(browseId, fallback)
 
     /**
-     * Every track behind an album or playlist, handed to [onResult] once it is
-     * all in.
+     * Every track behind a release, handed to [onResult] once it is all in.
      *
      * What a long-press on a card is acting on. A card has nothing but a browse
      * id — its page was never opened, so there is no track list anywhere to
-     * read — and "add this album to the queue" means the whole album, so this
-     * follows continuations to the end rather than taking the first page.
+     * read — and "add this album to the queue" means the whole release.
      *
      * Runs in [viewModelScope], not the caller's: the sheet the tap came from
      * closes immediately, and a three-hundred-track playlist must not be
@@ -3087,7 +2341,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 is UiState.Success -> Result.success(local.data)
                 is UiState.Error -> Result.failure(IllegalStateException(local.message))
                 UiState.Loading -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
-                null -> YtMusicRepository.allSongs(browseId)
+                // A page id neither the server nor this device lists — a
+                // remembered queue row from before every page came from the
+                // library — has nothing to collect.
+                null -> Result.failure(IllegalStateException(text(R.string.no_tracks_here)))
             }
             onResult(result.map { it.withArtwork(artworkFallback) })
         }
@@ -3111,19 +2368,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun text(id: Int): String = getApplication<Application>().getString(id)
-}
-
-/** Waits before each retry of a page's fill-in, as the service's own loader waits. */
-private val FILL_IN_RETRIES_MS = longArrayOf(2_000L, 5_000L, 15_000L)
-
-/** [attempt], then again after each of [waitsMs] while it answers null; null if it never answers. */
-internal suspend fun <T : Any> retryingOrNull(waitsMs: LongArray, attempt: suspend () -> T?): T? {
-    attempt()?.let { return it }
-    for (wait in waitsMs) {
-        delay(wait)
-        attempt()?.let { return it }
-    }
-    return null
 }
 
 /**

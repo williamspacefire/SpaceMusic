@@ -148,9 +148,8 @@ enum class SourceKind(
      * catalogue in its own right with its own artists, albums and
      * playlists. It still plays the substitution game (a YouTube row that
      * names a recording this library holds is served the library's own
-     * FLAC), but the home feed, search and library screens also draw from
-     * it directly when it is the chosen catalogue — see
-     * [CatalogueMode][com.music.bitchord.data.settings.CatalogueMode].
+     * FLAC), and the home, search and library screens draw from it
+     * directly — it is the app's only catalogue.
      *
      * Rank sits *above* YouTube and below the user's addons: a library the
      * user curated is worth asking before a public catalogue, but an addon

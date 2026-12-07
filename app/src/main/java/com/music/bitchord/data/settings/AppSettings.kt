@@ -16,7 +16,6 @@ import com.music.bitchord.data.canvas.SpotifyToken
 import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.sources.SourceKind
-import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.playback.AutoMixVisualFeed
 import com.music.bitchord.playback.EqLayout
 import com.music.bitchord.playback.EqualizerPreset
@@ -542,9 +541,6 @@ object AppSettings {
     /** Once a song has been suggested or played this session, AutoPlay won't offer it again. */
     val dontRepeatSuggestions = MutableStateFlow(false)
 
-    /** Music videos play as their audio version — see [com.music.bitchord.playback.MusicOnlyPlayback]. */
-    val preferMusicOnly = MutableStateFlow(false)
-
     /** Home's Recents shelf. */
     val hideRecents = MutableStateFlow(false)
 
@@ -559,9 +555,6 @@ object AppSettings {
 
     /** Music videos are square wherever they show — see [com.music.bitchord.ui.components.VideoThumbnails]. */
     val squareVideoThumbnails = MutableStateFlow(false)
-
-    /** Analyzes audio waveform/envelope to align matching playback moment between versions. */
-    val smartVersionAlignment = MutableStateFlow(true)
 
     /** Drops haze blur (status bar, mini player, bottom fade, lyrics focus) for a solid-fill look. */
     val reduceDynamicBlur = MutableStateFlow(false)
@@ -794,21 +787,6 @@ object AppSettings {
     val webdavUsername = MutableStateFlow("")
     val webdavPassword = MutableStateFlow("")
 
-    // ── Catalogue mode ──────────────────────────────────────────────────
-
-    /**
-     * Which catalogue the browsable surfaces draw from — see
-     * [CatalogueMode]. YouTube is the default and the historical behaviour;
-     * Subsonic re-points home, search, mixes and library at the user's own
-     * server, with YouTube answering everything it can't.
-     *
-     * A mode, not a source toggle: sources are switched where sources live
-     * (the Sources screen), and a source turned off there is out of the
-     * substitution walk entirely. This setting says which catalogue drives
-     * the screens.
-     */
-    val catalogueMode = MutableStateFlow(CatalogueMode.YOUTUBE)
-
     // ── AudioMuse-AI ────────────────────────────────────────────────────
 
     /**
@@ -971,16 +949,6 @@ object AppSettings {
 
     /** The mix popup is up. Written by the player; tells the crossfade controller someone is looking. */
     val mixViewOpen = MutableStateFlow(false)
-
-    /**
-     * True while a version switch is fetching and analysing the other cut
-     * before playback actually moves. Drains into the loading bar drawn along
-     * the scrubber itself — `ThinSlider.loading` — so the wait reads as work
-     * in progress rather than as a player frozen on a version that is about to
-     * change, and lights the toggle button's spinner through the half of the
-     * switch that has nothing else showing.
-     */
-    val versionAlignmentInProgress = MutableStateFlow(false)
 
 
     /**
@@ -1204,14 +1172,12 @@ object AppSettings {
         showQueueHistory.value = prefs.getBoolean(KEY_SHOW_QUEUE_HISTORY, false)
         swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
-        preferMusicOnly.value = prefs.getBoolean(KEY_PREFER_MUSIC_ONLY, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
         hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
         squareVideoThumbnails.value = prefs.getBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, false)
         VideoThumbnails.square = squareVideoThumbnails.value
-        smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
@@ -1283,7 +1249,6 @@ object AppSettings {
         localMusicFolderUri.value = prefs.getString(KEY_LOCAL_MUSIC_FOLDER_URI, "").orEmpty()
         webdavUrl.value = prefs.getString(KEY_WEBDAV_URL, "").orEmpty()
         webdavUsername.value = prefs.getString(KEY_WEBDAV_USERNAME, "").orEmpty()
-        catalogueMode.value = CatalogueMode.of(prefs.getString(KEY_CATALOGUE_MODE, null))
         audiomuseUrl.value = normalizeServerUrl(prefs.getString(KEY_AUDIOMUSE_URL, "").orEmpty())
         audiomuseApiKey.value = prefs.getString(KEY_AUDIOMUSE_API_KEY, "").orEmpty()
         webdavPassword.value = authStore.webdavPassword.orEmpty()
@@ -1737,11 +1702,6 @@ object AppSettings {
         squareVideoThumbnails.value = value
         VideoThumbnails.square = value
         prefs.edit().putBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, value).apply()
-    }
-
-    fun setSmartVersionAlignment(value: Boolean) {
-        smartVersionAlignment.value = value
-        prefs.edit().putBoolean(KEY_SMART_VERSION_ALIGNMENT, value).apply()
     }
 
     fun setDisableBlendEffects(value: Boolean) {
@@ -2284,24 +2244,6 @@ object AppSettings {
         prefs.edit().putString(KEY_SUBSONIC_SYNC_PERIODICITY, value.name).apply()
     }
 
-    fun setCatalogueMode(value: CatalogueMode) {
-        catalogueMode.value = value
-        prefs.edit().putString(KEY_CATALOGUE_MODE, value.name).apply()
-    }
-
-    /**
-     * Switches to the Subsonic catalogue only when a Subsonic source is
-     * actually configured and enabled, and says so rather than switching
-     * blindly — a home feed that turns empty because the mode pointed at a
-     * library that isn't there is a screen that looks broken.
-     */
-    fun setSubsonicCatalogue(): Boolean {
-        val ready = SourceRegistry.active()
-            .any { it.kind == SourceKind.SUBSONIC }
-        if (ready) setCatalogueMode(CatalogueMode.SUBSONIC)
-        return ready
-    }
-
     fun setAudiomuseUrl(value: String) {
         val normalized = normalizeServerUrl(value)
         audiomuseUrl.value = normalized
@@ -2626,13 +2568,11 @@ object AppSettings {
     private const val KEY_SHOW_QUEUE_HISTORY = "show_queue_history"
     private const val KEY_SWIPE_TO_PLAY_NEXT = "swipe_to_play_next"
     private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
-    private const val KEY_PREFER_MUSIC_ONLY = "prefer_music_only"
     private const val KEY_HIDE_RECENTS = "hide_recents"
     private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
     private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
     private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
-    private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
@@ -2670,7 +2610,6 @@ object AppSettings {
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"
     private const val KEY_LOCAL_MUSIC_FOLDER_URI = "local_music_folder_uri"
     private const val KEY_WEBDAV_URL = "webdav_url"
-    private const val KEY_CATALOGUE_MODE = "catalogue_mode"
     private const val KEY_AUDIOMUSE_URL = "audiomuse_url"
     private const val KEY_AUDIOMUSE_API_KEY = "audiomuse_api_key"
     private const val KEY_WEBDAV_USERNAME = "webdav_username"

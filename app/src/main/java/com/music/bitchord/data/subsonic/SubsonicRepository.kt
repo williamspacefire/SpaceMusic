@@ -53,9 +53,8 @@ import kotlinx.coroutines.coroutineScope
  * an equivalent of, drawn from the user's own server instead.
  *
  * [SubsonicSource] plays tracks and answers the substitution walk; this
- * repository is what the *screens* read when
- * [CatalogueMode.SUBSONIC][com.music.bitchord.data.settings.CatalogueMode]
- * is chosen. Both share one client per configured server.
+ * repository is what the *screens* read — the library is the catalogue the
+ * app browses. Both share one client per configured server.
  *
  * The app's own shapes are kept deliberately: a Subsonic album becomes the
  * same [DetailPage] an album page already renders, a playlist the same page a
@@ -633,7 +632,7 @@ object SubsonicRepository {
                 browseId = playlistBrowseId(playlist.id),
             )
         }
-        return HomeShelf(title = "Playlists", items = items).takeIf { items.isNotEmpty() }
+        return HomeShelf(title = LibraryPage.PLAYLISTS_SHELF, items = items).takeIf { items.isNotEmpty() }
     }
 
     /** The artists behind the albums played lately and most, each once. */
@@ -692,6 +691,27 @@ object SubsonicRepository {
                     ?: row.albumId?.let { subsonic.coverArtUrl(it) }
             }
 
+    // ── Android Auto ────────────────────────────────────────────────────
+
+    /**
+     * The albums the car's Library folder lists, in one of the orderings the
+     * home feed's album shelves read — the same query, shaped for the browse
+     * tree. Empty without a server or when the read fails: the car shows an
+     * empty folder rather than an error.
+     */
+    suspend fun autoAlbums(type: String, size: Int = 30): List<ShelfItem> {
+        val subsonic = client() ?: return emptyList()
+        return listedAlbums(subsonic, type, size).map { album ->
+            ShelfItem(
+                title = album.name,
+                subtitle = album.artist,
+                thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
+                videoId = null,
+                browseId = albumBrowseId(album.id),
+            )
+        }
+    }
+
     private fun albumShelf(
         title: String,
         albums: List<SubsonicAlbum>,
@@ -723,7 +743,7 @@ object SubsonicRepository {
     }
 
     /** The home screen's own name for its lead list, which it lays out in two columns. */
-    private const val RECENTS_TITLE = "Recents"
+    const val RECENTS_TITLE = "Recents"
     private const val RECENT_ROWS = 12
     private const val QUICK_PICK_ALBUMS = 8
     private const val QUICK_PICK_ROWS = 12

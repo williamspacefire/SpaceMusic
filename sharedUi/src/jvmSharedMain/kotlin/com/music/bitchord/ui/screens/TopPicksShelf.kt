@@ -194,29 +194,6 @@ internal fun TopPicksShelf(
     }
 }
 
-/** Stands in for the row while it is being built, at the same size, so the feed doesn't jump. */
-fun LazyListScope.topPicksSkeleton() {
-    item(key = "skeleton:top-picks") {
-        Column(Modifier.padding(bottom = 26.dp)) {
-            SectionHeaderSkeleton()
-            BoxWithConstraints {
-                val cardWidth = topPickWidth(maxWidth)
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    userScrollEnabled = false,
-                ) {
-                    items(2) {
-                        ShimmerBox(
-                            modifier = Modifier.width(cardWidth).aspectRatio(TOP_PICK_RATIO),
-                            shape = TopPickShape,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
 
 /** What a card says: the small coloured line, the title, and an optional line under it. */
 private class CardText(val eyebrow: String, val title: String, val subtitle: String)
@@ -331,7 +308,7 @@ private fun TopPickCard(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
                 )
-                CardMotion(pick.artistMotion(), Modifier.fillMaxSize())
+                CardMotion(null, Modifier.fillMaxSize())
                 // The caption sits on the picture's own darkened foot, as on
                 // Apple's photo cards, rather than on a band of flat black.
                 Box(
@@ -483,13 +460,6 @@ private fun ReleaseArt(url: String?, modifier: Modifier, motion: CardMotionSourc
  * while the card is on screen.
  */
 private class CardMotionSource(val key: Any, val lookup: suspend () -> CanvasArtwork?)
-
-/** The artist's own looping clip, for the cards that show their face. */
-private fun TopPick.artistMotion(): CardMotionSource? {
-    val channel = artistBrowseId ?: return null
-    val name = artistName ?: return null
-    return CardMotionSource(channel) { AppUi.host.artistMotion(channel, name) }
-}
 
 /**
  * A card's clip over the still it sits on. The still stays underneath until

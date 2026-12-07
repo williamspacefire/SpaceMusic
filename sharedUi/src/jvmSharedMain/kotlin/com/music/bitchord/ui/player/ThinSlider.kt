@@ -63,8 +63,8 @@ fun ThinSlider(
     modifier: Modifier = Modifier,
     onValueChangeFinished: (() -> Unit)? = null,
     /**
-     * Sends the same travelling sheen across the bar while a version swap is crossfading.
-     * Kept separate from [loading]: a mix is playback feedback, not a wait state. An Automix
+     * Sends a travelling sheen across the bar while a version swap is
+     * crossfading: a mix is playback feedback, not a wait state. An Automix
      * blend draws [mixPulse] instead and suppresses this.
      */
     mixing: Boolean = false,
@@ -74,19 +74,6 @@ fun ThinSlider(
      * the blend's beat. Shared with whatever else pulses alongside the bar, so they stay in step.
      */
     mixPulse: MixPulse? = null,
-    /**
-     * Sends a travelling sheen across the whole bar — played *and* unplayed,
-     * the bar's full thickness — for as long as it is true.
-     *
-     * The wait a version switch spends fetching and measuring the other cut is
-     * a wait with no measurable fraction to draw, and a stock indeterminate
-     * line sat on the scrubber like a second, uglier bar beside the one the
-     * listener is already watching. The sheen claims the bar itself instead:
-     * no extra chrome, no slot of its own, nothing shifting under it on the
-     * frame the eye lands — just motion along the bar, pointing the way the
-     * music is going.
-     */
-    loading: Boolean = false,
     /**
      * Span of the track, as fractions of its duration, that the next Automix
      * transition is planned to occupy. Drawn as a brighter stretch of the
@@ -114,28 +101,10 @@ fun ThinSlider(
         ),
         label = "sliderHeight",
     )
-    // The sheen gets a minimum beat even when the switch resolves instantly —
-    // a cached offset can land in a few hundred milliseconds — so its entry,
-    // its sweep and its hand-over to the progress bar always play out as one
-    // continuous morph, whenever the wait happened to start and stop. A flip
-    // back to loading during the hold cancels it and the sheen simply stays,
-    // so rapid toggling never blinks the bar out mid-morph.
-    var shownLoading by remember { mutableStateOf(loading) }
-    var sheenStart by remember { mutableStateOf(System.nanoTime()) }
-    LaunchedEffect(loading) {
-        if (loading) {
-            sheenStart = System.nanoTime()
-            shownLoading = true
-        } else {
-            val remaining = LOADING_MIN_MS - (System.nanoTime() - sheenStart) / 1_000_000L
-            if (remaining > 0) delay(remaining)
-            shownLoading = false
-        }
-    }
-    // Both operations let the sheen claim the bar. A version switch is latched for a minimum
-    // beat; a version swap's crossfade follows the audio engine and fades when it finishes.
-    // An Automix blend has its own treatment — the beat pulse — and keeps the fill.
-    val sheenVisible = shownLoading || (mixing && mixPulse?.active != true)
+    // A version swap's crossfade follows the audio engine and fades when it
+    // finishes. An Automix blend has its own treatment — the beat pulse — and
+    // keeps the fill.
+    val sheenVisible = mixing && mixPulse?.active != true
     // The window fades in when it is first known and out when it goes, and
     // the last one is kept drawn for the fade-out rather than vanishing.
     var shownWindow by remember { mutableStateOf(transitionWindow) }
@@ -438,7 +407,6 @@ private fun beatShape(phase: Float): Float {
 private const val MORPH_MS = 450
 
 /** Shortest time the sheen stays up, so even an instant switch still plays its morph. */
-private const val LOADING_MIN_MS = 600L
 
 /**
  * A highlight sweeping the bar's full thickness — played *and* unplayed

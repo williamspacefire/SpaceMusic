@@ -85,11 +85,7 @@ object SongInfoRepository {
         var album = song.albumName
         var year: String? = null
         val release = attempt {
-            val linked = if (song.albumId == null) {
-                YtMusicRepository.trackLinks(song.videoId).getOrThrow()
-            } else song
-            album = album ?: linked.albumName
-            linked.albumId?.let { id ->
+            song.albumId?.let { id ->
                 val header = InnertubeParser.parseBrowseHeader(Innertube.browse(id))
                 album = album ?: header?.title
                 year = header?.subtitle?.split('•')?.map { it.trim() }

@@ -1043,6 +1043,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">מצבי רוח</string>
+
+    <string name="auto_albums_newest">נוספו לאחרונה</string>
+
+    <string name="auto_albums_recent">הושמעו לאחרונה</string>
+
+    <string name="auto_albums_frequent">הנשמעים ביותר</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

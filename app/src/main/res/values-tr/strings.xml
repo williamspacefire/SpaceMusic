@@ -989,6 +989,14 @@
 
     <string name="auto_recents">Son dinlenenler</string>
 
+    <string name="auto_moods">Ruh hâlleri</string>
+
+    <string name="auto_albums_newest">Son eklenenler</string>
+
+    <string name="auto_albums_recent">Son çalınanlar</string>
+
+    <string name="auto_albums_frequent">En çok çalınanlar</string>
+
     <string name="auto_liked">Beğenilen şarkılar</string>
 
 

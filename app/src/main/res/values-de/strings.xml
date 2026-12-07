@@ -1034,6 +1034,14 @@
 
     <string name="auto_recents">Recent</string>
 
+    <string name="auto_moods">Stimmungen</string>
+
+    <string name="auto_albums_newest">Kürzlich hinzugefügt</string>
+
+    <string name="auto_albums_recent">Kürzlich gespielt</string>
+
+    <string name="auto_albums_frequent">Meistgespielt</string>
+
     <string name="auto_liked">Liked songs</string>
 
 

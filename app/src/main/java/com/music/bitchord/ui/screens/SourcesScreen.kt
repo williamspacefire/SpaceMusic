@@ -69,7 +69,6 @@ import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
-import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.settings.permits
 import com.music.bitchord.data.smb.SmbRepository
 import com.music.bitchord.data.webdav.WebDavRepository
@@ -729,10 +728,9 @@ private fun AddSourceRow(onClick: () -> Unit) {
  *
  * Kept beside the addon row because the two are both "point BitChord at a
  * server you run", but drawn with its own label and detail line — a
- * Navidrome library is a different *relationship* to the app (it can be the
- * whole catalogue — see [CatalogueMode][com.music.bitchord.data.settings.CatalogueMode]),
- * and a listener who has one should not have to read the addon copy to find
- * out this exists.
+ * Navidrome library is a different *relationship* to the app (it is the
+ * whole catalogue), and a listener who has one should not have to read the
+ * addon copy to find out this exists.
  */
 @Composable
 private fun AddSubsonicRow(onClick: () -> Unit) {
