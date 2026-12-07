@@ -182,10 +182,9 @@ object LocalMediaRepository {
         takeUnless { it.isNullOrBlank() || it == "<unknown>" }
 
     /**
-     * A way for a build to look beyond MediaStore — the Android TV app reads USB
-     * drives MediaStore does not index. Handed what MediaStore found (nothing,
-     * without the storage permission) and returns the list to use. Null on the
-     * phone, where MediaStore is the whole story.
+     * A way for a build to look beyond MediaStore. Handed what MediaStore
+     * found (nothing, without the storage permission) and returns the list to
+     * use. Null where MediaStore is the whole story.
      */
     @Volatile
     var extraLocalMusic: (suspend (Context, List<Song>) -> List<Song>)? = null

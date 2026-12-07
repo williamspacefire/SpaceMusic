@@ -18,7 +18,7 @@ import com.music.bitchord.data.model.CreditJoiner
  *
  * Checked against the live responses, where the two paths differ sharply. A
  * search row reads `2115, Bedoes 2115, White 2115` and links three separate
- * channels; the watch queue for the same collaboration reads
+ * channels; a queue row for the same collaboration reads
  * `Bedoes 2115 and Lanek` and links two. Splitting the second on commas and
  * ampersands yields one credit and no links at all — while `2115`, a channel of
  * its own distinct from both `Bedoes 2115` and `White 2115`, is a fragment of

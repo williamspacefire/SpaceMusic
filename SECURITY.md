@@ -19,7 +19,7 @@ Report it privately through GitHub: go to the repository's **Security** tab and 
 Please include:
 
 - what the problem is and what an attacker could do with it
-- the affected part (Android app, TV, Wear OS, web app, browser extension or Listen Together server) and version
+- the affected part (Android app or Listen Together server) and version
 - steps to reproduce, or a proof of concept
 - anything you know about a fix
 
@@ -29,7 +29,7 @@ BitChord is maintained by volunteers. We aim to acknowledge a report within 7 da
 
 In scope:
 
-- The BitChord apps in this repository: Android (phone, TV, Wear OS), the web app and the browser extension
+- The BitChord Android app in this repository
 - The Listen Together server in `backend/`
 - How BitChord stores and sends account data: Discord, Google and Drive sign-ins, SMB credentials, backups and party codes
 - The build and release pipeline in `.github/workflows`

@@ -61,8 +61,8 @@
         android:maxSdkVersion="28" />
     <!--
       Never requested: the manifest merger adds it on behalf of any library whose
-      manifest declares no minSdk (it reads that as targetSdk < 4). The watch
-      installer's ADB library is one; nothing in the app reads phone state.
+      manifest declares no minSdk (it reads that as targetSdk < 4); nothing in
+      the app reads phone state.
     -->
     <uses-permission
         android:name="android.permission.READ_PHONE_STATE"
@@ -525,31 +525,6 @@
                 <action android:name="androidx.media3.session.MediaLibraryService" />
                 <action android:name="androidx.media3.session.MediaSessionService" />
                 <action android:name="android.media.browse.MediaBrowserService" />
-            </intent-filter>
-        </service>
-
-        <!--
-          Commands from the BitChord watch app (wearos/). Exported because Play
-          services binds it; only messages from the same package and signing key
-          on a paired watch are ever delivered, and only under this path.
-        -->
-        <service
-            android:name=".wear.WearCommandService"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
-                <data
-                    android:host="*"
-                    android:pathPrefix="/bitchord/command"
-                    android:scheme="wear" />
-            </intent-filter>
-            <!-- The watch's player reading a track through the phone. -->
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
-                <data
-                    android:host="*"
-                    android:pathPrefix="/bitchord/stream"
-                    android:scheme="wear" />
             </intent-filter>
         </service>
 

@@ -89,7 +89,7 @@ class Speakers(private val all: List<RemoteSpeaker>) : RemoteSpeaker {
     override fun onLocalStartedPlaying(player: Player) = all.forEach { it.onLocalStartedPlaying(player) }
 }
 
-/** A receiver that never is one — the TV build's watch speaker. */
+/** A receiver that never is one. */
 object NoSpeaker : RemoteSpeaker {
     override var sink: CastSink? = null
     override val active = false

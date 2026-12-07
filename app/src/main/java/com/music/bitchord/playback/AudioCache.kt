@@ -346,23 +346,12 @@ object AudioCache {
      * The videoId behind a request. Playback asks through the custom scheme;
      * read-ahead builds the same URI, so both land on one cache entry.
      */
-    /**
-     * Marks a read made for the BitChord watch app. Its streams are capped below
-     * lossless — see [AppSettings.streamCeilingOverride] — and so are kept apart
-     * from this phone's own: a lossless file cached by the phone must never be
-     * what the watch is handed, and the other way round.
-     */
-    const val WATCH_READ_PARAM = "watch_read"
-
     private val keyFactory = CacheKeyFactory { spec ->
         // A resolved stream whose URI has no stable identity (the server's
         // stream URL mints a fresh token per resolve) is pinned by the
         // resolver to the track's own key — see the source branch of the
         // playback resolver. Pinned wins, or every replay re-downloads.
-        spec.key ?: run {
-            val key = phoneKey(spec)
-            if (spec.uri.getQueryParameter(WATCH_READ_PARAM) != null) "$key#watch" else key
-        }
+        spec.key ?: phoneKey(spec)
     }
 
     private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String =

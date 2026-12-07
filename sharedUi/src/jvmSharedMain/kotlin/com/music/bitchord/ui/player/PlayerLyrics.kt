@@ -1820,7 +1820,7 @@ internal fun LyricsPanel(
     onTogglePick: (Int) -> Unit = {},
     /**
      * Holds the sung line in the middle of the panel rather than at its top.
-     * For the wide layouts — TV, landscape, tablet — where a column of lyrics
+     * For the wide layouts — landscape, tablet — where a column of lyrics
      * read from its top edge leaves most of the screen below the words.
      */
     centerFocus: Boolean = false,

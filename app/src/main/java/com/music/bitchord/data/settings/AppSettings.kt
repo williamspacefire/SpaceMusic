@@ -979,10 +979,9 @@ object AppSettings {
 
     /**
      * A temporary cap on [effectiveAudioQuality], for as long as something other
-     * than this phone's own speaker is playing — the BitChord watch app, whose
-     * audio goes over a Bluetooth link that cannot keep up with lossless. Never
-     * persisted, never shown: the listener's own settings are untouched, and
-     * apply again the moment the phone takes the music back.
+     * than this phone's own speaker is playing. Never persisted, never shown:
+     * the listener's own settings are untouched, and apply again the moment the
+     * phone takes the music back.
      */
     val streamCeilingOverride = MutableStateFlow<AudioQuality?>(null)
 
