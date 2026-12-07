@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.spacemusic.R
-import com.spacemusic.data.AppUpdateChecker
 import com.spacemusic.data.LocalMediaRepository
 import com.spacemusic.data.LikeState
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
@@ -514,9 +513,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         popDetail = ::closeDetail,
         clearDetails = ::clearDetail,
     )
-
-    /** Set once per launch if GitHub has a release newer than this build. */
-    val updateAvailable: StateFlow<AppUpdateChecker.UpdateInfo?> = AppUpdateChecker.available
 
     // ---- Ratings, library and playlists -------------------------------------
 
@@ -1046,12 +1042,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .drop(1)
                 .debounce(300)
                 .collect { reloadRemoteDetail(com.spacemusic.data.smb.SmbConfig.BROWSE_ID) }
-        }
-        viewModelScope.launch {
-            // A leftover APK only means "Install Now" for the session that
-            // downloaded it — see AppUpdateChecker.clearCache.
-            AppUpdateChecker.clearCache(getApplication())
-            AppUpdateChecker.check()
         }
         viewModelScope.launch {
             // The whole browsable surface follows the Subsonic sources it can

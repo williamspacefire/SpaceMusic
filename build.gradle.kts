@@ -35,28 +35,26 @@ buildscript {
 /*
  * The version of the app.
  *
- * No "v" in the name — the in-app updater reads it as a number; the "v" is the
- * release tag's alone.
+ * No "v" in the name — the "v" is the release tag's alone.
  */
-extra["bitchordVersionCode"] = 43
-extra["bitchordVersionName"] = "1.10.1"
+extra["spacemusicVersionCode"] = 1
+extra["spacemusicVersionName"] = "1.0"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
  * "beta3", ...) and blank it out before cutting the real release. Marks the
- * versionName above as a pre-release: AppUpdateChecker.isNewer() treats any
- * "-suffix" as older than a clean release of the same number, so testers
- * still get the update prompt once the matching tag is actually published.
+ * versionName above as a pre-release: the "-suffix" lands in versionNameSuffix
+ * on every build type, so a tester's install can always be told apart from a
+ * clean release of the same number.
  *
  * Applied to release builds as well as debug ones, and that is the whole
  * point of it. A sideloaded beta is a *release* build — signed with the real
- * key, installed over the real package — so leaving the marker off it is
- * exactly the case that strands a tester: their build calls itself 1.6.1,
- * the published 1.6.1 then matches it, isNewer() says no, and no prompt ever
- * comes. Blanking this line is the one step that turns a beta into a release,
- * so it is the one place to get right.
+ * key, installed over the real package — so leaving the marker off it makes
+ * a beta indistinguishable from the release it preceded. Blanking this line
+ * is the one step that turns a beta into a release, so it is the one place
+ * to get right.
  */
-extra["bitchordBetaSuffix"] = ""
+extra["spacemusicBetaSuffix"] = ""
 
 plugins {
     id("com.android.application") version "8.10.1" apply false

@@ -338,7 +338,10 @@ fun DiscordScreen(
                     SettingsRow(
                         icon = SfIcons.SmartButton,
                         title = stringResource(R.string.second_button),
-                        subtitle = button2Text.ifEmpty { DiscordRPC.DEFAULT_BUTTON_2 },
+                        // No default any more: until a custom label is typed
+                        // the presence carries no second button at all, so
+                        // there is nothing to preview here either.
+                        subtitle = button2Text.takeIf { it.isNotEmpty() },
                         trailing = {
                             IosSwitch(
                                 checked = button2Visible,
@@ -602,19 +605,23 @@ private fun RichPresencePreview(
             }
         }
 
-        val resolved = { text: String, fallback: String ->
-            val chosen = text.ifEmpty { fallback }
-            if (song != null) DiscordRPC.resolveVariables(chosen, song) else chosen
+        val resolved = { text: String ->
+            if (song != null) DiscordRPC.resolveVariables(text, song) else text
         }
-        if (button2Visible) {
+        // Mirrors what the presence actually sends: a second button only
+        // exists once a label is set, and it opens the track's YouTube Music
+        // page (see DiscordRPC.updateSong).
+        if (button2Visible && button2Text.isNotBlank()) {
             Spacer(Modifier.height(8.dp))
             PresenceButton(
-                label = resolved(button2Text, DiscordRPC.DEFAULT_BUTTON_2),
-                enabled = true,
+                label = resolved(button2Text),
+                enabled = song != null,
                 onClick = {
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW, DiscordRPC.PROJECT_URL.toUri()),
-                    )
+                    song?.let { current ->
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, DiscordRPC.watchUrl(current).toUri()),
+                        )
+                    }
                 },
             )
         }
@@ -814,7 +821,7 @@ fun DiscordDialogHost(
                 hazeState = hazeState,
                 title = stringResource(R.string.second_button),
                 message = stringResource(R.string.discord_button_variables),
-                placeholder = DiscordRPC.DEFAULT_BUTTON_2,
+                placeholder = "",
                 value = input,
                 onValueChange = { input = it },
                 onSave = {

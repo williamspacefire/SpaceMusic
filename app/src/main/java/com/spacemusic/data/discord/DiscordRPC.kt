@@ -22,12 +22,12 @@ import java.util.Locale
  * The presence Discord renders from one [updateSong] call:
  *
  * ```
- *   Listening to BitChord          <- activityName, or the app's own name
+ *   Listening to SpaceMusic        <- activityName, or the app's own name
  *   ┌────┐  Song title             <- details
  *   │art │  Artist                 <- state
  *   └────┘  Hi-Res Lossless · FLAC · 4608 kbps · 24-bit · 96 kHz
  *           ▁▁▁▁▁▁ 1:04 / 3:47     <- from the timestamps
- *   [ Visit BitChord           ]
+ *   [ custom button text, if set ]
  * ```
  */
 class DiscordRPC(
@@ -81,12 +81,12 @@ class DiscordRPC(
         val adjustedRemainingDuration = (remainingDuration / playbackSpeed).toLong()
 
         val buttonsList = mutableListOf<Pair<String, String>>()
-        if (button2Visible) {
-            val resolvedText = resolveVariables(
-                button2Text.ifEmpty { DEFAULT_BUTTON_2 },
-                song,
-            )
-            buttonsList.add(resolvedText to PROJECT_URL)
+        // Button 2 is whatever the user typed in the Discord settings, with
+        // template variables resolved; with nothing set there is no button —
+        // there is no default any more. Discord requires every button to
+        // carry a URL, so it opens the track's own YouTube Music page.
+        if (button2Visible && button2Text.isNotBlank()) {
+            buttonsList.add(resolveVariables(button2Text, song) to watchUrl(song))
         }
 
         val type = when (activityType) {
@@ -109,7 +109,7 @@ class DiscordRPC(
             //
             // A track with no artwork — or with artwork Discord can't reach,
             // which is anything that isn't an http URL — sends none, and Discord
-            // draws the BitChord application's own icon in its place.
+            // draws the SpaceMusic application's own icon in its place.
             // Discord fetches it with no fallback, so a YouTube cover goes at
             // the size every video has rather than one an old upload 404s on.
             largeImage = song.artworkAt(ART_PX)
@@ -136,17 +136,13 @@ class DiscordRPC(
     /**
      * The name Discord puts after "Listening to". Taken from the app's own
      * label so it tracks a rename, with the dev flavor's suffix dropped —
-     * a side-by-side dev install should still look like bitchord to everyone
+     * a side-by-side dev install should still look like SpaceMusic to everyone
      * else on Discord.
      */
     private fun appName(): String =
         context.getString(R.string.app_name).removeSuffix(" Dev")
 
     companion object {
-        const val PROJECT_URL = "https://github.com/kushagrasinghx/BitChord"
-
-        const val DEFAULT_BUTTON_2 = "Visit BitChord"
-
         /** Discord draws the sleeve at roughly 96dp; 480px covers it on any density. */
         private const val ART_PX = 480
 
