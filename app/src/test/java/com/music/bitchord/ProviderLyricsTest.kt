@@ -9,7 +9,6 @@ import com.music.bitchord.data.lyrics.LyricWord
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.lyrics.ProviderLyrics
 import com.music.bitchord.data.lyrics.toEnhancedLrc
-import com.music.bitchord.data.lyrics.youtubeStrings
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,17 +18,16 @@ class ProviderLyricsTest {
 
     @Test
     fun `the imported providers are exposed`() {
-        assertEquals(13, LyricsSource.entries.size)
+        assertEquals(10, LyricsSource.entries.size)
         assertTrue(LyricsSource.offered.containsAll(listOf(
             LyricsSource.BETTER_LYRICS_PORTATO,
-            LyricsSource.YOUTUBE_TRANSCRIPT,
-            LyricsSource.YOUTUBE_MUSIC,
+            LyricsSource.LRCLIB,
         )))
     }
 
     @Test
     fun `hidden providers are kept but never offered`() {
-        assertTrue(LyricsSource.entries.containsAll(listOf(LyricsSource.SIMP_MUSIC, LyricsSource.MEGALOBIZ)))
+        assertTrue(LyricsSource.entries.containsAll(listOf(LyricsSource.MEGALOBIZ)))
         assertTrue(LyricsSource.offered.none { it.hidden })
         assertEquals(LyricsSource.LRC_RED, LyricsSource.offered.first())
     }
@@ -88,15 +86,6 @@ class ProviderLyricsTest {
         val line = ProviderLyrics.parse(qrc)!!.single { !it.isGap }
         assertEquals("sing along", line.text)
         assertEquals(2, line.words.size)
-    }
-
-    @Test
-    fun `YouTube nested text objects are traversed without crashing`() {
-        val response = Json.parseToJsonElement(
-            """{"text":{"runs":[{"text":"Lyrics"}]}}"""
-        )
-
-        assertEquals(listOf("Lyrics"), response.youtubeStrings())
     }
 
     // ---- Syllables, provider by provider -------------------------------------

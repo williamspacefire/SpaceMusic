@@ -65,26 +65,10 @@ enum class LyricsSource(
         detail = "Syllable by syllable, on community mirrors",
         wordSynced = true,
     ),
-    SIMP_MUSIC(
-        label = "SimpMusic",
-        detail = "Matched on the video, so never the wrong edit",
-        wordSynced = true,
-        hidden = true,
-    ),
     UNISON(
         label = "Unison",
         detail = "Contributed by listeners, so it has what nobody licensed",
         wordSynced = true,
-    ),
-    YOUTUBE_TRANSCRIPT(
-        label = "YouTube captions",
-        detail = "Timed captions matched to the exact playing video",
-        wordSynced = false,
-    ),
-    YOUTUBE_MUSIC(
-        label = "YouTube Music",
-        detail = "Timed lyrics from the playing video's Lyrics tab",
-        wordSynced = false,
     ),
     MEGALOBIZ(
         label = "Megalobiz",

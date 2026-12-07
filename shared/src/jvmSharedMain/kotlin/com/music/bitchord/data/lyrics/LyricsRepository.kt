@@ -108,9 +108,10 @@ object LyricsRepository {
             .distinct()
             .filter { it in sources && !it.hidden }
 
-        // Every source but [SimpMusicLyrics] is asked for a name, and
-        // YouTube's is not the name anyone catalogued. Cleaned once, here,
-        // rather than by whichever source thought to do it for itself.
+        // Every source is asked for a cleaned name rather than the row's
+        // own — YouTube-catalogue spellings are not what anyone catalogued.
+        // Cleaned once, here, rather than by whichever source thought to do
+        // it for itself.
         val searchTitle = title.forLyricsSearch()
         val searchArtist = artist.artistForLyricsSearch()
 
@@ -220,9 +221,6 @@ object LyricsRepository {
                     ?.also { remember(videoId, it.isrc) }
                     ?.lines
             LyricsSource.UNISON -> Unison.lyrics(title, artist, durationMs, album)
-            LyricsSource.SIMP_MUSIC -> SimpMusicLyrics.lyrics(videoId, durationMs)
-            LyricsSource.YOUTUBE_TRANSCRIPT -> YouTubeTranscriptLyrics.lyrics(videoId)
-            LyricsSource.YOUTUBE_MUSIC -> YouTubeMusicLyrics.lyrics(videoId)
             LyricsSource.LRCLIB -> LrcLib.lyrics(title, artist, durationMs)
             LyricsSource.KUGOU -> KuGou.lyrics(title, artist, durationMs, album)
             LyricsSource.MEGALOBIZ -> Megalobiz.lyrics(title, artist)

@@ -3,7 +3,7 @@ package com.music.bitchord.data.lyrics
 /**
  * A YouTube title, as a lyrics database would have indexed it.
  *
- * Every source here but [SimpMusicLyrics] is asked for a name, and the name
+ * Every source is asked for a name, and the name
  * this app has is YouTube's, which is not the name anyone catalogued. "Dracula
  * (feat. JENNIE)" is filed by Apple, LRCLIB and everyone else as "Dracula", and
  * asked for verbatim it misses all of them — which is exactly how a track ends
