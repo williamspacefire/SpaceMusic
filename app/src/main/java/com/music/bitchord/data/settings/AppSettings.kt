@@ -1015,9 +1015,9 @@ object AppSettings {
 
     /**
      * Automix's detailed line for stats for nerds: each song's analysis while
-     * it waits, then the planned mix (a loop mix's loops and tempo ramp, a
-     * blend's length and stretch, or why the pair isn't beatmatched). Published
-     * by the crossfade controller; null while Automix is off.
+     * it waits, then the planned mix (a blend's length and stretch, or why the
+     * pair isn't beatmatched). Published by the crossfade controller; null
+     * while Automix is off.
      */
     val automixDetail = MutableStateFlow<String?>(null)
 

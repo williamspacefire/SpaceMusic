@@ -1112,8 +1112,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // the opening and the ending only. A transition only ever reads the tail of the outgoing
         // track and the head of the incoming one, and a track is both of those at different
         // moments, so the middle is never decoded for this. Both models read the same decoded
-        // window, so its stereo buffer is paid for once. The spans match the loop mix's searches:
-        // its incoming loop is looked for in the first 45 s, its outgoing one in the last 60.
+        // window, so its stereo buffer is paid for once.
         val span = modelWindowSeconds()
         // Spans that the windows tile exactly, overlaps included: one window more
         // here is a whole extra pass of both models.
@@ -1151,7 +1150,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 "beats=${headGrid?.beats?.size ?: 0}+${tailGrid?.beats?.size ?: 0} " +
                 "downbeats=${headGrid?.downbeats?.size ?: 0}+${tailGrid?.downbeats?.size ?: 0} " +
                 "vocalMask=${if (regions.any { it.vocalMask != null }) "model" else "dsp"} " +
-                "windows=${regions.size} vocalWindows=${regions.count { it.vocalWindow != null }}",
+                "windows=${regions.size}",
         )
 
         return WholeTrack(
@@ -1189,8 +1188,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 vocalProbability = features.vocalProbability,
                 headBeats = headSide,
                 tailBeats = tailSide,
-                vocalWindows = regions.mapNotNull { it.vocalWindow },
-                levelWindows = regions.mapNotNull { it.levelWindow },
             ),
         )
     }
@@ -1208,10 +1205,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         val features: TrackFeatures.Features? = null,
         /** Where the decode really began (the extractor seeks to a sync sample at or before the ask). */
         val start: Double = 0.0,
-        /** The vocal model's raw output over this window, for the loop mix's vocal check. */
-        val vocalWindow: CurveWindow? = null,
-        /** RMS level over this window, for the loop mix's loudness check. */
-        val levelWindow: CurveWindow? = null,
     )
 
     /**
@@ -1362,36 +1355,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             seconds = seconds,
             features = inputs.derived,
             start = actualStart,
-            vocalWindow = vocalValues?.let { CurveWindow(actualStart, VocalSpectrogram.frameRate, it) },
-            levelWindow = if (features != null) levelCurve(stereo, actualStart) else null,
         )
-    }
-
-    /**
-     * RMS of the stereo mix in frames of 1 / [LEVEL_FRAME_RATE] s, on the
-     * [levelFromRms] scale (stored in hundredths, so it has to fit 0..1). Every
-     * fourth sample: plenty for a level, and a quarter of the reads.
-     */
-    private fun levelCurve(stereo: AudioDecoder.StereoPcm, actualStart: Double): CurveWindow? {
-        val frame = (stereo.sampleRate / LEVEL_FRAME_RATE).toInt()
-        if (frame <= 0) return null
-        val count = stereo.left.size / frame
-        if (count <= 0) return null
-        val values = FloatArray(count)
-        for (index in 0 until count) {
-            var sum = 0.0
-            var n = 0
-            var sample = index * frame
-            val end = sample + frame
-            while (sample < end) {
-                val mixed = (stereo.left[sample] + stereo.right[sample]) * 0.5f
-                sum += mixed * mixed
-                n++
-                sample += 4
-            }
-            values[index] = levelFromRms(kotlin.math.sqrt(sum / n)).toFloat()
-        }
-        return CurveWindow(actualStart, LEVEL_FRAME_RATE, values)
     }
 
     /** A region's model input, and its DSP features when the caller asked for them. */
@@ -1497,49 +1461,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         trackId = trackId,
         duration = durationSeconds,
     )
-
-    /**
-     * Stereo audio of [fromSeconds]..[toSeconds] of [trackId] at [sampleRate],
-     * for a loop mix deck, read off the copy analysis measured (so the deck's
-     * loop is cut from the same audio its downbeats were found in). Null for a
-     * source-backed track: its analysis reads a matched YouTube recording, not
-     * what the player plays, and a deck spliced in from another master would
-     * land off the song it takes over from. Blocking — call it off the main
-     * thread.
-     */
-    fun loopRegion(
-        trackId: String,
-        uri: Uri,
-        durationSeconds: Double,
-        fromSeconds: Double,
-        toSeconds: Double,
-        sampleRate: Int,
-    ): com.music.bitchord.playback.loopmix.LoopRegion? {
-        if (uri.getQueryParameter("v") == null && uri.authority == "source") return null
-        val began = SystemClock.elapsedRealtime()
-        val copy = runCatching { copyToRead(trackId, uri, durationSeconds) }.getOrNull() ?: return null
-        val (stereo, start) = copy.open()?.use { source ->
-            AudioDecoder.decodeRegionStereo(source, max(0.0, fromSeconds), toSeconds) { stopped }
-        } ?: return null
-        if (stereo.left.isEmpty()) return null
-        val rate = sampleRate.toDouble()
-        val left: FloatArray
-        val right: FloatArray
-        if (abs(stereo.sampleRate - rate) > 0.5) {
-            left = MelSpectrogram.resample(stereo.left, stereo.sampleRate, rate) ?: return null
-            right = MelSpectrogram.resample(stereo.right, stereo.sampleRate, rate) ?: return null
-        } else {
-            left = stereo.left
-            right = stereo.right
-        }
-        Log.d(
-            TAG,
-            "Loop region $trackId from ${copy.key}: asked ${"%.2f".format(Locale.ROOT, fromSeconds)}s, " +
-                "got ${"%.3f".format(Locale.ROOT, start)}s + ${"%.2f".format(Locale.ROOT, left.size / rate)}s " +
-                "at ${stereo.sampleRate.toInt()}->$sampleRate Hz in ${SystemClock.elapsedRealtime() - began}ms",
-        )
-        return com.music.bitchord.playback.loopmix.LoopRegion(left, right, start)
-    }
 
     /**
      * A three-band waveform of [fromSeconds]..[toSeconds] of [trackId], for the
