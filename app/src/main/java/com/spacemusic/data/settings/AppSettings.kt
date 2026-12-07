@@ -225,8 +225,7 @@ object AppSettings {
     val preferServerAudio = MutableStateFlow(true)
     val preferServerOnWifi = MutableStateFlow(true)
 
-    /** The first-run steps the listener chose to skip, remembered so they stay skipped. */
-    val subsonicOnboardingSkipped = MutableStateFlow(false)
+    /** The optional AudioMuse welcome step, skipped by choice, stays skipped. */
     val audiomuseOnboardingSkipped = MutableStateFlow(false)
 
     val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
@@ -1088,7 +1087,6 @@ object AppSettings {
         } ?: SyncPeriodicity.DAILY
         preferServerAudio.value = prefs.getBoolean(KEY_PREFER_SERVER_AUDIO, true)
         preferServerOnWifi.value = prefs.getBoolean(KEY_PREFER_SERVER_ON_WIFI, true)
-        subsonicOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_SERVER_SKIPPED, false)
         audiomuseOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_AUDIOMUSE_SKIPPED, false)
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
@@ -2220,15 +2218,6 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_PREFER_SERVER_ON_WIFI, value).apply()
     }
 
-    fun skipSubsonicOnboarding() {
-        subsonicOnboardingSkipped.value = true
-        prefs.edit()
-            .putBoolean(KEY_ONBOARDING_SERVER_SKIPPED, true)
-            .putBoolean(KEY_ONBOARDING_COMPLETE, true)
-            .apply()
-        onboardingComplete.value = true
-    }
-
     fun skipAudiomuseOnboarding() {
         audiomuseOnboardingSkipped.value = true
         prefs.edit()
@@ -2509,7 +2498,6 @@ object AppSettings {
     private const val KEY_SUBSONIC_SYNC_PERIODICITY = "subsonic_sync_periodicity"
     private const val KEY_PREFER_SERVER_AUDIO = "prefer_server_audio"
     private const val KEY_PREFER_SERVER_ON_WIFI = "prefer_server_on_wifi"
-    private const val KEY_ONBOARDING_SERVER_SKIPPED = "onboarding_server_skipped"
     private const val KEY_ONBOARDING_AUDIOMUSE_SKIPPED = "onboarding_audiomuse_skipped"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"

@@ -17,9 +17,10 @@ import com.spacemusic.R
 
 /**
  * The first-run welcome, rebuilt around what this app is: a player for the
- * listener's own server. Two steps, each skippable — the Navidrome/Subsonic
- * server the whole app draws from, then the optional AudioMuse-AI that
- * improves what it suggests. The welcome YouTube's sign-in once offered is
+ * listener's own server. The Navidrome/Subsonic server step is the whole app
+ * answering and cannot be skipped — no server, no app. The AudioMuse-AI step
+ * that follows it is optional and skippable: it improves what gets suggested,
+ * it does not feed the library. The welcome YouTube's sign-in once offered is
  * gone with everything else of it.
  *
  * Raised over the app's own surface, full-screen, like the old welcome was.
@@ -32,6 +33,7 @@ internal fun LibraryOnboardingScreen(
     showAudioMuseStep: Boolean,
     onAddServer: () -> Unit,
     onAddAudioMuse: () -> Unit,
+    /** Only ever offered on the AudioMuse step — the server step has no skip. */
     onSkip: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -85,13 +87,18 @@ internal fun LibraryOnboardingScreen(
                     fontSize = 16.sp,
                 )
             }
-            Spacer(Modifier.height(12.dp))
-            TextButton(onClick = onSkip) {
-                Text(
-                    text = stringResource(R.string.onboarding_skip),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 15.sp,
-                )
+            // No skip on the server step: the app has nothing to show without
+            // it, so the only way past this screen is through it. The button
+            // belongs to the optional AudioMuse step alone.
+            if (!showServerStep) {
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = onSkip) {
+                    Text(
+                        text = stringResource(R.string.onboarding_skip),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 15.sp,
+                    )
+                }
             }
         }
         // The app's own wordmark sits where the old welcome's did, so the

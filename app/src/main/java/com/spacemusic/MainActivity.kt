@@ -297,6 +297,7 @@ import com.spacemusic.ui.components.LyricsSourcesDialog
 import com.spacemusic.ui.components.ServerEditorHost
 import com.spacemusic.ui.components.WebDavConflictAlert
 import com.spacemusic.ui.components.FieldConfig
+import com.spacemusic.ui.icons.SfIcons
 import com.spacemusic.ui.icons.SpaceMusicIcons
 import androidx.media3.common.Player
 import com.spacemusic.data.model.TopPick
@@ -3828,6 +3829,18 @@ private fun SpaceMusicApp(
                             if (route != AppRoute.Downloads) {
                                 TopBarDownloadButton(onClick = { navigator.push(AppRoute.Downloads) })
                             }
+                            // The way into the settings. The account avatar that
+                            // used to sit at this end of the bar led here, and
+                            // when the YouTube account went, the door went with
+                            // it — a gear holds the spot now. The guard above
+                            // hides it on the settings page itself.
+                            IconButton(onClick = { navigator.push(AppRoute.Settings) }) {
+                                Icon(
+                                    SfIcons.Settings,
+                                    contentDescription = stringResource(R.string.settings),
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                )
+                            }
                         }
                     },
                 )
@@ -5362,14 +5375,17 @@ private suspend fun trackLinksOf(videoId: String): Song? =
 
 private val OnboardingDismissEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
-/** The first-run welcome, raised over everything until both steps are answered or skipped. */
+/** The first-run welcome, raised over everything. The server step is the
+ * app's whole reason to exist answering — it cannot be skipped, and it
+ * stays up until a server answers. Only the optional AudioMuse step can
+ * be skipped.
+ */
 @Composable
 private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) {
-    val serverSkipped by AppSettings.subsonicOnboardingSkipped.collectAsStateWithLifecycle()
     val audioMuseSkipped by AppSettings.audiomuseOnboardingSkipped.collectAsStateWithLifecycle()
     val audioMuseConfigured = AppSettings.audiomuseUrl.collectAsStateWithLifecycle().value.isNotBlank()
     val serverConfigured = SourceRegistry.hasLibrary()
-    val showServerStep = !serverConfigured && !serverSkipped
+    val showServerStep = !serverConfigured
     val showAudioMuseStep = serverConfigured && !audioMuseConfigured && !audioMuseSkipped
     AnimatedVisibility(
         visible = showServerStep || showAudioMuseStep,
@@ -5384,8 +5400,9 @@ private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) 
             onAddServer = onAddServer,
             onAddAudioMuse = onAddAudioMuse,
             onSkip = {
-                if (showServerStep) AppSettings.skipSubsonicOnboarding()
-                else AppSettings.skipAudiomuseOnboarding()
+                // Only ever reached on the AudioMuse step: the server step
+                // has no skip to press.
+                AppSettings.skipAudiomuseOnboarding()
             },
         )
     }
