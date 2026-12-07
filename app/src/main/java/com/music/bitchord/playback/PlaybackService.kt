@@ -231,7 +231,6 @@ const val ACTION_TOGGLE_SHUFFLE = "com.music.bitchord.action.TOGGLE_SHUFFLE"
 
 /** Session actions exposed to Android Auto for the track that is playing. */
 const val ACTION_START_STATION = "com.music.bitchord.action.START_STATION"
-const val ACTION_REVERT_TO_ORIGINAL = "com.music.bitchord.action.REVERT_TO_ORIGINAL"
 
 /** Session commands bracketing an explicit radio queue replacement. */
 const val ACTION_BEGIN_RADIO_QUEUE = "com.music.bitchord.action.BEGIN_RADIO_QUEUE"
@@ -863,7 +862,6 @@ class PlaybackService : MediaLibraryService() {
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
-    private val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     private val beginRadioQueueCommand = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
     private val commitRadioQueueCommand = SessionCommand(ACTION_COMMIT_RADIO_QUEUE, Bundle.EMPTY)
     private val upgradeQualityCommand = SessionCommand(ACTION_UPGRADE_QUALITY, Bundle.EMPTY)
@@ -2401,7 +2399,7 @@ class PlaybackService : MediaLibraryService() {
         return listOfNotNull(favorite, shuffle)
     }
 
-    /** Adds Radio/Revert for controllers with room for them, e.g. Android Auto. */
+    /** Adds Radio for controllers with room for them, e.g. Android Auto. */
     private fun carButtons(): List<CommandButton> {
         val current = player?.currentMediaItem?.toSong()
         val station = current
@@ -2412,19 +2410,7 @@ class PlaybackService : MediaLibraryService() {
                     .setDisplayName(getString(R.string.start_radio))
                     .build()
             }
-        val revert = current
-            ?.takeIf {
-                it.hasYouTubeOriginal() &&
-                    it.localUri == null &&
-                    !OriginalVersion.isPinned(it.videoId)
-            }
-            ?.let {
-                CommandButton.Builder(CommandButton.ICON_SYNC)
-                    .setSessionCommand(revertToOriginalCommand)
-                    .setDisplayName(getString(R.string.revert_to_original))
-                    .build()
-            }
-        return notificationButtons() + listOfNotNull(station, revert)
+        return notificationButtons() + listOfNotNull(station)
     }
 
     /** Android Auto / Automotive controllers currently connected to the session. */
@@ -2432,15 +2418,15 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * Pushes the current button state to every surface: Favorite/Shuffle on
-     * the phone, plus Radio/Revert while a car is connected.
+     * the phone, plus Radio while a car is connected.
      *
      * The phone's media panel, Android Auto and a car's own media centre all
      * read the platform session's custom actions, and Media3 has one slot for
      * those that both the broadcast layout and the notification controller's
      * override write into: whichever lands last wins. So both get the same
      * list. A broadcast that always carried the car buttons put Start radio
-     * and Revert on the phone's panel and made its buttons flicker between
-     * two and four, depending on which write a playback update caught.
+     * on the phone's panel and made its buttons flicker between two and
+     * three, depending on which write a playback update caught.
      */
     private fun refreshCustomLayouts() {
         val session = mediaSession ?: return
@@ -2974,29 +2960,6 @@ class PlaybackService : MediaLibraryService() {
             reason = Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED,
             alreadyAudible = true,
         )
-    }
-
-    /** Reopens the current song through YouTube and remembers that choice. */
-    private fun revertCurrentToOriginal() {
-        val activePlayer = player ?: return
-        val index = activePlayer.currentMediaItemIndex
-        if (index !in 0 until activePlayer.mediaItemCount) return
-        val song = activePlayer.currentMediaItem?.toSong() ?: return
-        if (!song.hasYouTubeOriginal() ||
-            song.localUri != null ||
-            OriginalVersion.isPinned(song.videoId)
-        ) {
-            return
-        }
-
-        OriginalVersion.pin(song.videoId)
-        val position = activePlayer.currentPosition
-        val wasPlaying = activePlayer.isPlaying
-        swappingMediaId = song.videoId
-        activePlayer.replaceMediaItem(index, song.toDirectYouTubeMediaItem())
-        activePlayer.seekTo(index, position)
-        if (wasPlaying) activePlayer.play()
-        refreshCustomLayouts()
     }
 
     private fun queueUndoFingerprint(): QueueUndoFingerprint? {
@@ -5390,20 +5353,14 @@ class PlaybackService : MediaLibraryService() {
      * Goes looking for a better copy of the playing track because the listener
      * asked for one — the player menu's "Upgrade quality".
      *
-     * The way back from a revert, and the only thing that clears one: a track
-     * pinned to YouTube's own upload is pinned against the automatic path
-     * precisely so a search cannot quietly undo what the listener chose, so the
-     * request to search again has to come from the same place the revert did.
-     * See [OriginalVersion].
-     *
      * Nothing is replaced here, and that is the whole of the design. The
-     * obvious version of this rebuilt the reverted item as the ordinary,
-     * substitutable entry it would have been queued as, and let the automatic
-     * path take it from there. It worked, and it cost two breaks in the audio
-     * where the feature only justifies one: the rebuild stopped the track and
-     * started it again on the very same YouTube stream, seconds before the
-     * upgrade landed and stopped it a second time. The first of those bought
-     * nothing — nothing better had even been found yet.
+     * obvious version of this rebuilt the item as the ordinary, substitutable
+     * entry it would have been queued as, and let the automatic path take it
+     * from there. It worked, and it cost two breaks in the audio where the
+     * feature only justifies one: the rebuild stopped the track and started it
+     * again on the very same YouTube stream, seconds before the upgrade landed
+     * and stopped it a second time. The first of those bought nothing —
+     * nothing better had even been found yet.
      *
      * So the item is left exactly as it is and the search runs under it. The
      * two things standing in the way of that are handled where they live:
@@ -5436,7 +5393,6 @@ class PlaybackService : MediaLibraryService() {
             )
             return
         }
-        OriginalVersion.unpin(mediaId)
         // A manual retry is a request for the addon's state *now*. In
         // particular, do not replay a successful empty search cached while one
         // of the addon's upstreams was unavailable or reuse an earlier stream
@@ -5809,21 +5765,6 @@ class PlaybackService : MediaLibraryService() {
         // prevent the requested lossless copy from replacing it. Two marked
         // URIs get distinct cache entries through [QualityUpgrade.upgradedUri].
         if (uri.contains("${QualityUpgrade.MARKER}=hifi-")) return null
-        // A track the listener is holding on YouTube's own upload is not a
-        // candidate for anything, whatever was already in flight for it. The
-        // revert can land in the middle of a hunt — that is when the "Upgrading
-        // quality" badge makes it most tempting to press — and the search
-        // behind it neither knows nor can be told.
-        //
-        // The pin is the test rather than the item's `direct_youtube`, because
-        // those two come apart in exactly the case this must not block: an
-        // upgrade asked for by hand leaves the reverted item in place and
-        // unpins the track, and swapping against that item is the whole point.
-        // See [OriginalVersion] and [QualityUpgrade.askByHand].
-        if (OriginalVersion.isPinned(mediaId)) {
-            TrackLog.d("BitChord", "no swap for $mediaId: it is held on the original", about = mediaId)
-            return null
-        }
         return SwapPoint(item, uri, player.currentPosition, player.duration)
     }
 
@@ -9449,7 +9390,6 @@ class PlaybackService : MediaLibraryService() {
                 .add(autoplayCommand)
                 .add(shuffleCommand)
                 .add(startStationCommand)
-                .add(revertToOriginalCommand)
                 .add(beginRadioQueueCommand)
                 .add(commitRadioQueueCommand)
                 .add(upgradeQualityCommand)
@@ -9530,7 +9470,6 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
                 ACTION_START_STATION -> startStationFromSession()
-                ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
                 ACTION_COMMIT_RADIO_QUEUE -> player?.let(::saveQueueSnapshotImmediately)
                 ACTION_UPGRADE_QUALITY -> upgradeQualityNow()

@@ -136,18 +136,9 @@ fun SongActionsMenu(
     onRemoveFromHistory: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
     /**
-     * Sends the playing track back to YouTube's own upload, and keeps it there.
-     * Offered for any player item that has one behind it — a substituted copy
-     * can be the wrong recording from the first second, not only after a
-     * visible upgrade. See
-     * [com.music.bitchord.playback.hasYouTubeOriginal].
-     */
-    onRollbackToOriginal: (() -> Unit)? = null,
-    /**
-     * The way back from a revert: available only for a player item the listener
-     * has pinned to YouTube's own upload, where nothing will go looking for a
-     * better copy again until they ask.
-     * See [com.music.bitchord.playback.OriginalVersion].
+     * Goes looking for a better copy of the track playing: offered for a
+     * player item known to be on YouTube's own stream, where the menu is the
+     * only place a search is asked for by hand.
      */
     onUpgradeQuality: (() -> Unit)? = null,
     /** Keeps the upgrade row visible but untappable while its lookup is running. */
@@ -236,27 +227,15 @@ fun SongActionsMenu(
         // is the one question that has to be answered before any of the rows
         // below mean anything — there is no point rating, queueing or
         // downloading the wrong version of a song.
-        //
-        // The two are never both present — one is offered for a track playing
-        // a substituted copy, the other for a track held on YouTube's own —
-        // and between them they are the whole of the choice.
-        if (onRollbackToOriginal != null || onUpgradeQuality != null) {
+        onUpgradeQuality?.let {
             if (startsGroup()) IosMenuSeparator()
-            (onRollbackToOriginal ?: onUpgradeQuality)?.let {
-                ActionRow(
-                    icon = if (onRollbackToOriginal != null) SfIcons.Revert else SfIcons.Upgrade,
-                    label = stringResource(
-                        if (onRollbackToOriginal != null) {
-                            R.string.revert_to_original
-                        } else {
-                            R.string.upgrade_quality
-                        },
-                    ),
-                    accent = palette.accent,
-                    enabled = onRollbackToOriginal != null || !upgradeQualityInProgress,
-                    onClick = it,
-                )
-            }
+            ActionRow(
+                icon = SfIcons.Upgrade,
+                label = stringResource(R.string.upgrade_quality),
+                accent = palette.accent,
+                enabled = !upgradeQualityInProgress,
+                onClick = it,
+            )
         }
 
         // The account's rows, or for a local file or download the offline

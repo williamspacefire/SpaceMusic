@@ -192,7 +192,6 @@
     <string name="download_quality">다운로드 품질</string>
     <string name="download_wifi_only">Wi-Fi에서만 다운로드</string>
     <string name="converting_to_audio">오디오로 변환 중…</string>
-    <string name="revert_to_original">원본으로 되돌리기</string>
     <string name="upgrade_quality">품질 향상</string>
     <string name="dolby_atmos">Dolby Atmos</string>
     <string name="dolby_atmos_subtitle">더 몰입감 있고 입체적인 음원이 있다면 우선 재생합니다.</string>

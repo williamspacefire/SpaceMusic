@@ -54,7 +54,7 @@ object QualityUpgrade {
     const val MARKER = "q"
     private const val UPGRADED = "hifi"
 
-    /** What a revert tags its rendition with — see [Song.toDirectYouTubeMediaItem]. */
+    /** The rendition tag a revert used to install — see `upgradedUri`. */
     private const val ORIGINAL = "original"
 
     /**
@@ -606,16 +606,13 @@ object QualityUpgrade {
 
     /**
      * Whether [mediaId] is *known* to be playing YouTube's own copy, so the
-     * player menu should offer to upgrade it rather than to revert it.
+     * player menu can offer to upgrade it.
      *
-     * The menu used to read this off [OriginalVersion][com.music.bitchord.playback.OriginalVersion]'s
-     * pin alone, which only a listener's own revert ever sets. An upgrade that
-     * is found, swapped in and then fails to prove itself puts the track back
-     * on the stream it came from — see the revert path in
+     * An upgrade that is found, swapped in and then fails to prove itself puts
+     * the track back on the stream it came from — see
      * [PlaybackService][com.music.bitchord.playback.PlaybackService] — and
-     * nothing pins anything, so the menu went on offering "Revert to original"
-     * for a track already playing YouTube's Opus. The row did nothing, and the
-     * one row that would have helped was the one it was standing in front of.
+     * nothing marks that anywhere the menu can read, so the menu went on
+     * hiding "Upgrade quality" for a track already playing YouTube's Opus.
      *
      * Both halves are required, and each rules out a different wrong answer:
      *
@@ -623,19 +620,17 @@ object QualityUpgrade {
      *    *first* resolve settled on and is not cleared when an upgrade swaps a
      *    better one in, so on a successfully upgraded track it still names
      *    YouTube. The marker is what says the swap happened, and a track
-     *    playing its upgraded copy is exactly the one that should be offered
-     *    the revert.
+     *    playing its upgraded copy is exactly the one worth offering a better
+     *    rendition for.
      *  - **A recorded choice that is not a substitute.** `null` means nothing
      *    resolved this track in this process — it is playing off the disk cache.
      *    The entry's own origin tag answers it then, see [cachedOrigin]. Only
-     *    an entry with no tag is genuinely unknown, and revert stays on offer
-     *    there as the escape hatch for a substitution nothing announced.
+     *    an entry with no tag is genuinely unknown.
      *
      * @param cachedOrigin who filled the cache entry the item reads from — see
      *   [AudioCache.originOf]. Without it every track replayed from the cache
      *   after a restart read as unknown, which is every such track: the menu
-     *   offered "Revert to original" over YouTube's own Opus and hid "Upgrade
-     *   quality", the one row that could have helped.
+     *   hid "Upgrade quality", the one row that could have helped.
      */
     fun isKnownToBePlayingYouTubesOwn(
         mediaId: String,
