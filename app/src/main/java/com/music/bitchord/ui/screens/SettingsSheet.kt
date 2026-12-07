@@ -254,6 +254,8 @@ fun SettingsScreen(
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
     val listenTogetherButton by AppSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val artworkHighQuality by AppSettings.artworkHighQuality.collectAsStateWithLifecycle()
+    val artworkHighQualityWifi by AppSettings.artworkHighQualityWifi.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
@@ -1185,6 +1187,31 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.APPEARANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.appearance)) {
+            val artworkQualityTitle = stringResource(R.string.artwork_high_quality)
+            row(artworkQualityTitle, "artwork", "cover", "image", "quality", "album art") {
+                SettingsRow(
+                    icon = SfIcons.Font,
+                    title = artworkQualityTitle,
+                    subtitle = stringResource(R.string.artwork_high_quality_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = artworkHighQuality,
+                            onCheckedChange = AppSettings::setArtworkHighQuality,
+                        )
+                    },
+                    onClick = { AppSettings.setArtworkHighQuality(!artworkHighQuality) },
+                )
+            }
+            val artworkWifiTitle = stringResource(R.string.artwork_high_quality_wifi)
+            row(artworkWifiTitle, "artwork", "cover", "image", "quality", "wi-fi", "cellular", "album art") {
+                SettingsSubRow(
+                    title = artworkWifiTitle,
+                    checked = artworkHighQualityWifi,
+                    onCheckedChange = AppSettings::setArtworkHighQualityWifi,
+                    subtitle = stringResource(R.string.artwork_high_quality_wifi_subtitle),
+                    enabled = !artworkHighQuality,
+                )
+            }
             val themeTitle = stringResource(R.string.theme)
             row(themeTitle, "dark mode", "light mode") {
                 SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle)

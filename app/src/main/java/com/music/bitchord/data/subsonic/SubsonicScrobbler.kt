@@ -116,13 +116,17 @@ object SubsonicScrobbler {
      * Fire-and-forget: a report that fails costs nothing but a log line,
      * and holding a track open on it would be the tail wagging the dog.
      * (Now-playing is a moment; only completed listens are worth queueing.)
+     *
+     * Recents are not written here. This runs on every media-item transition —
+     * including the launch-time restore of the queue, which would head the
+     * list with whatever was paused days ago and never sounded again. The
+     * note is taken where the track is actually heard, at
+     * [com.music.bitchord.playback.PlaybackService]'s audible hook.
      */
     fun onPlaying(song: Song) {
         val (serverId, trackId) = SubsonicSongs.parsePackedId(song.videoId) ?: return
         if (announced == serverId to trackId) return
         announced = serverId to trackId
-        // Remembered as a recent play here, for the home feed's Recents.
-        SubsonicRecents.note(song.videoId)
         scope.launch(TrackLog.about(song.videoId)) {
             runCatching { report(serverId, trackId, submission = false) }
                 .onFailure { logIfWorthIt(it) }

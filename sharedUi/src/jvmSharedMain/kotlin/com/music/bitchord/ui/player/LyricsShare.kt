@@ -93,15 +93,16 @@ data class LyricsShareRequest(
 )
 
 /**
- * How much text one card is allowed to hold: the picked words, in characters.
+ * How much song one card is allowed to hold: fifty seconds of sung lines. The words themselves are
+ * allowed to outrun the card: what is picked scrolls past as it is sung
+ * (see the card painter), so text length no longer bounds the pick.
  *
- * About five short lines — the point where the size ladder still lands near its
- * top rung and the type stays big enough to read in a chat without pinching.
- * Past it the only ways to keep going would be to shrink the type or to grow
- * the card past the 9:16 it is meant to be, so the player stops the pick
- * instead: the line is not added, and the bar says why. Nothing already picked
- * is ever dropped.
+ * Lines without timings can't be measured — an unsynced card is a still
+ * picture — and those keep the old five-lines-of-text budget.
  */
+const val SHARE_CARD_MS = 50_000L
+
+/** The still-card text budget, for lines no timing can measure. */
 const val SHARE_CARD_CHAR_BUDGET = 250
 
 /**
@@ -114,8 +115,18 @@ const val SHARE_CARD_CHAR_BUDGET = 250
  * pickable or not depending on a toggle that has nothing to do with how long
  * the verse is.
  */
-fun fitsOnCard(taken: Int, text: String?): Boolean =
-    taken + (text?.length ?: 0) <= SHARE_CARD_CHAR_BUDGET
+/**
+ * Whether a sung line lasting [durationMs] (null: no timing) can join a card
+ * already holding [takenMs] of song. Timed lines spend the minute budget;
+ * untimed ones spend the text budget, exactly as before.
+ */
+fun fitsOnCard(takenMs: Long, durationMs: Long?, text: String?): Boolean =
+    if (durationMs != null) {
+        takenMs + durationMs <= SHARE_CARD_MS
+    } else {
+        // [takenMs] is carrying characters here — see the picker's tally.
+        takenMs + (text?.length ?: 0) <= SHARE_CARD_CHAR_BUDGET
+    }
 
 /**
  * Whether lines can be put on a card at all here.
@@ -156,9 +167,9 @@ internal class LyricsPicker(
  * The pick mode's state machine: the lines, what may be added to them, and the
  * card the chosen ones make.
  *
- * Adding is subject to [SHARE_CARD_CHAR_BUDGET], counted across everything
- * already chosen: the card draws every line it is handed, so the pick is the
- * only place a limit can sit without dropping words afterwards.
+ * Adding is subject to a minute of song, counted across everything already
+ * chosen: the card draws every line it is handed, and the video scrolls a
+ * passage longer than the frame, so time is what the pick is budgeted by.
  */
 @Composable
 internal fun rememberLyricsPicker(
@@ -198,18 +209,34 @@ internal fun rememberLyricsPicker(
         overBudget = false
     }
 
-    val usedChars: () -> Int = {
-        picks.sumOf { index -> lines.orEmpty().getOrNull(index)?.text?.length ?: 0 }
+    // The song already picked, as the lines themselves are measured: a
+    // synced line lasts until the next one starts (or its own stated end),
+    // an unsynced one can't be measured and spends text instead.
+    val lineDuration: (Int) -> Long? = fun(index: Int): Long? {
+        val all = lines.orEmpty()
+        val line = all.getOrNull(index) ?: return null
+        return when {
+            line.text.isBlank() -> null
+            line.sungUntilMs != null -> line.sungUntilMs!! - line.timeMs
+            else -> all.getOrNull(index + 1)?.timeMs
+                ?.takeIf { it > line.timeMs }
+                ?.let { it - line.timeMs }
+        }
+    }
+    val usedBudget: () -> Long = {
+        picks.sumOf { index ->
+            lineDuration(index) ?: lines.orEmpty().getOrNull(index)?.text?.length?.toLong() ?: 0L
+        }
     }
     val toggle: (Int) -> Unit = { index ->
-        val text = lines.orEmpty().getOrNull(index)?.text
+        val line = lines.orEmpty().getOrNull(index)
         when {
             index in picks -> {
                 picks = picks - index
                 overBudget = false
             }
 
-            fitsOnCard(usedChars(), text) -> {
+            fitsOnCard(usedBudget(), lineDuration(index), line?.text) -> {
                 picks = picks + index
                 overBudget = false
             }

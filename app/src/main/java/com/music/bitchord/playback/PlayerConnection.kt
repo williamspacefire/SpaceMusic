@@ -33,6 +33,7 @@ import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.model.youTubeThumbnailFallback
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
@@ -465,10 +466,11 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             // the scrubber (the poll loop only runs on play).
             val playing = player.isPlaying
             position.report(player.currentPosition.coerceAtLeast(0L), isPlaying = playing)
+            val song = item?.toSong()
             state = state.copy(
-                song = item?.toSong(),
+                song = song,
                 isPlaying = playing,
-                durationMs = player.duration.coerceAtLeast(0L),
+                durationMs = resolveDurationMs(player.duration, song),
                 error = error,
                 isLoading = player.playbackState == Player.STATE_BUFFERING,
                 repeatMode = player.repeatMode,
@@ -550,15 +552,35 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     // Nothing is lost by stopping: `sync` above runs on the controller's own
     // events, and the first thing that happens on the way back is a fresh read.
     val foreground = rememberIsForeground()
-    LaunchedEffect(controller, state.isPlaying, foreground) {
-        while (controller != null && state.isPlaying && foreground) {
-            position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
-            val duration = controller.duration.coerceAtLeast(0L)
-            if (duration != state.durationMs) state = state.copy(durationMs = duration)
-            delay(500)
+        LaunchedEffect(controller, state.isPlaying, foreground) {
+            while (controller != null && state.isPlaying && foreground) {
+                position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
+                val duration = resolveDurationMs(controller.duration, state.song)
+                if (duration != state.durationMs) state = state.copy(durationMs = duration)
+                delay(500)
+            }
         }
-    }
     return state
+}
+
+/**
+ * The duration the scrubber and its labels show: the player's window duration
+ * when the stream declared one, otherwise the queue row's own runtime.
+ *
+ * The window duration is unset more often than it looks. A track that recovers
+ * from a load error is re-prepared *at the position it failed at* — see
+ * [PlaybackService.recoverFrom]'s seek-and-prepare — and a stream opened
+ * mid-file finds no header carrying its length where it lands: an MP3's Xing
+ * frame sits at byte zero, FLAC's STREAMINFO with it, and the extractor has no
+ * other way to a duration. Media3 answers `TIME_UNSET`, every label on the
+ * player reads 0:00, and the scrubber freezes — while the audio, which never
+ * needed the header, keeps playing. Observed on mobile data, where recoveries
+ * happen; a restart-and-resume does *not* lose the duration, because that path
+ * prepares at zero and seeks after. The row still knows the runtime, so show it.
+ */
+internal fun resolveDurationMs(windowMs: Long, song: Song?): Long {
+    val window = windowMs.coerceAtLeast(0L)
+    return if (window > 0L) window else song?.durationMillis() ?: 0L
 }
 
 /**

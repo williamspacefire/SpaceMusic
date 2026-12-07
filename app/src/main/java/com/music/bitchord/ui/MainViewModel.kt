@@ -19,6 +19,7 @@ import com.music.bitchord.data.TopPicks
 import com.music.bitchord.data.AppleArtistPhotos
 import com.music.bitchord.data.settings.CatalogueMode
 import com.music.bitchord.data.subsonic.SubsonicLibraryCache
+import com.music.bitchord.data.subsonic.SubsonicRecents
 import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.data.subsonic.SubsonicSync
 import com.music.bitchord.data.model.ArtistRef
@@ -990,8 +991,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Re-fetched rather than cached for the session: playlists are edited here. */
     fun loadPlaylists() {
-        if (!_signedIn.value || _playlistsLoading.value) return
+        if (_playlistsLoading.value) return
         val identity = listenerKey()
+        // The server is the catalogue here, and its playlists are the user's
+        // own — the account list below has nothing to say without YouTube.
+        if (libraryCatalogue()) {
+            _playlistsLoading.value = true
+            viewModelScope.launch {
+                val server = SubsonicRepository.serverPlaylists()
+                if (identity == listenerKey()) {
+                    _playlists.value = server
+                    _playlistsLoading.value = false
+                }
+            }
+            return
+        }
+        if (!_signedIn.value) return
         _playlistsLoading.value = true
         viewModelScope.launch {
             YtMusicRepository.userPlaylists().onSuccess { if (identity == listenerKey()) _playlists.value = it }
@@ -1104,6 +1119,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var failedCount = 0
             val uniqueSongs = songs.distinctBy { it.videoId }
             playlists.forEach { playlist ->
+                // The server playlist speaks its own protocol; the account's
+                // chunked add below is YouTube's.
+                if (SubsonicRepository.isSubsonicBrowseId(playlist.browseId)) {
+                    val missing = uniqueSongs.filterNot {
+                        SubsonicRepository.serverPlaylistHas(playlist.playlistId, it)
+                    }
+                    alreadyThereCount += uniqueSongs.size - missing.size
+                    if (missing.isNotEmpty() &&
+                        SubsonicRepository.serverPlaylistAdd(playlist.playlistId, missing) > 0
+                    ) {
+                        libraryStale = true
+                        addedCount += missing.size
+                        missing.forEach { appendToOpenPlaylist(playlist.browseId, it, null) }
+                    } else if (missing.isNotEmpty()) {
+                        failedCount += missing.size
+                    }
+                    return@forEach
+                }
                 val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
                     ?.songs as? UiState.Success)?.data
                 val known = openSongs ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
@@ -1132,6 +1165,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun addOne(playlist: UserPlaylist, song: Song): AddOutcome {
         val openSongs = (_detailStack.value.firstOrNull { it.browseId == playlist.browseId }
             ?.songs as? UiState.Success)?.data
+        // A server playlist asks the server, and its rows carry packed keys
+        // that mean nothing to the account's playlist endpoints.
+        if (SubsonicRepository.isSubsonicBrowseId(playlist.browseId)) {
+            if (SubsonicRepository.serverPlaylistHas(playlist.playlistId, song)) return AddOutcome.ALREADY_THERE
+            return if (SubsonicRepository.serverPlaylistAdd(playlist.playlistId, listOf(song)) > 0) {
+                libraryStale = true
+                appendToOpenPlaylist(playlist.browseId, song, null)
+                AddOutcome.ADDED
+            } else {
+                AddOutcome.FAILED
+            }
+        }
         val known = openSongs
             ?: YtMusicRepository.allSongs(playlist.browseId).getOrNull()
         if (known?.any { it.videoId == song.videoId } == true) return AddOutcome.ALREADY_THERE
@@ -1156,6 +1201,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun createPlaylist(title: String, privacy: PlaylistPrivacy, song: Song? = null) {
         if (!requireSignIn()) return
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
+        // On the server the create is one call, seed included.
+        if (libraryCatalogue()) {
+            viewModelScope.launch {
+                SubsonicRepository.serverPlaylistCreate(name, song)?.let { created ->
+                    publishCreatedPlaylist(created, song?.thumbnailUrl)
+                }
+            }
+            return
+        }
         viewModelScope.launch {
             YtMusicRepository.createPlaylist(
                 title = name,
@@ -1192,6 +1246,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val name = title.trim().ifBlank { text(R.string.new_playlist) }
         val uniqueSongs = songs.distinctBy { it.videoId }
+        // One server call creates the playlist whole; the API takes the seed
+        // rows, so there is no chunk ladder here.
+        if (libraryCatalogue()) {
+            viewModelScope.launch {
+                val accepted = SubsonicRepository.serverPlaylistCreate(name, uniqueSongs.firstOrNull())
+                if (accepted == null) {
+                    onResult(0, 0, songs.size)
+                    return@launch
+                }
+                // The seed rode the create; everything else follows it.
+                val acceptedIds = HashSet<String>()
+                uniqueSongs.firstOrNull()?.let { acceptedIds.add(it.videoId) }
+                val rest = uniqueSongs.drop(1)
+                if (rest.isNotEmpty() &&
+                    SubsonicRepository.serverPlaylistAdd(accepted.playlistId, rest) == 0
+                ) {
+                    // The follow-up failed as a whole: only the seed made it.
+                } else {
+                    rest.forEach { acceptedIds.add(it.videoId) }
+                }
+                publishCreatedPlaylist(accepted)
+                var added = 0
+                var alreadyThere = 0
+                var failed = 0
+                val counted = HashSet<String>()
+                songs.forEach { song ->
+                    when {
+                        song.videoId in acceptedIds && counted.add(song.videoId) -> added++
+                        song.videoId in acceptedIds -> alreadyThere++
+                        else -> failed++
+                    }
+                }
+                onResult(added, alreadyThere, failed)
+            }
+            return
+        }
         viewModelScope.launch {
             val initial = uniqueSongs.take(50)
             val playlistId = YtMusicRepository.createPlaylist(
@@ -1244,12 +1334,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // The account owns a playlist it has just created; no lookup needed.
         setPlaylistOwned("VL$playlistId", true)
         libraryStale = true
-        val created = UserPlaylist(
-            playlistId = playlistId,
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
+        publishCreatedPlaylist(
+            UserPlaylist(
+                playlistId = playlistId,
+                title = title,
+                subtitle = subtitle,
+                thumbnailUrl = thumbnailUrl,
+            ),
         )
+    }
+
+    /** The server variant: the playlist arrives already carrying its page address. */
+    private fun publishCreatedPlaylist(created: UserPlaylist, thumbnailUrl: String? = created.thumbnailUrl) {
+        setPlaylistOwned(created.browseId, true)
+        libraryStale = true
         _playlists.value = listOf(created) +
             _playlists.value.filterNot { it.playlistId == created.playlistId }
         editPlaylistShelf { items ->
@@ -1257,7 +1355,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ShelfItem(
                     title = created.title,
                     subtitle = created.subtitle,
-                    thumbnailUrl = created.thumbnailUrl,
+                    thumbnailUrl = thumbnailUrl,
                     videoId = null,
                     browseId = created.browseId,
                 ),
@@ -1604,7 +1702,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * hides them for guests — this is the backstop for a session that expired
      * between the menu opening and the tap.
      */
-    private fun requireSignIn(): Boolean = _signedIn.value
+    private fun requireSignIn(): Boolean = _signedIn.value || libraryCatalogue()
 
     /**
      * Whether the library needs re-fetching. Set by every write above and
@@ -1649,6 +1747,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             // drop(1): the current value is just the count so far, not a play.
             PlaybackTracker.registeredPlays.drop(1).collect { homeStale = true }
+        }
+        viewModelScope.launch {
+            // The library's own plays, noted by the player: same staleness,
+            // same swap-in when Home is next opened.
+            SubsonicRecents.changed.drop(1).collect { homeStale = true }
         }
         viewModelScope.launch {
             BoundedContextRequests.snapshot.collect { snapshot ->
@@ -1853,6 +1956,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Whether the browsable screens are drawing on the user's own server. */
     private fun libraryCatalogue(): Boolean =
         AppSettings.catalogueMode.value.isSubsonic && SubsonicRepository.activeSource() != null
+
+    /** Public read for screens that need to know the server is the library — the Library tab gates on it in place of a signed-in account. */
+    val inLibraryCatalogue: Boolean get() = libraryCatalogue()
 
     private suspend fun fetchMixes(identity: String?) {
         // The library's mixes are the user's own: what they play, star and

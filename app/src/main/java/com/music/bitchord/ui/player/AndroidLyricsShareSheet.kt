@@ -104,6 +104,7 @@ internal fun AndroidLyricsShareSheet(
     var story by remember(request) { mutableStateOf(true) }
     // Remembered across shares: someone who takes the mark off wants it off.
     val showLogo by AppSettings.lyricsCardLogo.collectAsStateWithLifecycle()
+    val backgroundBlur by AppSettings.lyricsCardBlur.collectAsStateWithLifecycle()
 
     // The song's animated covers, each offered as a background when it exists.
     // The player's own gradient is the default, and all there is until these
@@ -164,7 +165,7 @@ internal fun AndroidLyricsShareSheet(
             // The export lays its own background — the clip, or the backdrop —
             // so the card it is handed is always the bare one.
             val overlay = lyricsCardPainter(context, request, story, showLogo, transparent = true)
-            exportLyricsVideo(context, request, clip, overlay, portrait = story)
+            exportLyricsVideo(context, request, clip, overlay, portrait = story, blur = backgroundBlur)
                 ?.also { exported = look to it }
         } finally {
             exporting = false
@@ -253,7 +254,9 @@ internal fun AndroidLyricsShareSheet(
                     CanvasArtworkPlayer(
                         canvas = clip,
                         isPlaying = true,
-                        modifier = Modifier.matchParentSize().blur(PREVIEW_BLUR),
+                        modifier = Modifier.matchParentSize().then(
+                            if (backgroundBlur) Modifier.blur(PREVIEW_BLUR) else Modifier,
+                        ),
                     )
                     // As dark as the export's: about the player's own backdrop.
                     Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = CLIP_SCRIM)))
@@ -305,6 +308,36 @@ internal fun AndroidLyricsShareSheet(
                 )
                 // The row is the toggle; the switch only shows its state.
                 IosSwitch(checked = showLogo, onCheckedChange = null)
+            }
+
+            // Only the animated background has a blur to take away; the
+            // gradient has none, and the still card never did.
+            if (clip != null) {
+                val blurTitle = stringResource(R.string.lyrics_share_background_blur)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(PlainFill)
+                        .toggleable(
+                            value = backgroundBlur,
+                            role = Role.Switch,
+                            onValueChange = {
+                                haptics.play(Haptic.Tap)
+                                AppSettings.setLyricsCardBlur(it)
+                            },
+                        )
+                        .padding(start = 18.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = blurTitle,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = Color.White,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IosSwitch(checked = backgroundBlur, onCheckedChange = null)
+                }
             }
 
             if (failed) {

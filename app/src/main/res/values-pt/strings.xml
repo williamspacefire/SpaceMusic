@@ -215,6 +215,10 @@
     <string name="show_nerd_stats_subtitle">Codec, taxa de bits e taxa de amostragem no player</string>
     <string name="theme">Tema</string>
     <string name="reduce_animation">Reduzir animação</string>
+    <string name="artwork_high_quality">Capas em alta qualidade</string>
+    <string name="artwork_high_quality_subtitle">Capas de álbuns, artistas e músicas na resolução original</string>
+    <string name="artwork_high_quality_wifi">Capas em alta qualidade só no Wi-Fi</string>
+    <string name="artwork_high_quality_wifi_subtitle">Capas baixadas nos dados móveis são baixadas de novo em alta qualidade na próxima vez que forem exibidas</string>
     <string name="reduce_animation_subtitle">Congela o gradiente do player principal em vez de mover</string>
     <string name="reduce_dynamic_blur">Reduzir desfoque dinâmico</string>
     <string name="reduce_dynamic_blur_subtitle">Troca o vidro fosco por preenchimentos sólidos em todo o app</string>
@@ -490,6 +494,7 @@
     <string name="lyrics_share_image">Imagem</string>
     <string name="lyrics_share_saving">Salvando…</string>
     <string name="lyrics_share_gradient">Gradiente</string>
+    <string name="lyrics_share_background_blur">Desfoque do fundo</string>
     <string name="lyrics_share_show_logo">Mostrar logo do BitChord</string>
     <string name="listening_shape">Seu padrão de escuta</string>
     <string name="member_since">Membro desde</string>

@@ -408,6 +408,10 @@
     <string name="font_legacy_subtitle">SF Pro Display · Original heavy weights</string>
     <string name="font_footer">Legacy brings back the heavier, tighter type the app used before it was matched to Apple Music.</string>
     <string name="reduce_animation">Reduce animation</string>
+    <string name="artwork_high_quality">High-quality artwork</string>
+    <string name="artwork_high_quality_subtitle">Album, artist and song covers at their full resolution</string>
+    <string name="artwork_high_quality_wifi">High-quality artwork over Wi-Fi only</string>
+    <string name="artwork_high_quality_wifi_subtitle">Covers fetched on mobile data are fetched again in high quality the next time they are shown</string>
     <string name="reduce_animation_subtitle">Freezes the main player\'s gradient instead of drifting</string>
     <string name="reduce_dynamic_blur">Reduce dynamic blur</string>
     <string name="reduce_dynamic_blur_subtitle">Swaps frosted glass for solid fills across the app</string>
@@ -829,6 +833,7 @@
     <string name="lyrics_share_gradient">Gradient</string>
     <string name="lyrics_share_apple_canvas" translatable="false">Apple</string>
     <string name="lyrics_share_spotify_canvas" translatable="false">Spotify</string>
+    <string name="lyrics_share_background_blur">Background blur</string>
     <string name="lyrics_share_show_logo">Show BitChord logo</string>
     <string name="listening_shape">Your listening pattern</string>
     <string name="member_since">Member since</string>

@@ -764,8 +764,14 @@ data class UserPlaylist(
     val title: String,
     val subtitle: String,
     val thumbnailUrl: String?,
+    /**
+     * A server playlist lives at the server's own page address, not under
+     * the `VL` scheme — set here by whoever minted the playlist. Additions
+     * and dedup still speak [playlistId].
+     */
+    val browseIdOverride: String? = null,
 ) {
-    val browseId: String get() = "VL$playlistId"
+    val browseId: String get() = browseIdOverride ?: "VL$playlistId"
 }
 
 /**

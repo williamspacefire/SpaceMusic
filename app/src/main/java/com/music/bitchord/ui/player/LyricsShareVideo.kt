@@ -141,6 +141,8 @@ internal suspend fun exportLyricsVideo(
     painter: LyricsCardPainter,
     /** A story: Apple's 3:4 rendition crops to 9:16 with less lost than its square one. */
     portrait: Boolean,
+    /** The animated cover blurred and dimmed under the type; off leaves only the dim. */
+    blur: Boolean = true,
 ): File? {
     val folder = File(context.cacheDir, SHARE_FOLDER).apply { mkdirs() }
     val out = File(folder, VIDEO_FILE_NAME)
@@ -191,7 +193,7 @@ internal suspend fun exportLyricsVideo(
         for (url in urls.orEmpty()) {
             val item = EditedMediaItem.Builder(MediaItem.fromUri(url))
                 .setRemoveAudio(true)
-                .setEffects(clipEffects(width, height))
+                .setEffects(clipEffects(width, height, blur))
                 .build()
             val video = if (audio != null) {
                 // The song sets the length; the cover loops under it.
@@ -221,14 +223,19 @@ private fun fit(width: Int, height: Int) =
  * pixels. Then dimmed, under white type.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun clipEffects(width: Int, height: Int) = Effects(
+private fun clipEffects(width: Int, height: Int, blur: Boolean = true) = Effects(
     emptyList(),
-    listOf(
-        fit((width / 4) and 1.inv(), (height / 4) and 1.inv()),
-        GaussianBlur(BLUR_SIGMA),
-        fit(width, height),
-        RgbAdjustment.Builder().setRedScale(DIM).setGreenScale(DIM).setBlueScale(DIM).build(),
-    ),
+    buildList {
+        // The blur runs at a quarter of the size and is scaled back up: the
+        // same picture as a full-size blur at four times the radius, for a
+        // sixteenth of the pixels. Sharp, there is no reason to shrink.
+        if (blur) {
+            add(fit((width / 4) and 1.inv(), (height / 4) and 1.inv()))
+            add(GaussianBlur(BLUR_SIGMA))
+        }
+        add(fit(width, height))
+        add(RgbAdjustment.Builder().setRedScale(DIM).setGreenScale(DIM).setBlueScale(DIM).build())
+    },
 )
 
 /**
@@ -529,8 +536,8 @@ private const val VIDEO_MIME = "video/mp4"
 /** Long enough to read five lines in a story before it loops. */
 private const val MIN_LENGTH_MS = 10_000L
 
-/** Instagram's limit for one story clip. */
-private const val MAX_SHARE_MS = 60_000L
+/** Kept under Instagram's one-story-clip ceiling. */
+private const val MAX_SHARE_MS = 50_000L
 
 /** Shorter than this and a "line" is a stamp glitch, not something sung. */
 private const val MIN_LINE_MS = 300L

@@ -21,12 +21,18 @@ private class ActivityOrientation(private val activity: Activity) : ScreenOrient
     override fun portrait() = request(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, landscape = false)
 
     private fun request(orientation: Int, landscape: Boolean) {
+        // The system's auto-rotate switch is the listener's word on whether
+        // this app may turn the screen at all. Honouring the button anyway
+        // is what read as the app switching auto-rotate on behind their
+        // back: a sensor-landscape request turns the phone even with the
+        // switch off. With the switch off, the screen stays where the
+        // system holds it.
+        if (!autoRotate()) return
         if (original == null) original = activity.requestedOrientation
         activity.requestedOrientation = orientation
         listener?.disable()
-        // With auto-rotate off the sensor would only turn it straight back:
+        // With auto-rotate on the sensor would turn it straight back:
         // the request then holds until this is let go of.
-        if (!autoRotate()) return
         // Turned sideways, the screen stays sideways until the phone is held
         // upright again. Handing it back to the sensor the moment the phone
         // was turned instead raced the system's own reading of it, which

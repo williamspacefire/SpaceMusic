@@ -11,7 +11,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import com.music.bitchord.data.Http
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.subsonic.SubsonicRepository
 import com.music.bitchord.playback.AudioCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +21,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import okhttp3.Request
+import java.io.File
 
 /**
  * The year story's soundtrack: one short clip per card, each from its song's
@@ -85,10 +89,18 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
 
     /**
      * [song]'s audio from [startMs], or null when there is none to read: a row
-     * from an addon has no YouTube recording to cut from, and the cache can't
-     * open anything before the player service has set it up.
+     * from an addon with neither a library source nor a YouTube recording to
+     * cut from, and the cache can't open anything before the player service
+     * has set it up.
+     *
+     * A library track reads its own server, the way it is played from: the
+     * server's MP3 rendition downloaded whole to a clip file first, because
+     * the same HTTP seek that silences the lyrics-share video silences these
+     * players too. The download happens here, off the caller's card turn —
+     * [prime] runs a card early, so the bytes land while the previous card
+     * plays.
      */
-    fun clipFor(song: Song, startMs: Long): Clip? {
+    suspend fun clipFor(song: Song, startMs: Long): Clip? {
         val id = song.videoId
         val key = "$id@$startMs"
         if (id.startsWith("content://") || id.startsWith("file://")) {
@@ -96,11 +108,44 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
                 DefaultMediaSourceFactory(context).createMediaSource(MediaItem.fromUri(Uri.parse(id)))
             }
         }
+        if (SubsonicRepository.owns(id)) {
+            val file = serverClipFile(id) ?: return null
+            return Clip(key, startMs) {
+                DefaultMediaSourceFactory(context).createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
+            }
+        }
         if (!BestParts.isYouTubeId(id)) return null
         val (factory, uri) = AudioCache.opusShareSource(id) ?: return null
         return Clip(key, startMs) {
             DefaultMediaSourceFactory(factory).createMediaSource(MediaItem.fromUri(uri))
         }
+    }
+
+    /**
+     * The song's server MP3, downloaded whole to the story's clip folder and
+     * reused across cards; the same request the lyrics share makes, a few
+     * megabytes made once per song. Null when the server can't answer.
+     */
+    private suspend fun serverClipFile(videoId: String): File? {
+        val folder = File(context.cacheDir, CLIP_FOLDER)
+        val file = File(folder, videoId.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".mp3")
+        if (file.length() > 0) return file
+        val url = SubsonicRepository.shareStreamUrl(videoId) ?: return null
+        val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {
+            runCatching {
+                folder.mkdirs()
+                val temporary = File(folder, "${file.name}.part")
+                Http.client.newCall(Request.Builder().url(url).build()).execute().use { delivered ->
+                    check(delivered.isSuccessful) { "HTTP ${delivered.code}" }
+                    delivered.body?.byteStream()?.use { input ->
+                        temporary.outputStream().use { output -> input.copyTo(output) }
+                    } ?: error("empty body")
+                    check(temporary.length() > 0) { "empty download" }
+                    temporary.renameTo(file) || file.length() > 0
+                }
+            }.getOrDefault(false)
+        }
+        return file.takeIf { ok && it.length() > 0 }
     }
 
     /** Loads [clip] on the waiting deck, so [play] can start it without a gap. */
@@ -218,5 +263,8 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
         const val FADE_OUT_MS = 420L
         const val MUTE_FADE_MS = 200L
         const val STEP_MS = 16L
+
+        /** Where the story's downloaded server clips live, under the cache dir. */
+        const val CLIP_FOLDER = "replay_clips"
     }
 }

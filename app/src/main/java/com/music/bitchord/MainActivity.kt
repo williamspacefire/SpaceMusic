@@ -3966,7 +3966,10 @@ private fun BitChordApp(
                                 contentPadding = listPadding,
                             )
                             else -> LibraryScreen(
-                                signedIn = signedIn,
+                                // The server is a library of its own: its page
+                                // renders without an account, the way the tab
+                                // reads when the catalogue is the listener's.
+                                signedIn = signedIn || viewModel.inLibraryCatalogue,
                                 state = libraryState,
                                 listState = libraryListState,
                                 onShelfItemClick = onLibraryItemClick,

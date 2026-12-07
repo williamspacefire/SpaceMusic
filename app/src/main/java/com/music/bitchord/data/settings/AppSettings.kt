@@ -1,5 +1,6 @@
 package com.music.bitchord.data.settings
 
+import com.music.bitchord.data.subsonic.SubsonicSongs
 import com.music.bitchord.data.webdav.update
 import com.music.bitchord.ui.components.VideoThumbnails
 import android.content.Context
@@ -296,6 +297,32 @@ object AppSettings {
     /** Whether the active network charges for data. `null` while offline. */
     val meteredConnection = MutableStateFlow<Boolean?>(null)
 
+    /**
+     * Album, artist and song covers at their full resolution, everywhere, on
+     * any connection. Overrides [artworkHighQualityWifi], which is the same
+     * ask bounded to unmetered networks.
+     */
+    val artworkHighQuality = MutableStateFlow(false)
+
+    /**
+     * Full-resolution covers, but only while the connection doesn't charge
+     * for data. A cover fetched small over mobile data stays small until it
+     * is displayed again on Wi-Fi — the size rides in the image URL, so the
+     * larger copy is a fresh fetch at its next showing rather than a sweep
+     * over everything already on the device.
+     */
+    val artworkHighQualityWifi = MutableStateFlow(false)
+
+    /**
+     * What the cover URLs should be asked for right now: null (full
+     * resolution) when either switch wants high quality on this connection,
+     * the row size otherwise. The same reading of a null [meteredConnection]
+     * as [downloadsAllowedNow]: with no network to price, don't refuse.
+     */
+    val artworkHighQualityNow: Boolean
+        get() = artworkHighQuality.value ||
+            (artworkHighQualityWifi.value && meteredConnection.value != true)
+
     // `losslessAudio` used to live here, behind a "Prefer lossless" switch on
     // the Sources screen. It is gone: sources are asked for their best and each
     // degrades on its own terms, so the switch's only real effect was to ask a
@@ -524,6 +551,9 @@ object AppSettings {
 
     /** Draws the BitChord mark at the top of a shared lyrics card. */
     val lyricsCardLogo = MutableStateFlow(true)
+
+    /** Blurs a shared lyrics video's animated background, so white type stays legible. */
+    val lyricsCardBlur = MutableStateFlow(true)
 
     val showQueueHistory = MutableStateFlow(false)
 
@@ -1061,6 +1091,7 @@ object AppSettings {
         )
         readAll()
         watchConnection(context)
+        applyArtworkQuality()
     }
 
     /**
@@ -1123,6 +1154,8 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
+        artworkHighQuality.value = prefs.getBoolean(KEY_ARTWORK_HIGH_QUALITY, false)
+        artworkHighQualityWifi.value = prefs.getBoolean(KEY_ARTWORK_HIGH_QUALITY_WIFI, false)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
@@ -1192,6 +1225,7 @@ object AppSettings {
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
         hideLyricsPreview.value = prefs.getBoolean(KEY_HIDE_LYRICS_PREVIEW, false)
         lyricsCardLogo.value = prefs.getBoolean(KEY_LYRICS_CARD_LOGO, true)
+        lyricsCardBlur.value = prefs.getBoolean(KEY_LYRICS_CARD_BLUR, true)
         showQueueHistory.value = prefs.getBoolean(KEY_SHOW_QUEUE_HISTORY, false)
         swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
@@ -1394,6 +1428,7 @@ object AppSettings {
             meteredConnection.value = runCatching {
                 if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered
             }.getOrNull()
+            applyArtworkQuality()
         }
         refresh()
         runCatching {
@@ -1452,6 +1487,28 @@ object AppSettings {
     fun setWifiOnlyDownloads(value: Boolean) {
         wifiOnlyDownloads.value = value
         prefs.edit().putBoolean(KEY_WIFI_ONLY_DOWNLOADS, value).apply()
+    }
+
+    fun setArtworkHighQuality(value: Boolean) {
+        artworkHighQuality.value = value
+        prefs.edit().putBoolean(KEY_ARTWORK_HIGH_QUALITY, value).apply()
+        applyArtworkQuality()
+    }
+
+    fun setArtworkHighQualityWifi(value: Boolean) {
+        artworkHighQualityWifi.value = value
+        prefs.edit().putBoolean(KEY_ARTWORK_HIGH_QUALITY_WIFI, value).apply()
+        applyArtworkQuality()
+    }
+
+    /**
+     * Stamps the shared row builder with what the covers should be asked for
+     * now. Called on each toggle and with every network change — the size
+     * rides in the URL, so rows built after a turn ask at the new size and
+     * the larger copy arrives the next time that cover is shown.
+     */
+    private fun applyArtworkQuality() {
+        SubsonicSongs.rowArtPxOverride = if (artworkHighQualityNow) null else SubsonicSongs.ROW_ART_PX
     }
 
     fun setCrossfadeSeconds(value: Int) {
@@ -1668,6 +1725,11 @@ object AppSettings {
     fun setLyricsCardLogo(value: Boolean) {
         lyricsCardLogo.value = value
         prefs.edit().putBoolean(KEY_LYRICS_CARD_LOGO, value).apply()
+    }
+
+    fun setLyricsCardBlur(value: Boolean) {
+        lyricsCardBlur.value = value
+        prefs.edit().putBoolean(KEY_LYRICS_CARD_BLUR, value).apply()
     }
 
     fun setShowQueueHistory(value: Boolean) {
@@ -2567,6 +2629,8 @@ object AppSettings {
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
+    private const val KEY_ARTWORK_HIGH_QUALITY = "artwork_high_quality"
+    private const val KEY_ARTWORK_HIGH_QUALITY_WIFI = "artwork_high_quality_wifi"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"
     private const val KEY_SYNC_DOWNLOADED_PLAYLISTS = "sync_downloaded_playlists"
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
@@ -2615,6 +2679,7 @@ object AppSettings {
     private const val KEY_HIDE_SONG_STATUS = "hide_song_status"
     private const val KEY_HIDE_LYRICS_PREVIEW = "hide_lyrics_preview"
     private const val KEY_LYRICS_CARD_LOGO = "lyrics_card_logo"
+    private const val KEY_LYRICS_CARD_BLUR = "lyrics_card_blur"
     private const val KEY_SHOW_QUEUE_HISTORY = "show_queue_history"
     private const val KEY_SWIPE_TO_PLAY_NEXT = "swipe_to_play_next"
     private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"

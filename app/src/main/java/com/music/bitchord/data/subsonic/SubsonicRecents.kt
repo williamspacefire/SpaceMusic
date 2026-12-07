@@ -2,6 +2,9 @@ package com.music.bitchord.data.subsonic
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -33,6 +36,15 @@ object SubsonicRecents {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
 
+    /**
+     * Bumped on every note, so a listener reading Home can tell the shelf it
+     * was built from is stale — the same role the playback tracker's counter
+     * plays for the YouTube history, and the same courtesy: the page is
+     * refetched when next opened, not under whoever is reading it.
+     */
+    private val _changed = MutableStateFlow(0)
+    val changed: StateFlow<Int> = _changed.asStateFlow()
+
     /** Puts [videoId] at the head of the list, and nowhere else in it. */
     @Synchronized
     fun note(videoId: String) {
@@ -41,6 +53,7 @@ object SubsonicRecents {
         prefs.edit()
             .putString(KEY, json.encodeToString(ListSerializer(String.serializer()), next))
             .apply()
+        _changed.value += 1
     }
 
     /** The remembered track ids, the latest play first. */

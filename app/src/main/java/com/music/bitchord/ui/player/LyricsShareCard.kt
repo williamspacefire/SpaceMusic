@@ -101,7 +101,14 @@ internal suspend fun lyricsCardPainter(
 /** A row of the passage, and where it sits on the card. */
 internal class PlacedRow internal constructor(val row: Row, val x: Float, val baseline: Float)
 
-internal class CardLayout internal constructor(val width: Int, val height: Int, val base: Bitmap, val rows: List<PlacedRow>)
+internal class CardLayout internal constructor(
+    val width: Int,
+    val height: Int,
+    val base: Bitmap,
+    val rows: List<PlacedRow>,
+    /** Where the passage may show: rows scroll and clip inside it. Null when the passage was sized to fit. */
+    val body: RectF? = null,
+)
 
 /** Places [plan]'s rows from [top] down, starting at [x]. */
 private fun place(plan: Plan, x: Float, top: Float): List<PlacedRow> {
@@ -138,7 +145,11 @@ private fun layoutCard(
     // measured from the same sum the rows are drawn from, no line can ever
     // land past the bottom by a rounding error and be replaced by a mark
     // saying something was left out.
-    val bodyBottom = bodyTop + plan.content
+    // A passage the ladder couldn't fit keeps the frame at its ceiling and
+    // climbs instead — the type keeps its size, the words move past the
+    // viewer — rather than a card that grows until the background has to
+    // grow with it.
+    val bodyBottom = bodyTop + plan.content.coerceAtMost(frameRoom)
     val cardH = bodyBottom + GAP_BELOW_BODY + FOOTER_THUMB + FOOTER_PAD
 
     val bitmap = Bitmap.createBitmap(CARD_W, cardH.roundToInt(), Bitmap.Config.ARGB_8888)
@@ -177,7 +188,13 @@ private fun layoutCard(
     // Every row that exists is drawn: the frame is measured from wherever
     // these rows end, so there is never room to be short of and nothing that
     // has to be cut to make it.
-    return CardLayout(bitmap.width, bitmap.height, bitmap, place(plan, CARD_MARGIN, bodyTop))
+    return CardLayout(
+        bitmap.width,
+        bitmap.height,
+        bitmap,
+        place(plan, CARD_MARGIN, bodyTop),
+        RectF(0f, bodyTop, CARD_W.toFloat(), bodyBottom).takeIf { plan.content > frameRoom },
+    )
 }
 
 /**
@@ -205,7 +222,11 @@ private fun layoutStory(
     val bandH = STORY_BAND_PAD * 2 + STORY_THUMB
     val lyricRoom = STORY_PANEL_MAX_H - STORY_PAD * 2 - bandH
     val plan = fittestPlan(type, card.lines, lyricRoom, contentW, STORY_LADDER)
-    val panelH = STORY_PAD + plan.content + STORY_PAD + bandH
+    // The same rule as the plain card: a passage longer than the panel keeps
+    // the panel at its standard height — and the frame, and the story app's
+    // furniture margins — and the words climb past instead.
+    val overfull = plan.content > lyricRoom
+    val panelH = STORY_PAD + plan.content.coerceAtMost(lyricRoom) + STORY_PAD + bandH
     val top = (height - panelH) / 2f
     val panel = RectF(left, top, left + STORY_PANEL_W, top + panelH)
 
@@ -266,7 +287,14 @@ private fun layoutStory(
         }
         canvas.drawText(BRAND, brandX, baseline, brand)
     }
-    return CardLayout(bitmap.width, bitmap.height, bitmap, place(plan, x, top + STORY_PAD))
+    val bodyBottom = top + STORY_PAD + plan.content.coerceAtMost(lyricRoom)
+    return CardLayout(
+        bitmap.width,
+        bitmap.height,
+        bitmap,
+        place(plan, x, top + STORY_PAD),
+        RectF(x, top + STORY_PAD, x + contentW, bodyBottom).takeIf { overfull },
+    )
 }
 
 /**
@@ -318,7 +346,48 @@ internal class LyricsCardPainter internal constructor(
     fun drawOn(canvas: Canvas, positionMs: Long?) {
         canvas.drawBitmap(layout.base, 0f, 0f, basePaint)
         val active = positionMs?.let(::activeLine) ?: -1
+        val scroll = if (active >= 0) scrollFor(positionMs!!) else 0f
+        if (layout.body != null) {
+            // The passage runs past the frame, so it climbs as the song does:
+            // the words on view are always the ones being sung. The rows live
+            // and die inside the passage's own window — clipped from the very
+            // first frame, where nothing has scrolled yet and the lines past
+            // the window's bottom would otherwise draw straight over the
+            // footer band.
+            val body = layout.body!!
+            canvas.save()
+            canvas.clipRect(body)
+            canvas.translate(0f, scroll)
+            for (placed in layout.rows) drawRow(canvas, placed, positionMs, active)
+            canvas.restore()
+            return
+        }
         for (placed in layout.rows) drawRow(canvas, placed, positionMs, active)
+    }
+
+    /**
+     * How far the passage has climbed: nothing, until the sung line crosses
+     * the middle of the window — then one step, on the line change itself,
+     * brings that line to the middle. A line held for eight bars holds its
+     * step for eight bars, and the clamp keeps the passage from climbing past
+     * its own top or bottom. Zero when the passage was sized to fit its frame.
+     */
+    private fun scrollFor(positionMs: Long): Float {
+        val body = layout.body ?: return 0f
+        val rows = layout.rows
+        if (rows.isEmpty()) return 0f
+        val contentBottom = rows.last().baseline + rows.last().row.paint.descent()
+        val travel = contentBottom - body.bottom
+        if (travel <= 0f) return 0f
+        val active = activeLine(positionMs)
+        val row = rows.firstOrNull { it.row.line == active } ?: return 0f
+        val rowBottom = rows.lastOrNull { it.row.line == active }?.baseline ?: row.baseline
+        val rowH = rowBottom - (row.baseline + row.row.paint.ascent())
+        // Where the line would sit if the window's middle were its middle.
+        val mid = body.top + (body.height() - rowH) / 2f
+        val target = -(row.baseline + row.row.paint.ascent() - mid)
+        // Lines above the middle ask for a negative step; the window says no.
+        return target.coerceIn(-travel, 0f)
     }
 
     /** The line being sung at [positionMs]: the last one to have started, or the first. */

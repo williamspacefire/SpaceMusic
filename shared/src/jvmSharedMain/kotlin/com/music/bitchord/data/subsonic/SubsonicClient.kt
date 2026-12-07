@@ -286,6 +286,9 @@ class SubsonicClient(
     /** The starred tracks, as the library's "Starred on Navidrome" row reads them. */
     suspend fun starred(): List<SubsonicSong> = call("getStarred2.view").starred2?.song.orEmpty()
 
+    /** The artists the listener starred — the Library page's favourites row. */
+    suspend fun starredArtists(): List<SubsonicArtist> = call("getStarred2.view").starred2?.artist.orEmpty()
+
     suspend fun star(ids: List<String>) = call("star.view", ids.map { "id" to it })
 
     suspend fun unstar(ids: List<String>) = call("unstar.view", ids.map { "id" to it })
@@ -325,12 +328,18 @@ class SubsonicClient(
         return playlists().firstOrNull { it.name == name }?.id
     }
 
-    /** Appends songs to a playlist — updatePlaylist with songId rows, nothing else. */
+    /**
+     * Appends songs to a playlist — updatePlaylist with songIdToAdd rows,
+     * nothing else. The spec's `songId` is the playlist's *whole* content,
+     * and this server (Navidrome) reads it as a replacement that silently
+     * drops everything: verified against the live server, a `songId` append
+     * answers ok and stores nothing.
+     */
     suspend fun updatePlaylistAdd(playlistId: String, songIds: List<String>) {
         if (songIds.isEmpty()) return
         val params = buildList {
             add("playlistId" to playlistId)
-            songIds.forEach { add("songId" to it) }
+            songIds.forEach { add("songIdToAdd" to it) }
         }
         call("updatePlaylist.view", params)
     }

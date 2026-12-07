@@ -106,7 +106,7 @@ object SubsonicSongs {
         videoId = packedId(serverKey, row.id),
         title = row.title,
         artist = row.artist.orEmpty().ifBlank { "Unknown Artist" },
-        thumbnailUrl = row.coverArt?.let { client.coverArtUrl(it, ROW_ART_PX) },
+        thumbnailUrl = row.coverArt?.let { client.coverArtUrl(it, rowArtPxOverride) },
         durationText = row.duration.takeIf { it > 0 }?.let { formatDuration(it) },
         artists = row.artist
             ?.takeIf { it.isNotBlank() }
@@ -159,8 +159,18 @@ object SubsonicSongs {
      * The artwork size a list row draws at — kept beside the conversion so
      * every row asks the server for the same copy and Coil can share one
      * cache entry per cover instead of one per row height.
+     *
+     * [rowArtPxOverride] lets the app raise the ask: null serves the cover
+     * at its full resolution (the size parameter is dropped entirely). The
+     * size rides in the URL, so a cover already cached at the small size is
+     * a different cache key at the large one — it is fetched again only when
+     * it is next displayed, which is exactly how a high-quality setting and
+     * a "Wi-Fi only" variant want to behave.
      */
     const val ROW_ART_PX = 300
+
+    @Volatile
+    var rowArtPxOverride: Int? = null
 
     /** The app's tier strings, spelled as the module sources spell them. */
     const val LOSSLESS = "LOSSLESS"

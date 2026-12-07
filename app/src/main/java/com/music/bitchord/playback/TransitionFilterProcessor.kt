@@ -69,6 +69,29 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
     var leadUs: Long = 0L
 
     /**
+     * Every frame this stage has processed, monotonic — the playback heartbeat.
+     *
+     * [process] runs for whatever the sink hands over, silence and all, so
+     * while the player claims to be playing this number climbs without pause.
+     * When it freezes instead, the sink is a zombie: an AudioTrack whose
+     * consumer died underneath it (observed after a crossfade handoff whose
+     * incoming renderer threw mid-blend — the session kept saying PLAYING,
+     * Media3 kept re-initing the codec into the same broken read, and the
+     * mixer thread went standby with the track still marked active). The
+     * service's stall watchdog reads this and nudges the sink back to life —
+     * see [PlaybackService]'s monitor — because nothing else in Media3 or the
+     * audio service volunteers that information.
+     *
+     * The count lives here rather than in [queueInput] because the live
+     * pipeline is [PrecisionAudioSink]'s own: it hands interleaved Float32
+     * blocks to [DspChain], which calls [process] directly, and the ByteBuffer
+     * API never runs at all in that arrangement.
+     */
+    @Volatile
+    var framesQueued: Long = 0L
+        private set
+
+    /**
      * This sink's side of the Automix loop mix. Carried here, on the processor
      * that already trades roles with its player at every handoff, so the
      * controller reaches the right sink by the same route as the filters.
@@ -196,6 +219,7 @@ class TransitionFilterProcessor : BaseAudioProcessor() {
     fun process(block: AudioBlock) {
         val frameCount = block.frameCount
         if (frameCount == 0 || channelCount < 1 || sampleRate <= 0) return
+        framesQueued += frameCount
         filter(block, frameCount)
         if (echoEngaged) echo(block, frameCount)
     }

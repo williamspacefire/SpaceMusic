@@ -155,7 +155,9 @@ import com.music.bitchord.data.sources.SourceResolver
 import com.music.bitchord.data.sources.SourceStream
 import com.music.bitchord.data.sources.StreamFormat
 import com.music.bitchord.data.sources.TrackMatcher
+import com.music.bitchord.data.subsonic.SubsonicRecents
 import com.music.bitchord.data.subsonic.SubsonicScrobbler
+import com.music.bitchord.data.subsonic.SubsonicSongs
 import com.music.bitchord.playback.smart.AutomixAnalysisSource
 import com.music.bitchord.playback.smart.VersionAudioAligner
 import com.music.bitchord.ui.player.discardBlockedAutoMixAmbient
@@ -1033,6 +1035,7 @@ class PlaybackService : MediaLibraryService() {
                 consecutiveErrorSkips = 0
             }
             if (isPlaying) registerCurrentPlay()
+            scheduleRecentNote(audibleMediaId)
             // Nothing to read ahead for while paused, and a pause is often
             // the last thing that happens before the process goes idle.
             if (isPlaying) prefetchAround(exoPlayer) else cancelPrefetch()
@@ -1532,6 +1535,70 @@ class PlaybackService : MediaLibraryService() {
                 .map { it.copy(lastUpdatedMs = 0L) }
                 .distinctUntilChanged()
                 .collect { requestOutputReconfiguration() }
+        }
+        scope.launch {
+            // The sink's heartbeat. [TransitionFilterProcessor.queueInput] runs
+            // for every frame the audio sink processes — silence included — so
+            // while the player claims to be playing, its count climbs without
+            // pause. When it freezes anyway, the sink is a zombie: an
+            // AudioTrack the audio service has abandoned (its mixer thread in
+            // standby with the track still marked active) while Media3's
+            // player keeps reporting PLAYING and nothing, in Media3 or in
+            // Android, raises a hand. Observed live: a crossfade handoff whose
+            // incoming renderer threw reading sample data mid-blend left the
+            // session PLAYING, the codec re-initialising into the same broken
+            // read, and six and a half minutes of silence until a manual play
+            // rebuilt the AudioTrack.
+            //
+            // The nudge escalates. A same-position seek first — resetting the
+            // sink reopens the track in place, which is what cured the observed
+            // one. If even that is not being drained, a full player rebuild,
+            // the same machinery the float-output flip uses. A blend in
+            // progress is left strictly alone: the transition times its halves
+            // to the frame, and a seek through the middle of one would cut it.
+            var lastFrames = activeFilter.framesQueued
+            var frozenChecks = 0
+            var triedRebuild = false
+            while (true) {
+                delay(SINK_STALL_POLL_MS)
+                val exoPlayer = player ?: continue
+                if (crossfade?.isTransitioning() == true) {
+                    lastFrames = activeFilter.framesQueued
+                    frozenChecks = 0
+                    continue
+                }
+                if (!exoPlayer.isPlaying) {
+                    lastFrames = activeFilter.framesQueued
+                    frozenChecks = 0
+                    continue
+                }
+                val frames = activeFilter.framesQueued
+                if (frames != lastFrames) {
+                    // Sound is flowing again: whatever the last nudge did, it
+                    // worked, and the escalation ladder starts from the bottom.
+                    triedRebuild = false
+                    lastFrames = frames
+                    frozenChecks = 0
+                    continue
+                }
+                frozenChecks++
+                if (frozenChecks < SINK_STALL_CHECKS) continue
+                frozenChecks = 0
+                lastFrames = frames
+                val positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+                TrackLog.w(
+                    "BitChord",
+                    "audio sink stalled while playing at ${positionMs}ms — " +
+                        if (triedRebuild) "rebuilding the players" else "seeking to revive it",
+                    about = audibleMediaId,
+                )
+                if (!triedRebuild) {
+                    triedRebuild = true
+                    exoPlayer.seekTo(exoPlayer.currentMediaItemIndex, positionMs)
+                } else {
+                    requestOutputReconfiguration(rebuild = true)
+                }
+            }
         }
         scope.launch {
             // Every resolve reads the ceiling afresh, but not everything that
@@ -4401,8 +4468,41 @@ class PlaybackService : MediaLibraryService() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /**
+     * Notes the audible track for Recents — after a real listen, not at the
+     * instant it starts. [onIsPlayingChanged] fires for a track the listener
+     * skips through a second later, and a queue walked past leaves three
+     * almost-heard tracks ahead of the one actually listened to on the home
+     * shelf. So the note is scheduled at the same floor the play counter and
+     * the scrobbler hold ([ListeningRecorder]'s thirty seconds) and dropped
+     * if another track becomes audible first.
+     */
+    private var pendingRecentNote: Runnable? = null
+
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
     private fun registerCurrentPlay() {
         player?.currentMediaItem?.mediaId?.let(PlaybackTracker::onPlaying)
+    }
+
+    /**
+     * Notes the audible track for Recents — after a real listen, not at the
+     * instant it starts. [onIsPlayingChanged] and the item transitions fire
+     * for tracks the listener skips through a second later, and even for
+     * tracks the timeline moved current to *ahead of the sound* (a queue
+     * reseeded while one plays), which is how a skipped name got to head the
+     * home shelf. So the note is anchored on [audibleMediaId] — the track
+     * whose sound actually came out — scheduled at the same floor the play
+     * counter holds ([ListeningRecorder]'s thirty seconds), and dropped if
+     * another track becomes audible first.
+     */
+    private fun scheduleRecentNote(mediaId: String?) {
+        pendingRecentNote?.let { mainHandler.removeCallbacks(it) }
+        pendingRecentNote = null
+        if (mediaId == null || SubsonicSongs.parsePackedId(mediaId) == null) return
+        val note = Runnable { SubsonicRecents.note(mediaId) }
+        pendingRecentNote = note
+        mainHandler.postDelayed(note, RECENT_NOTE_DELAY_MS)
     }
 
     /**
@@ -4532,6 +4632,7 @@ class PlaybackService : MediaLibraryService() {
             // advance would leave every track looking like it never started.
             audibleMediaId = mediaItem?.mediaId
             consecutiveErrorSkips = 0
+            scheduleRecentNote(audibleMediaId)
         }
         // And the same instant on the wall clock, which is the one
         // logcat stamps its lines with — see [TrackLog].
@@ -10622,6 +10723,8 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_LIKED_ID = "liked"
         /** See [scheduleForeignCachePurge]: comfortably past the longest crossfade. */
         const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
+        /** How long a track must be audible before Recents will name it — [com.music.bitchord.data.stats.ListeningRecorder]'s play floor. */
+        const val RECENT_NOTE_DELAY_MS = 30_000L
         /** How many upcoming tracks [scheduleForeignCachePurge] leaves alone for read-ahead and Automix. */
         const val FOREIGN_CACHE_KEEP_AHEAD = 3
         const val MEDIA_DOWNLOADS_ID = "downloads"
@@ -10711,8 +10814,21 @@ class PlaybackService : MediaLibraryService() {
         /** Past any song, so the byte ceiling is what stops loading. */
         const val FAR_BUFFER_MS = 15 * 60 * 1000
 
-        /** ~6 minutes at 160kbps: a whole track, for all but the longest. */
-        const val FAR_BUFFER_BYTES = 8 * 1024 * 1024
+        /** The sink-stall watchdog's tick; frames must stay frozen this many ticks to count. */
+        const val SINK_STALL_POLL_MS = 2_000L
+        const val SINK_STALL_CHECKS = 4
+
+        /**
+         * ~25 minutes at 160kbps, or — the case that matters — ~75 seconds of
+         * lossless FLAC *ahead of the playhead* after the back buffer has taken
+         * its 30s share of the ceiling. At the old 8MB the back buffer alone
+         * was ~6.8MB of that lossless budget, leaving a few seconds of
+         * read-ahead: precisely the runway a Wi-Fi↔mobile-data handover eats
+         * while the dead socket fails, the retry backs off and the fresh
+         * network resolves, so the playhead caught up and the listener heard a
+         * second-long stall mid-song.
+         */
+        const val FAR_BUFFER_BYTES = 24 * 1024 * 1024
 
         /**
          * A short nudge backwards, and no more: this shares the byte ceiling

@@ -342,7 +342,7 @@ private fun transitionInto(slide: YearSlide, forward: Boolean, reduceMotion: Boo
  * on the card's reveal. Its best part is whatever is known by now; a song still
  * being looked up starts at the fallback.
  */
-private fun clipOf(
+private suspend fun clipOf(
     player: YearClipPlayer,
     song: Song?,
     starts: Map<String, BestPartStart>,
