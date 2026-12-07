@@ -330,14 +330,12 @@
     <string name="saved_to_bitchord_folder">Enregistrée dans Musique/BitChord</string>
     <string name="nothing_downloading">Aucun téléchargement en cours</string>
     <string name="nothing_to_explore">Rien à explorer pour le moment</string>
-    <string name="no_youtube_music_results">Aucun résultat de YouTube Music</string>
     <string name="library_empty">Votre bibliothèque est encore vide</string>
     <string name="history_empty">Rien n\'a encore été joué</string>
     <string name="no_results">Aucun résultat</string>
     <string name="downloaded_playlist_empty">Il ne reste plus rien de cette playlist sur cet appareil</string>
     <string name="no_local_audio_found">Aucun fichier audio trouvé sur cet appareil</string>
     <string name="no_internet_connection">Aucune connexion internet</string>
-    <string name="youtube_request_rejected">YouTube Music a rejeté la requête. Essayez de vous reconnecter.</string>
     <string name="something_went_wrong">Un problème est survenu</string>
     <string name="unknown_artist">Artiste inconnu</string>
     <plurals name="downloads_failed_count">
@@ -991,7 +989,6 @@
 
     <string name="shelf_workout">Sport &amp; Fitness</string>
 
-    <string name="shelf_youtube_charts">Classements YouTube</string>
 
     <string name="sort_date_added_oldest">Date d\'ajout (plus anciens)</string>
 
@@ -1019,7 +1016,6 @@
 
 
 
-    <string name="upgrade_quality">Améliorer la qualité</string>
 
     <string name="use_this_channel">Utiliser cette chaîne</string>
 

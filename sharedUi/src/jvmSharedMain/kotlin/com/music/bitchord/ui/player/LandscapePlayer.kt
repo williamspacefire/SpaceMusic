@@ -456,8 +456,6 @@ internal fun LandscapeCredits(
     infoTransition: SongInfoTransition,
     canLike: Boolean,
     likeStatus: LikeStatus,
-    /** The menu glyph is briefly the undo arrow after a quality upgrade. */
-    showRevertCue: Boolean,
     onToggleLike: () -> Unit,
     onOpenMenu: () -> Unit,
     onOpenAlbum: (String) -> Unit,
@@ -525,7 +523,7 @@ internal fun LandscapeCredits(
                 Spacer(Modifier.width(8.dp))
             }
             CircleGlyph(
-                icon = if (showRevertCue) Icons.AutoMirrored.Rounded.Undo else Icons.Rounded.MoreHoriz,
+                icon = Icons.Rounded.MoreHoriz,
                 contentDescription = stringResource(Res.string.more),
                 onClick = onOpenMenu,
                 modifier = Modifier.menuAnchor(),

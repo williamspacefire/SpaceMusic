@@ -34,7 +34,7 @@ class ModuleSource(
 ) : MusicSource, SourceRegistry.ConfigBacked {
 
     override val configId: String get() = config.id
-    override val kind: SourceKind get() = SourceKind.MODULE
+    override val kind: SourceKind get() = SourceKind.CUSTOM_MODULE
     override val displayName: String get() = config.displayName
 
     /**

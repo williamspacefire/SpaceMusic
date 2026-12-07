@@ -343,7 +343,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
             emptyList()
         } else {
             cache.renditionsOf(analysisUri)
-                .filter { AutomixAnalysisSource.isCanonicalYouTubeRendition(analysisUri.getQueryParameter("v"), it.key) }
                 .filter { it.isComplete && it.key !in badRenditions }
         }
         val usableComplete = local || complete.isNotEmpty()
@@ -536,7 +535,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         // minutes earlier reported zero here, because the question was being
         // asked of the wrong copy of it.
         val candidate = cache.renditionsOf(uri)
-            .filter { AutomixAnalysisSource.isCanonicalYouTubeRendition(uri.getQueryParameter("v"), it.key) }
             .filter { it.cachedPrefix > 0L && it.key !in badRenditions }
             // The growth guard, applied as a filter rather than to the winner.
             // Applied afterwards it did not skip a copy, it ended the search: the
@@ -755,7 +753,6 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         durationSeconds: Double,
     ): AudioCache.Rendition? {
         val complete = cache.renditionsOf(uri)
-            .filter { AutomixAnalysisSource.isCanonicalYouTubeRendition(uri.getQueryParameter("v"), it.key) }
             .filter { it.isComplete && it.key !in badRenditions }
         if (complete.isEmpty()) return null
 
@@ -1475,12 +1472,12 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
         toSeconds: Double,
         bins: Int,
     ): MixWaveform.Bands? {
-        // Not [analysisUriFor]: that starts a catalogue search, and this only
+        // Not [analysisUriFor]: that starts a server fetch, and this only
         // wants whatever analysis already settled on.
-        val analysisUri = if (uri.getQueryParameter("v") != null || uri.authority != "source") {
-            uri
-        } else {
+        val analysisUri = if (uri.authority == "source") {
             sourceAnalysisUris[trackId] ?: return null
+        } else {
+            uri
         }
         val began = SystemClock.elapsedRealtime()
         val copy = runCatching { copyToRead(trackId, analysisUri, durationSeconds) }.getOrNull() ?: return null

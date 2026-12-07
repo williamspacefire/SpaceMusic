@@ -42,10 +42,10 @@ object YtMusicRepository {
      * search responsive; the UI asks for later pages as the listener reaches
      * the end of the list.
      */
-    suspend fun searchPage(query: String, filter: SearchFilter, anonymous: Boolean = true): Result<SearchPage> =
+    suspend fun searchPage(query: String, filter: SearchFilter): Result<SearchPage> =
         call("search:${filter.name}") {
             InnertubeParser.parseSearchPage(
-                Innertube.search(query, filter.params, anonymous),
+                Innertube.search(query, filter.params),
                 includeVideos = filter == SearchFilter.VIDEOS,
             ).let { page ->
                 SearchPage(page.rows.distinctBy { it.identityKey() }, page.continuation)
@@ -89,19 +89,6 @@ object YtMusicRepository {
             .map { it.item }
             .firstOrNull { it.type == BrowseType.ARTIST && isExactArtistMatch(it.title, name) }
             ?.browseId
-    }
-
-    /**
-     * The artist and album pages a track links out to.
-     *
-     * Search rows carry them, but home cards and anything already sitting in a
-     * queue often don't — and the credits in the player have to lead somewhere
-     * either way. A track's own watch queue entry always names both.
-     */
-    suspend fun trackLinks(videoId: String): Result<Song> = call("links:$videoId") {
-        InnertubeParser.parseWatchQueue(Innertube.next(videoId))
-            .firstOrNull { it.videoId == videoId }
-            ?: error("no watch entry for $videoId")
     }
 
     /**
@@ -385,17 +372,7 @@ object YtMusicRepository {
 
     private suspend fun <T> call(label: String, block: suspend () -> T): Result<T> =
         withContext(Dispatchers.IO) {
-            runCatching { block() }.recoverCatching { failure ->
-                // Context cookies can rotate while a process is alive. Refresh
-                // once and retry; never loop or silently sign the listener out.
-                val rejected = failure.message?.contains("401") == true ||
-                    failure.message?.contains("403") == true ||
-                    failure.message?.contains("rejected", true) == true
-                if (!rejected || Innertube.cookie == null) throw failure
-                Log.w(TAG, "$label rejected; refreshing active session context once")
-                Innertube.refreshSessionScope()
-                block()
-            }
+            runCatching { block() }
                 // runCatching catches Throwable, cancellation included, which
                 // would turn "the user typed another letter" into a failed
                 // Result and put the abandoned request's error on screen.

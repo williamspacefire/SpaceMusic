@@ -167,13 +167,6 @@ object NerdStats {
 
     /**
      * Whether [mimeType] names a bit-exact codec.
-     *
-     * Exposed because the decoder's own verdict is also what decides whether a
-     * track playing from the disk cache is worth hunting a better copy of — see
-     * [QualityUpgrade.adoptUnresolved][com.music.bitchord.playback.QualityUpgrade.adoptUnresolved].
-     * Reading [Snapshot.isLossless] there instead would mean trusting whichever
-     * track the last [current] publish happened to describe, which after a
-     * queue advance is the previous one.
      */
     fun isLosslessMime(mimeType: String?): Boolean =
         mimeType != null && (LOSSLESS_CODEC_SUFFIXES.any { mimeType.endsWith(it) } || mimeType.startsWith("audio/dsd"))
@@ -260,35 +253,6 @@ object NerdStats {
         if (active != null && snapshot.mediaId != null && snapshot.mediaId != active) return false
         current.value = snapshot
         return true
-    }
-
-    /**
-     * YouTube video ids with a module lookup racing YouTube's own resolve
-     * for the stream to actually play — see
-     * [PlaybackService][com.music.bitchord.playback.PlaybackService]'s
-     * resolving data source. Both start together and whichever answers first
-     * plays; the module is the one still worth hearing about, because a
-     * YouTube win only means the search continues under the music — so this
-     * is what the UI shows "looking for a better copy" from. A track leaves
-     * the set the moment its own lookup settles either way, never on a timer.
-     */
-    val racingLossless = MutableStateFlow<Set<String>>(emptySet())
-
-    fun onLosslessRaceStart(videoId: String) {
-        // Upgrade lookups also run for read-ahead items, so two loader threads
-        // can arrive here together. Assigning `value += videoId` is a
-        // read/modify/write sequence: both threads can read the same old set and
-        // the last assignment then erases the other track's marker. That left
-        // the audible track upgrading in the background while Now Playing fell
-        // through to its plain "High quality" label. StateFlow.update retries
-        // the transform atomically when another writer wins that race.
-        racingLossless.update { it + videoId }
-    }
-
-    fun onLosslessRaceEnd(videoId: String) {
-        // Atomic for the same reason as start: completing one read-ahead lookup
-        // must not discard a concurrently-started lookup for another track.
-        racingLossless.update { it - videoId }
     }
 
     /**
@@ -448,16 +412,11 @@ object NerdStats {
      * same fact: [Snapshot.isLossless] falls back to [Snapshot.claimed] while
      * the decoder has not spoken, and the claim came from a stream that had
      * stopped existing a minute earlier.
-     *
-     * @see com.music.bitchord.playback.QualityUpgrade.forgetLastSession for the
-     *   half of this that decides whether the track gets its lossless copy back
-     *   rather than merely how it is labelled.
      */
     fun forgetLastSession() {
         generation.incrementAndGet()
         activeMediaId = null
         current.value = null
-        racingLossless.value = emptySet()
         picked.clear()
         declared.clear()
         sources.clear()

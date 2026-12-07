@@ -74,9 +74,9 @@ class JioSaavnSource(
             return null
         }
         // A rendition this thin is worse than the YouTube stream it would be
-        // replacing — see [SourceKind.YOUTUBE], which lands around 160kbps
+        // replacing.
         // Opus. Refused here rather than handed up and left to
-        // [SourceResolver.worthSwapping], because a miss lets the resolver step
+        // the quality bar, because a miss lets the resolver step
         // over this source to the next one, whereas a stream returned and then
         // rejected is simply the track not being upgraded at all.
         if (stream.kbps != null && stream.kbps <= MIN_USABLE_KBPS) {

@@ -30,15 +30,13 @@ class AudioQualityCeilingTest {
         lossless.filter { it != SourceKind.SUBSONIC }
             .forEach { assertFalse(it.name, AudioQuality.HIGH.permits(it)) }
         assertTrue(AudioQuality.HIGH.permits(SourceKind.JIOSAAVN))
-        assertTrue(AudioQuality.HIGH.permits(SourceKind.YOUTUBE))
     }
 
     @Test
-    fun `medium and low leave YouTube alone`() {
+    fun `medium and low are the server's rungs alone`() {
         for (ceiling in listOf(AudioQuality.MEDIUM, AudioQuality.LOW)) {
             SourceKind.entries.forEach { kind ->
-                val expected = kind == SourceKind.YOUTUBE || kind == SourceKind.SUBSONIC
-                assertEquals("$ceiling/$kind", expected, ceiling.permits(kind))
+                assertEquals("$ceiling/$kind", kind == SourceKind.SUBSONIC, ceiling.permits(kind))
             }
         }
     }

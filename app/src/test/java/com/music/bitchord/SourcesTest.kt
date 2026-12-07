@@ -94,7 +94,6 @@ class SourcesTest {
         assertTrue(atmos.isDolbyAtmos)
         assertEquals(false, atmos.isLossless)
         assertEquals("Dolby Atmos", atmos.summary)
-        assertTrue(SourceResolver.worthSwapping(atmos, StreamFormat(codec = "aac", kbps = 332)))
     }
 
     /**
@@ -598,21 +597,11 @@ class SourcesTest {
     }
 
     @Test
-    fun `JioSaavn is off by default on a fresh install, and YouTube is not seeded at all`() {
+    fun `JioSaavn is off by default on a fresh install`() {
         assertFalse(SourceConfig(kind = SourceKind.JIOSAAVN).enabled)
         val sources = SourceRegistry.sourcesForInit(emptyList(), forceJioSaavnOff = true)
 
         assertFalse(sources.single { it.kind == SourceKind.JIOSAAVN }.enabled)
-        assertTrue(sources.none { it.kind == SourceKind.YOUTUBE })
-    }
-
-    @Test
-    fun `a stored YouTube config is dropped, not restored`() {
-        val sources = SourceRegistry.sourcesForInit(
-            listOf(SourceConfig(kind = SourceKind.YOUTUBE, enabled = true)),
-            forceJioSaavnOff = true,
-        )
-        assertTrue(sources.none { it.kind == SourceKind.YOUTUBE })
     }
 
     @Test
@@ -648,13 +637,12 @@ class SourcesTest {
             baseUrl = "https://enabled.example",
             enabled = true,
         )
-        val youtube = SourceConfig(kind = SourceKind.YOUTUBE)
 
         val enabled = SourceRegistry.enabledConfigs(
-            listOf(disabledJio, disabledAddon, enabledAddon, youtube),
+            listOf(disabledJio, disabledAddon, enabledAddon),
         )
 
-        assertEquals(listOf(enabledAddon.id, youtube.id), enabled.map { it.id })
+        assertEquals(listOf(enabledAddon.id), enabled.map { it.id })
     }
 
     @Test
@@ -874,65 +862,6 @@ class SourcesTest {
         }
     }
 
-    // ---- Deciding whether an upgrade is worth the seam -----------------------
-
-    /**
-     * Lossless is always worth it — it is what was asked for, and the reason
-     * the second look happens at all.
-     */
-    @Test
-    fun `always swaps to lossless`() {
-        val youtube = StreamFormat(codec = "opus", kbps = 160)
-        assertTrue(SourceResolver.worthSwapping(StreamFormat(codec = "flac"), youtube))
-        // Even against a lossy stream that is nominally the higher bitrate.
-        assertTrue(
-            SourceResolver.worthSwapping(StreamFormat(codec = "flac"), StreamFormat(codec = "aac", kbps = 320)),
-        )
-    }
-
-    /**
-     * The Shaayraana case: no catalogue had a lossless copy, one had a 320kbps
-     * AAC, and the track played on YouTube's 160kbps Opus because the only
-     * question being asked was "is this lossless".
-     */
-    @Test
-    fun `swaps to a lossy stream that is clearly better than what is playing`() {
-        val youtube = StreamFormat(codec = "opus", kbps = 160)
-        assertTrue(SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 320), youtube))
-    }
-
-    /** A margin too narrow to hear does not earn a break in the audio. */
-    @Test
-    fun `refuses a lossy swap that gains little`() {
-        assertFalse(
-            SourceResolver.worthSwapping(
-                StreamFormat(codec = "mp3", kbps = 192),
-                StreamFormat(codec = "aac", kbps = 128),
-            ),
-        )
-        // And never a downgrade, however the codecs compare.
-        assertFalse(
-            SourceResolver.worthSwapping(
-                StreamFormat(codec = "mp3", kbps = 128),
-                StreamFormat(codec = "opus", kbps = 160),
-            ),
-        )
-    }
-
-    /**
-     * An unstated bitrate on either side is not evidence of an improvement.
-     * Swapping on one would be gambling the listener's audio on a guess.
-     */
-    @Test
-    fun `refuses a lossy swap it cannot measure`() {
-        val playing = StreamFormat(codec = "opus", kbps = 160)
-        assertFalse(SourceResolver.worthSwapping(StreamFormat(codec = "aac"), playing))
-        assertFalse(SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 320), null))
-        assertFalse(
-            SourceResolver.worthSwapping(StreamFormat(codec = "aac", kbps = 320), StreamFormat(codec = "opus")),
-        )
-    }
-
     // ---- Ranking two copies of the same recording ---------------------------
 
     /**
@@ -940,9 +869,8 @@ class SourcesTest {
      * ranked above JioSaavn offered 128kbps and JioSaavn held 320kbps, and the
      * walk has to be able to say which of those it would rather have.
      *
-     * Note this is a different question from [SourceResolver.worthSwapping] —
-     * that one asks whether a difference earns a break in the audio, this one
-     * only asks which is better.
+     * This asks only which copy is better, never whether a difference is worth
+     * interrupting a playing track for.
      */
     @Test
     fun `ranks a higher-bitrate lossy stream above a lower one`() {
@@ -1004,29 +932,6 @@ class SourcesTest {
     }
 
     /**
-     * And the same answer mid-playback: a FLAC arriving over a playing Atmos
-     * stream is a better copy of a mix the listener did not choose, which is a
-     * downgrade dressed as an upgrade — and one that costs a seam in the audio
-     * to deliver.
-     */
-    @Test
-    fun `never swaps away from an immersive mix that is already playing`() {
-        assertFalse(
-            SourceResolver.worthSwapping(
-                StreamFormat(codec = "flac", bitDepth = 24),
-                StreamFormat(codec = "eac3-joc"),
-            ),
-        )
-        // The reverse still swaps: immersive is what was asked for.
-        assertTrue(
-            SourceResolver.worthSwapping(
-                StreamFormat(codec = "eac3-joc"),
-                StreamFormat(codec = "flac", bitDepth = 24),
-            ),
-        )
-    }
-
-    /**
      * Nothing to compare against is beaten by anything — this is what makes the
      * first source's answer the floor rather than a special case.
      */
@@ -1076,41 +981,6 @@ class SourcesTest {
         assertNull(TrackMatcher.best(emptyList(), target))
     }
 
-    // ---- What a lossy source has to beat to become a file -------------------
-
-    /**
-     * The case the floor exists for: JioSaavn's top rendition is better than
-     * anything YouTube's AAC ladder holds, so a download takes it rather than
-     * filing a copy worse than the one that would have been streamed.
-     */
-    @Test
-    fun `a 320 from a source is worth keeping over youtube's aac`() {
-        assertTrue(SourceResolver.beatsYouTubeAac(StreamFormat(codec = "mp4", kbps = 320)))
-    }
-
-    /**
-     * Below the top of YouTube's own ladder, a source's copy is trading one
-     * lossy file for another and giving up the more reliable fetch to do it —
-     * including at 256, where the two are a wash and the tie goes to YouTube.
-     */
-    @Test
-    fun `a thinner rendition loses to youtube's aac`() {
-        assertFalse(SourceResolver.beatsYouTubeAac(StreamFormat(codec = "mp3", kbps = 128)))
-        assertFalse(SourceResolver.beatsYouTubeAac(StreamFormat(codec = "mp4", kbps = 160)))
-        assertFalse(SourceResolver.beatsYouTubeAac(StreamFormat(codec = "aac", kbps = 256)))
-    }
-
-    /**
-     * A download has to name the file before the first byte lands, so a source
-     * that described its rendition as nothing has said nothing worth keeping —
-     * unlike playback, which can hand the URL to the decoder and find out.
-     */
-    @Test
-    fun `an unstated rendition is not worth keeping`() {
-        assertFalse(SourceResolver.beatsYouTubeAac(StreamFormat()))
-        assertFalse(SourceResolver.beatsYouTubeAac(StreamFormat(codec = "mp4")))
-    }
-
     // ---- Which sources are worth asking before a track is played ------------
 
     /**
@@ -1123,18 +993,7 @@ class SourcesTest {
     @Test
     fun `only the quick source is worth resolving ahead of playback`() {
         assertTrue(SourceKind.JIOSAAVN.worthPrefetching)
-        assertFalse(SourceKind.MODULE.worthPrefetching)
         assertFalse(SourceKind.CUSTOM_MODULE.worthPrefetching)
-    }
-
-    /**
-     * YouTube is warmed ahead of time too, but through its own read-ahead,
-     * which speaks video ids and needs no cross-source match. Marking it here
-     * would send it through the substitution path to find itself.
-     */
-    @Test
-    fun `youtube is not prefetched as a substitute for itself`() {
-        assertFalse(SourceKind.YOUTUBE.worthPrefetching)
     }
 
     // ---- Racing the sources -------------------------------------------------
@@ -1311,10 +1170,8 @@ class SourcesTest {
      * The '9:45' case itself, as a race rather than a queue.
      *
      * JioSaavn answered in ~0.4s and the module in ~13.5s. Walked in rank order
-     * the module's slowness was JioSaavn's too, so the whole lookup lost the
-     * race against YouTube and the listener got 160kbps Opus. Raced, the quick
-     * answer is the one that starts the track — and the slow source is left to
-     * [SourceResolver.upgradeFor], which judges it against what is playing.
+     * the module's slowness was JioSaavn's too, so the whole lookup failed.
+     * Raced, the quick answer is the one that starts the track.
      */
     @Test
     fun `takes the quick answer rather than waiting for a slow better one`() = runBlocking {
@@ -1388,13 +1245,12 @@ class SourcesTest {
     }
 
     /**
-     * The background upgrade is deliberately patient. Its source searches have
-     * already been given their full budget, so it must not cancel a slower FLAC
-     * merely because JioSaavn's valid 320kbps answer arrived first.
+     * A patient caller — one that passed [waitForAll] — is not cancelled out of
+     * its better answer by a quicker, thinner one: every source's result is
+     * collected before the best of them is chosen.
      */
     @Test
-    fun `patient upgrade chooses the better later answer`() = runBlocking {
-        val playing = StreamFormat(codec = "opus", kbps = 141)
+    fun `patient race chooses the better later answer`() = runBlocking {
         val slowLossless = FakeSource("Ricky's Addon", answerAfterMs = 200, format = StreamFormat("flac"))
         val quickLossy = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
         val (source, stream) = SourceResolver.bestAcross(
@@ -1403,7 +1259,7 @@ class SourcesTest {
             StreamRequest.Lossless,
             waitForAll = true,
             strictLength = true,
-        ) { _, candidate -> SourceResolver.worthSwapping(candidate.format, playing) }!!
+        )!!
         assertEquals("Ricky's Addon", source.displayName)
         assertEquals("flac", stream.format.codec)
         assertFalse("the patient lookup cancelled the later source", slowLossless.cancelled)
@@ -1432,20 +1288,19 @@ class SourcesTest {
     }
 
     /**
-     * A refused answer is not an answer. When the only quick source is one whose
-     * stream fails the predicate, the race has to keep running rather than
-     * report that nothing was found.
+     * A refused answer is not an answer. When the only quick source is one
+     * whose stream fails the caller's acceptance bar, the race has to keep
+     * running rather than report that nothing was found.
      */
     @Test
     fun `keeps waiting when the quick answer is refused`() = runBlocking {
-        val playing = StreamFormat(codec = "opus", kbps = 141)
         val quickRefused = FakeSource("Ricky's Addon", answerAfterMs = 5, format = StreamFormat("mp3", kbps = 128))
         val slowTaken = FakeSource("JioSaavn", answerAfterMs = 200, format = StreamFormat("mp4", kbps = 320))
         val (source, _) = SourceResolver.bestAcross(
             listOf(quickRefused, slowTaken),
             raceTarget(),
             StreamRequest.Lossless,
-        ) { _, candidate -> SourceResolver.worthSwapping(candidate.format, playing) }!!
+        ) { _, candidate -> (candidate.format.kbps ?: 0) >= 320 }!!
         assertEquals("JioSaavn", source.displayName)
     }
 

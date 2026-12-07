@@ -99,8 +99,6 @@ data class PlayerState(
      */
     val hasPrevious: Boolean = false,
     val hasNext: Boolean = false,
-    /** True while the current item is the replacement installed by a quality upgrade. */
-    val isQualityUpgraded: Boolean = false,
 )
 
 /** Binds to [PlaybackService] for the lifetime of the composition. */
@@ -190,22 +188,6 @@ suspend fun MediaController.beginRadioQueue() {
         SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY),
         Bundle.EMPTY,
     ).await()
-}
-
-/**
- * Asks the service to go looking for a better copy of the playing track, now,
- * because the listener asked for it.
- *
- * A session command rather than a `replaceMediaItem` from here: the item has to
- * be rebuilt, the track's cached rendition has to be dropped and the automatic
- * path's verdicts about it have to be cleared, and all three live on the
- * service's side of the session — see [PlaybackService]'s `upgradeQualityNow`.
- */
-fun MediaController.upgradeQuality() {
-    sendCustomCommand(
-        SessionCommand(ACTION_UPGRADE_QUALITY, Bundle.EMPTY),
-        Bundle.EMPTY,
-    )
 }
 
 /**
@@ -396,8 +378,6 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
                 queueIndex = player.currentMediaItemIndex,
                 hasPrevious = player.hasPreviousMediaItem(),
                 hasNext = player.hasNextMediaItem(),
-                isQualityUpgraded = item?.mediaMetadata?.extras
-                    ?.getBoolean(EXTRA_QUALITY_UPGRADED) == true,
             )
         }
 
@@ -638,9 +618,6 @@ private const val EXTRA_SOURCE_HI_RES = "bitchord.sourceHiRes"
 private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
 private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
 
-/** Set only on the replacement item produced by [QualityUpgrade]. */
-const val EXTRA_QUALITY_UPGRADED = "bitchord.qualityUpgraded"
-
 /** Whether this item was selected from a music-video row, even after conversion. */
 val MediaItem.isVideoOrigin: Boolean
     get() = mediaMetadata.extras?.getBoolean(EXTRA_VIDEO_ORIGIN) == true ||
@@ -696,10 +673,6 @@ private fun Song.matchQuery(): String = buildString {
     TrackMatcher.secondsOf(durationText)?.let { append("&d=").append(it) }
     albumName?.takeIf { it.isNotBlank() }?.let { append("&l=").append(Uri.encode(it)) }
     isExplicit?.let { append("&e=").append(if (it) "1" else "0") }
-    // `m` controls source routing, not player policy. A converted catalogue
-    // track keeps [isVideoOrigin] for AutoMix, but is intentionally audio here
-    // so the normal source-quality upgrade path can improve it.
-    if (isVideo) append("&m=1")
 }
 
 /**
@@ -755,12 +728,10 @@ fun Song.toMediaItem(): MediaItem {
         // option either.
         sourceTrack != null -> SourceRegistry.trackUri(sourceTrack.first, sourceTrack.second)
             .let { "$it${matchQuery()}${pickedMixQuery(sourceTrack.first)}" }
-        // The same three fields, for the same reason, on the YouTube path: a
-        // source ranked above YouTube gets offered this track before YouTube
-        // resolves it — see [SourceResolver.substituteForYouTube] — and that
-        // match is made on them, which the loader thread has no other way to
-        // reach.
-        else -> "bitchord://watch?v=$videoId${matchQuery()}"
+        // No source behind the row and no file for it: a row persisted by an
+        // earlier build. The URI carries the name so the resolver's failure
+        // names the track; the open fails and the queue moves past it.
+        else -> "bitchord://source?${matchQuery().removePrefix("&")}"
     }
     return MediaItem.Builder()
         .setMediaId(videoId)
@@ -849,9 +820,6 @@ fun Song.toMediaItem(): MediaItem {
         mediaItemTiers[item] = queueTier
     }
 }
-
-/** A playback URI carrying this is explicitly requested YouTube, never a substitute. */
-const val DIRECT_YOUTUBE_PARAMETER = "direct_youtube"
 
 /**
  * Which track a playback URI is for, as a media id — the inverse of the URI

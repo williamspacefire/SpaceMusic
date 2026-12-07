@@ -120,14 +120,9 @@ data class SourceConfig(
 
 /**
  * The user's sources, always tried in the fixed order [SourceKind] declares:
- * their own addons first, then JioSaavn, then YouTube Music.
- *
- * [SourceKind.YOUTUBE] is seeded on first run and cannot be deleted, only
- * disabled — it needs no configuration, so a "remove" would delete something
- * the user could not then re-create by typing anything in, it would just be a
- * switch that hides itself. Addons are entirely optional: with none
- * configured, YouTube is the only active source on a fresh install. JioSaavn
- * is present but off until the user accepts its catalogue-matching risk.
+ * their own addons first, then JioSaavn. Addons are entirely optional;
+ * JioSaavn is present but off until the user accepts its catalogue-matching
+ * risk.
  */
 object SourceRegistry {
 
@@ -222,12 +217,10 @@ object SourceRegistry {
             .filter { kind -> stored.none { it.kind == kind } }
             .map { SourceConfig(kind = it) }
 
-        // The retired built-ins are removed: the module, and YouTube — whose
-        // source left the app entirely, so a stored config for it is a relic
-        // rather than a choice — while a custom module entered by the user is
-        // preserved.
+        // A stored config naming a kind this build no longer has is dropped by
+        // the decode above, not silently reinterpreted; a custom module entered
+        // by the user is preserved.
         return seeded
-            .filterNot { it.kind == SourceKind.MODULE || it.kind == SourceKind.YOUTUBE }
             .map { config ->
                 when {
                     config.kind == SourceKind.JIOSAAVN && forceJioSaavnOff -> config.copy(enabled = false)
@@ -265,10 +258,6 @@ object SourceRegistry {
     fun active(): List<MusicSource> {
         val unverified = AddonAuth.standingRefusal() != null
         return enabledConfigs(configs.value)
-            // YouTube is no source at all while a library stands in for it —
-            // not for playback, not for downloads, not as the last leg of a
-            // fallback. See [youtubeEnabled].
-            .filterNot { it.kind == SourceKind.YOUTUBE && !youtubeEnabled() }
             // Not in the walk at all while it would be refused anyway: an addon
             // that asked for a lossless output costs nothing — not even a timed
             // out search — while there isn't one. See [SourceConfig.checkValidLossless].
@@ -500,18 +489,6 @@ object SourceRegistry {
         configs.value.any { it.kind == SourceKind.SUBSONIC && it.enabled && it.isComplete }
 
     /**
-     * Whether YouTube's streams may be reached for audio. No, unqualified.
-     *
-     * The source, its config and the switch that governed it are gone: what
-     * remains of YouTube in this app is the one thing the library cannot
-     * answer — which of an artist's songs are the popular ones — and that
-     * never opens a stream. Every path that would hand YouTube a playback
-     * request still asks here first, and the answer below is what keeps them
-     * closed, for installs old and new alike.
-     */
-    fun youtubeEnabled(): Boolean = false
-
-    /**
      * Puts the addons in [orderedIds], which is the order they will be asked in.
      *
      * The stored list *is* the priority order and needs no rank field to carry
@@ -679,10 +656,8 @@ object SourceRegistry {
         SourceKind.ADDON -> AddonSource(config)
         // Same protocol, same implementation — the kinds differ only in rank.
         SourceKind.CUSTOM_MODULE -> ModuleSource(config)
-        SourceKind.MODULE -> ModuleSource(config)
         SourceKind.JIOSAAVN -> JioSaavnSource(config)
         SourceKind.SUBSONIC -> SubsonicSource(config)
-        SourceKind.YOUTUBE -> YouTubeSource(config)
     }
 
     /**

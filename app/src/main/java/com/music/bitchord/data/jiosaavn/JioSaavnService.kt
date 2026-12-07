@@ -172,10 +172,9 @@ object JioSaavnService {
      * than applied to everything. Rewriting unconditionally is not an upgrade —
      * the CDN has no 320 rendition to serve for a track that hasn't got one —
      * and the old code did it anyway *and* then reported a flat 320 upstream.
-     * A 96kbps stream advertised as 320 clears
-     * [SourceResolver.worthSwapping][com.music.bitchord.data.sources.SourceResolver]
-     * against YouTube's 160kbps Opus, so the listener was swapped down to a
-     * third of the bitrate on a line that claimed twice YouTube's.
+     * A 96kbps stream advertised as 320 outranks every honest competitor on
+     * the quality ladder, so the listener was played a third of the bitrate a
+     * line that claimed twice as much had actually delivered.
      */
     private fun bestStream(encryptedUrl: String, supports320: Boolean): SaavnStream? {
         val decryptedUrl = decryptUrl(encryptedUrl)

@@ -353,14 +353,12 @@
     <string name="saved_to_bitchord_folder">Müzik/BitChord klasörüne kaydedildi</string>
     <string name="nothing_downloading">İndirilen bir şey yok</string>
     <string name="nothing_to_explore">Şu anda keşfedilecek bir şey yok</string>
-    <string name="no_youtube_music_results">YouTube Music\'ten sonuç yok</string>
     <string name="library_empty">Kitaplığında henüz bir şey yok</string>
     <string name="history_empty">Henüz bir şey çalınmadı</string>
     <string name="no_results">Sonuç yok</string>
     <string name="downloaded_playlist_empty">Bu çalma listesinden bu cihazda hiçbir şey kalmadı</string>
     <string name="no_local_audio_found">Bu cihazda ses dosyası bulunamadı</string>
     <string name="no_internet_connection">İnternet bağlantısı yok</string>
-    <string name="youtube_request_rejected">YouTube Music isteği reddetti. Tekrar giriş yapmayı deneyin.</string>
     <string name="something_went_wrong">Bir şeyler ters gitti</string>
     <string name="unknown_artist">Bilinmeyen sanatçı</string>
     <plurals name="downloads_failed_count">
@@ -952,7 +950,6 @@
 
     <string name="shelf_workout">Antrenman</string>
 
-    <string name="shelf_youtube_charts">YouTube Listeleri</string>
 
     <string name="subscriptions">Abonelikler</string>
 
@@ -976,7 +973,6 @@
     <string name="sort_track_number">Parça numarası</string>
 
 
-    <string name="upgrade_quality">Kaliteyi yükselt</string>
 
 
     <string name="lyrics_offset">Söz zamanlama ayarı</string>

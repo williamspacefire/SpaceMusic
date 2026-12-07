@@ -32,7 +32,6 @@ import com.music.bitchord.playback.AudioCache
 import com.music.bitchord.playback.LastPlayed
 import com.music.bitchord.playback.BoundedContextPersistence
 import com.music.bitchord.data.innertube.Innertube
-import com.music.bitchord.data.innertube.AndroidStreamHooks
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.scrobbling.ScrobbleRetry
@@ -73,7 +72,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         super.onCreate()
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.
-        AndroidStreamHooks.installEarly()
         PlayerPlatform.install(AndroidPlayerHost(this))
         com.music.bitchord.ui.AppUi.install(com.music.bitchord.ui.AndroidAppUiHost)
         // The shared data layer (lyrics, the YouTube Music client) logs to
@@ -152,11 +150,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             // seconds of video from the network on every loop.
             CanvasCache.init(this)
         }
-        // The YouTube client warmup downloads its player scripts and mints
-        // PoTokens — seconds of network work that nothing at startup reads.
-        // Warm beside the app, not in front of it: the joined init above is
-        // the state the first frame actually needs.
-        thread(name = "innertubex-warmup") { AndroidStreamHooks.initInnerTubeX(this) }
         AppSettings.init(this, authStore)
         // The durable scrobble queue: it has to be open before the first listen
         // can be accepted, and delivery starts from the flush below.

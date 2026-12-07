@@ -34,11 +34,6 @@ enum class SourceKind(
      * wasted module resolve costs a QuickJS engine, an index fetch and several
      * backend searches. The first is worth spending speculatively and the
      * second is not.
-     *
-     * False for [YOUTUBE] as well, though it *is* warmed ahead of time — that
-     * happens through its own read-ahead in
-     * [AudioCache][com.music.bitchord.playback.AudioCache], which speaks video
-     * ids directly and needs no cross-source match to find the track.
      */
     val worthPrefetching: Boolean = false,
     /**
@@ -61,8 +56,8 @@ enum class SourceKind(
      * The one kind that can be added on the sources screen, and the answer to
      * "who supplies the catalogue" now that it is nobody this app ships with.
      * An addon is a plain HTTP server — `/manifest.json`, `/search`, `/stream`,
-     * JSON both ways — so unlike [MODULE] there is no code to download and
-     * nothing to sandbox: the app asks questions and reads answers.
+     * JSON both ways — so there is no code to download and nothing to sandbox:
+     * the app asks questions and reads answers.
      *
      * Any number may be configured, tried in the order they were added, which
      * is why this carries no single-instance rule of the sort [CUSTOM_MODULE]
@@ -87,7 +82,7 @@ enum class SourceKind(
      * Legacy, and no longer offered: the sources screen has no way to add one
      * and [ADDON] is what that entry point creates now. Kept as a kind so an
      * index configured by an earlier build keeps working for whoever still has
-     * one — same protocol as [MODULE], served by the same [ModuleSource].
+     * one, served by [ModuleSource].
      */
     CUSTOM_MODULE(
         label = "Custom module",
@@ -98,33 +93,6 @@ enum class SourceKind(
         // Literal, not [USER_ADDED]: an enum entry is constructed before
         // its own companion exists.
         rank = 0,
-    ),
-
-    /**
-     * A URL to a compatible module-index JSON.
-     *
-     * The index lists JS plugin descriptors; each plugin ships a JS file
-     * that exports `searchTracks()` and `getTrackStreamUrl()`. The app
-     * fetches the index, loads each plugin's JS into a QuickJS sandbox,
-     * and calls those functions.
-     *
-     * The JS runs in a sandboxed QuickJS VM with no access to the Android
-     * runtime, only to a wired-in `fetch()` implementation.
-     *
-     * Legacy, and no longer created by anything: this kind was only ever
-     * seeded from a build-time index URL, which this build no longer carries.
-     * [SourceRegistry.init] drops any left over from an install that did. Kept
-     * so the enum a stored config names still exists — see the decode there,
-     * which loses an entry whose kind it cannot resolve.
-     */
-    MODULE(
-        label = "Module source",
-        detail = "A URL to a compatible module index. Modules are JS plugins that " +
-            "can search and stream from services like Tidal, Qobuz, Apple Music and more.",
-        labels = listOf("FLAC", "Lossless", "Hi-Res", "Plugins"),
-        needsServer = true,
-        canServeLossless = true,
-        rank = 1,
     ),
 
     JIOSAAVN(
@@ -142,18 +110,15 @@ enum class SourceKind(
      * any server that speaks the API: Airsonic, Gonic, LMS, Supersonic's
      * test suite.
      *
-     * Unlike every other kind here, this one is not a *substitute* the
-     * resolver consults when a YouTube track needs a better stream — a
-     * Subsonic library is the user's own collection, browsable as a
-     * catalogue in its own right with its own artists, albums and
-     * playlists. It still plays the substitution game (a YouTube row that
-     * names a recording this library holds is served the library's own
-     * FLAC), and the home, search and library screens draw from it
-     * directly — it is the app's only catalogue.
+     * A Subsonic library is the user's own collection, browsable as a
+     * catalogue in its own right with its own artists, albums and playlists —
+     * the home, search and library screens draw from it directly. It still
+     * plays the match game: a row another source queued, where this library
+     * holds the recording, is served the library's own file.
      *
-     * Rank sits *above* YouTube and below the user's addons: a library the
-     * user curated is worth asking before a public catalogue, but an addon
-     * they deliberately configured for quality still outranks it.
+     * Rank sits below the user's addons: a library the user curated is worth
+     * asking before a public catalogue, but an addon they deliberately
+     * configured for quality still outranks it.
      */
     SUBSONIC(
         label = "Navidrome / Subsonic",
@@ -166,21 +131,6 @@ enum class SourceKind(
         rank = 1,
     ),
 
-    /**
-     * The source the app was built on, listed here so it always has a fixed
-     * place: second, behind the module source. It cannot be removed — see
-     * [SourceRegistry]. Nothing else in the app can supply a home feed, a
-     * radio station or a related-tracks queue.
-     */
-    YOUTUBE(
-        label = "YouTube Music",
-        detail = "The full catalogue, at Opus up to about 171 kbps. Lossy — there is no " +
-            "lossless rendition to ask for.",
-        labels = listOf("Lossy", "Full catalogue", "Radio"),
-        needsServer = false,
-        canServeLossless = false,
-        rank = 3,
-    ),
     ;
 
     /** Whether this is a source the user configured, rather than one that ships. */

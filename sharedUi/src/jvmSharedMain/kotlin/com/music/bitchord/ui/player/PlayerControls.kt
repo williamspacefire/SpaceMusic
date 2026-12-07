@@ -373,15 +373,8 @@ internal fun PlaybackQualityLabel(
     val effectiveQuality = ceilingOverride
         ?.takeIf { it.ordinal < chosenQuality.ordinal }
         ?: chosenQuality
-    // Whether a module is still racing YouTube for this exact track — see
-    // [NerdStats.racingLossless]. YouTube can win that race and already be
-    // playing while the module lookup is still running detached, and the badge
-    // should keep saying "loading" through that stretch rather than going
-    // blank only to possibly say "loading" again a moment later.
-    val racingLossless by NerdStats.racingLossless.collectAsStateWithLifecycle()
     LosslessOrStats(
         isLoading = isLoading,
-        stillRacing = song.videoId in racingLossless,
         losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
         nerdStats = nerdStats,
         modifier = modifier,
@@ -2130,35 +2123,23 @@ private fun formatTime(ms: Long): String {
 @Composable
 private fun LosslessOrStats(
     isLoading: Boolean,
-    stillRacing: Boolean,
     losslessRequested: Boolean,
     nerdStats: NerdStats.Snapshot?,
     modifier: Modifier = Modifier,
 ) {
     when {
-        // Still resolving — either the player itself is buffering, or a
-        // module is still racing YouTube for this track in the background
-        // (see [NerdStats.racingLossless]) even though YouTube already won
-        // and is audible. Either way nothing measured yet to confirm with,
-        // so this is a statement of intent, not a result — no shimmer, so
-        // it never reads as "confirmed" before it is.
-        // [stillRacing] on its own, not gated on the lossless preference: a
-        // module outranks YouTube on the strength of the source order alone,
-        // so the lookup runs — and can come back lossless — with that switch
-        // off. Gating this on it left the badge blank through the wait and
-        // then jumped straight to "Hi-Res Lossless".
-        // The [isLoading] half is gated on `nerdStats == null` rather than
-        // `nerdStats?.isLossless != true`: `isLoading` is just
-        // `STATE_BUFFERING`, which a seek trips for a track whose quality
-        // question was already settled — swallowing back into cache still
-        // rebuffers. Gating on `!= true` read that rebuffer as "resolving"
-        // again and flashed "Upgrading Quality" over a track already known
-        // to be, say, Hi-Quality with no lossless copy anywhere. Once
-        // [nerdStats] exists there is something measured to show instead, so
-        // only a genuinely unmeasured track — or a real race via
-        // [stillRacing] — earns this label.
-        (stillRacing && nerdStats?.isLossless != true) ||
-            (isLoading && losslessRequested && nerdStats == null) -> LosslessLabel(
+        // Still resolving. Nothing measured yet to confirm with, so this is
+        // a statement of intent, not a result — no shimmer, so it never reads
+        // as "confirmed" before it is.
+        // Gated on `nerdStats == null` rather than `nerdStats?.isLossless !=
+        // true`: `isLoading` is just `STATE_BUFFERING`, which a seek trips for
+        // a track whose quality question was already settled — swallowing back
+        // into cache still rebuffers. Gating on `!= true` read that rebuffer
+        // as "resolving" again and flashed "Upgrading Quality" over a track
+        // already known to be, say, Hi-Quality with no lossless copy anywhere.
+        // Once [nerdStats] exists there is something measured to show instead,
+        // so only a genuinely unmeasured track earns this label.
+        isLoading && losslessRequested && nerdStats == null -> LosslessLabel(
             text = stringResource(Res.string.upgrading_quality),
             iconPainter = painterResource(Res.drawable.ic_lossless),
             // Breathes for as long as the search runs: a wait, not a result,

@@ -1,6 +1,5 @@
 package com.music.bitchord.data.innertube
 
-import com.music.bitchord.auth.normalizeDataSyncId
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.AccountChannel
 import com.music.bitchord.data.model.ArtistNameIndex
@@ -706,8 +705,6 @@ object InnertubeParser {
                 .o("watchEndpoint").s("videoId")
             ?: return null
 
-        if (renderer.isPrivateUpload()) UploadedTracks.mark(videoId)
-
         val columns = renderer.a("flexColumns").orEmpty()
         val title = columns.getOrNull(0)
             .o("musicResponsiveListItemFlexColumnRenderer").o("text").runs()
@@ -1251,45 +1248,6 @@ object InnertubeParser {
             thumbnailUrl = header.o("accountPhoto").a("thumbnails").best(),
         )
     }
-
-    /**
-     * The channels a switcher response offers, in the order YouTube lists them.
-     *
-     * Read by scanning for `accountItem` rather than by walking a fixed path:
-     * the two endpoints that produce this list ([Innertube.accountsList] and
-     * [Innertube.accountSwitcher]) wrap the same item renderer in different
-     * envelopes, and the wrapper is not the part worth agreeing on.
-     *
-     * The two tokens are likewise found by name anywhere inside the item. They
-     * arrive as a list of single-key objects under `supportedTokens`, in no
-     * promised order and alongside tokens meant for other purposes, so a
-     * positional read of that list would be a guess about a structure Google
-     * never said was ordered.
-     *
-     * An entry with neither token is dropped. There would be nothing to send
-     * for it, and offering a channel that silently keeps the current one is
-     * worse than not listing it.
-     */
-    fun parseAccountChannels(root: JsonElement): List<AccountChannel> =
-        collectRenderers(root, "accountItem").mapNotNull { item ->
-            val name = item.o("accountName").runs()
-                .ifBlank { item.o("accountName").s("simpleText").orEmpty() }
-            if (name.isBlank()) return@mapNotNull null
-            val pageId = item.findString("pageId")
-            val dataSyncId = normalizeDataSyncId(item.findString("datasyncIdToken"))
-            if (pageId == null && dataSyncId == null) return@mapNotNull null
-            AccountChannel(
-                name = name,
-                subtitle = item.o("channelHandle").runs()
-                    .ifBlank { item.o("channelHandle").s("simpleText").orEmpty() }
-                    .ifBlank { item.o("accountByline").runs() }
-                    .ifBlank { item.o("accountByline").s("simpleText").orEmpty() },
-                thumbnailUrl = item.o("accountPhoto").a("thumbnails").best(),
-                pageId = pageId,
-                dataSyncId = dataSyncId,
-                activeOnWeb = (item["isSelected"] as? JsonPrimitive)?.content == "true",
-            )
-        }.distinctBy { it.key }
 
     /**
      * How many rows of a watch queue YouTube paired with their other version

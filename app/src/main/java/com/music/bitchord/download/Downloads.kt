@@ -15,7 +15,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.DownloadQuality
@@ -1480,20 +1479,13 @@ object Downloads {
      * Where this download's bytes are coming from.
      *
      * A row picked from a source — the Addons search, or anything queued from
-     * one — is fetched from that source first, as the row it is. Everything
-     * else, and a row whose source has nothing, is matched by title across the
-     * configured sources, and YouTube is what happens when none of them can
-     * serve it — see [SourceResolver.forDownload] for what "can" means, which
-     * is narrower here than it is for playback.
-     *
-     * Never YouTube for a source row, though. Its id is not a video id, so the
-     * resolve could only fail — and before this, that failure was what saved
-     * the playback cache's copy in its place, whatever that happened to be.
+     * one — is fetched from that source first, as the row it is. A row no
+     * source can serve fails the download; there is no other place its bytes
+     * can come from.
      *
      * @param quality read once by the caller and passed down, so that a setting
      *   changed while this track is in the queue applies to the next one rather
-     *   than to the middle of this one. [Downloader.fetch] resolves again after
-     *   a mid-download refusal and has to ask for the same rung it started on.
+     *   than to the middle of this one.
      */
     private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality): Route {
         val row = SourceRegistry.parseTrackKey(track.videoId)
@@ -1509,20 +1501,7 @@ object Downloads {
             val name = SourceRegistry.config(row.first)?.displayName ?: "its source"
             error("Couldn't download this song from $name — check that it's still connected")
         }
-        // MediaStore.Audio refuses audio/webm on affected Android versions.
-        // Keep Opus for app-private downloads, but pin exported downloads to
-        // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.
-        val requireM4a = AppSettings.exportDownloads.value
-        val stream = StreamResolver.resolveForDownload(track.videoId, quality.maxKbps, requireM4a)
-        return Route(
-            extension = stream.downloadExtension,
-            mimeType = stream.downloadMimeType,
-            describe = "${stream.kbps}kbps ${stream.mimeType}",
-            downloadFormat = youtubeDownloadBadge(stream.downloadExtension, stream.kbps),
-            write = { sink, onProgress ->
-                Downloader.fetch(track.videoId, stream, quality.maxKbps, requireM4a, sink, onProgress)
-            },
-        )
+        error("Couldn't download this song from any enabled source — check that one is still connected")
     }
 
     /**

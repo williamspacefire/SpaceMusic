@@ -7,9 +7,7 @@ import java.util.Locale
  * A URL the player can open, and what is expected to come back out of it.
  *
  * [headers] travel with the fetch because some sources bind the stream URL to
- * the request that asks for it — see the User-Agent dance in
- * [StreamResolver][com.music.bitchord.data.innertube.StreamResolver]. Sources
- * that don't care leave it empty.
+ * the request that asks for it. Sources that don't care leave it empty.
  */
 data class SourceStream(
     val url: String,
@@ -22,34 +20,22 @@ data class SourceStream(
      * Playing it is the right call — a track that plays at 128kbps beats a
      * track that doesn't play — but it is worth knowing, because the reason is
      * usually a catalogue that was slow rather than a catalogue that was
-     * missing, and the same question asked again during playback gets a better
-     * answer often enough to be worth asking. See
-     * [QualityUpgrade][com.music.bitchord.playback.QualityUpgrade].
+     * missing.
      */
     val belowRequest: Boolean = false,
     /**
      * How long the catalogue says this recording is, when it says.
      *
-     * Carried so that a stream found for a track that is *already playing* can
-     * be checked against the length the decoder reports before it is cut in —
-     * see [QualityUpgrade][com.music.bitchord.playback.QualityUpgrade.lookAgain].
-     * The match that produced this stream was made on a duration claimed by
-     * whoever queued the track, which is not the same evidence: measured here,
-     * a 163s track was matched to a 189s cut of the same song under the same
-     * title, and the only place that was catchable before the audio broke was
-     * against the runtime being played.
+     * Carried so a caller weighing this stream against another copy of the
+     * same recording can tell a different cut apart: measured here, a 163s
+     * track was matched to a 189s cut of the same song under the same title.
      */
     val durationSec: Int? = null,
     /**
      * Which [MusicSource.configId] this came from, when the caller knows.
      *
      * Set by [SourceResolver] once a source has actually answered — never by a
-     * source itself, since it has no reason to know its own id. Kept so a
-     * second look during playback (see
-     * [QualityUpgrade][com.music.bitchord.playback.QualityUpgrade]) can leave
-     * the source already serving the track out of the search: asking it again
-     * for the same recording at the same tier is deterministic and only ever
-     * reproduces the stream already playing.
+     * source itself, since it has no reason to know its own id.
      */
     val sourceConfigId: String? = null,
 )

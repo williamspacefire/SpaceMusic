@@ -347,14 +347,12 @@
     <string name="saved_to_bitchord_folder">บันทึกลง Music/BitChord แล้ว</string>
     <string name="nothing_downloading">ไม่มีการดาวน์โหลด</string>
     <string name="nothing_to_explore">ยังไม่มีอะไรให้สำรวจตอนนี้</string>
-    <string name="no_youtube_music_results">ไม่มีผลลัพธ์จาก YouTube Music</string>
     <string name="library_empty">ยังไม่มีอะไรในคลังเพลงของคุณ</string>
     <string name="history_empty">ยังไม่มีการเล่นเพลง</string>
     <string name="no_results">ไม่มีผลลัพธ์</string>
     <string name="downloaded_playlist_empty">ไม่มีเพลงจากเพลย์ลิสต์นี้เหลืออยู่ในอุปกรณ์นี้</string>
     <string name="no_local_audio_found">ไม่พบไฟล์เสียงในอุปกรณ์นี้</string>
     <string name="no_internet_connection">ไม่มีการเชื่อมต่ออินเทอร์เน็ต</string>
-    <string name="youtube_request_rejected">YouTube Music ปฏิเสธคำขอ ลองลงชื่อเข้าใช้อีกครั้ง</string>
     <string name="something_went_wrong">เกิดข้อผิดพลาดบางอย่าง</string>
     <string name="unknown_artist">ศิลปินที่ไม่ทราบชื่อ</string>
     <plurals name="downloads_failed_count">
@@ -838,7 +836,6 @@
 
     <string name="source_skipped_by_quality">Not used on %1$s · quality is set to %2$s</string>
 
-    <string name="upgrade_quality">Upgrade quality</string>
 
     <string name="dolby_atmos">Dolby Atmos</string>
 
@@ -1220,7 +1217,6 @@
     <string name="shelf_from_the_community">From the community</string>
 
 
-    <string name="shelf_youtube_charts">YouTube Charts</string>
 
 
     <string name="shelf_trending">Trending</string>

@@ -123,12 +123,12 @@ internal fun shareTimeline(lines: List<LyricsShareLine>): ShareTimeline? {
  * Canvas or Apple's motion artwork, cropped to the frame, blurred and dimmed a
  * little so white type stays legible — or else the player's backdrop, still.
  *
- * When the lines are synced the video is the song itself: the stretch of the
- * track the lines are sung over is cut from the song's YouTube Opus — see
- * [shareOpusFor] — and [painter] is asked for the card with each line lit as
- * the vocal reaches it; the cover loops underneath for as long as that takes.
- * If no Opus can be had the same video is made silent, and unsynced lyrics
- * get the card as it is, held for [MIN_LENGTH_MS].
+ * When the lines are synced and the song is a library track, the video is the
+ * song itself: the stretch the lines are sung over is cut from the server's
+ * own file — see [shareOpusFor] — and [painter] is asked for the card with
+ * each line lit as the vocal reaches it; the cover loops underneath for as
+ * long as that takes. Anything else exports the same video silent, and unsynced
+ * lyrics get the card as it is, held for [MIN_LENGTH_MS].
  *
  * Returns the file in the share folder, or null when nothing could be exported.
  */
@@ -170,7 +170,7 @@ internal suspend fun exportLyricsVideo(
         listOfNotNull(it.portraitUrl.takeIf { portrait }, it.url, it.fallbackUrl).distinct()
     }
 
-    // Looked up once: for an addon or JioSaavn row it is a YouTube search.
+    // A library track only: everything else exports silent.
     val opus = timeline?.let { shareOpusFor(context, request.song) }?.let { (factory, uri) ->
         ShareAudio(factory, uri, timeline)
     }
@@ -299,72 +299,37 @@ private object SongAudio
 private class ShareAudio(val factory: DataSource.Factory, val uri: Uri, val timeline: ShareTimeline)
 
 /**
- * The song's YouTube Opus, whatever it is playing from right now.
+ * The song's audio, as the share cuts it: the listener's own server's file for
+ * a library track, read whole to a file first.
  *
- * A share is cut from the same rendition every time — the Opus YouTube serves
- * and the player fetches first — rather than from whichever stream playback
- * settled on: Direct Source Stream's addon file, JioSaavn, a lossless upgrade.
- * A YouTube track reads its own; an addon or JioSaavn row (and a file on the
- * device) is matched to its YouTube recording first, the way Automix's analysis
- * is, and has no audio when nothing matches. See [AudioCache.opusShareSource].
+ * A share with sound is a library share. Everything else — an addon row, a
+ * file on the device — exports silent: cutting another service's copy of the
+ * song into a video made from the listener's card was never the trade.
  */
 private suspend fun shareOpusFor(context: Context, song: Song): Pair<DataSource.Factory, Uri>? {
-    // A track of the listener's own library is cut from the listener's own
-    // server, as it is played from. Matching it on YouTube first — the way
-    // every other non-YouTube row is read — fetched YouTube's audio for a
-    // file the listener owns, under a read the YouTube switch let through.
-    if (SubsonicRepository.owns(song.videoId)) {
-        // Read whole, to a file, before the export: the transformer cuts the
-        // audio by seeking, and a stream over HTTP gave it nothing to seek
-        // (and, through redirects, sometimes nothing at all) — the video came
-        // out silent. A local MP3 is seekable, and the download is the same
-        // request playback makes, a few megabytes made once per export.
-        val url = SubsonicRepository.shareStreamUrl(song.videoId) ?: return null
-        val file = File(File(context.cacheDir, SHARE_FOLDER), SHARE_AUDIO_FILE_NAME)
-        val ok = withContext(Dispatchers.IO) {
-            runCatching {
-                val response = Http.client.newCall(Request.Builder().url(url).build()).execute()
-                response.use { delivered ->
-                    check(delivered.isSuccessful) { "HTTP ${delivered.code}" }
-                    delivered.body?.byteStream()?.use { input ->
-                        file.outputStream().use { output -> input.copyTo(output) }
-                    } ?: error("empty body")
-                }
-                file.length() > 0
-            }.getOrDefault(false)
-        }
-        if (!ok) return null
-        return FileDataSource.Factory() to Uri.fromFile(file)
+    if (!SubsonicRepository.owns(song.videoId)) return null
+    // Read whole, to a file, before the export: the transformer cuts the
+    // audio by seeking, and a stream over HTTP gave it nothing to seek
+    // (and, through redirects, sometimes nothing at all) — the video came
+    // out silent. A local MP3 is seekable, and the download is the same
+    // request playback makes, a few megabytes made once per export.
+    val url = SubsonicRepository.shareStreamUrl(song.videoId) ?: return null
+    val file = File(File(context.cacheDir, SHARE_FOLDER), SHARE_AUDIO_FILE_NAME)
+    val ok = withContext(Dispatchers.IO) {
+        runCatching {
+            val response = Http.client.newCall(Request.Builder().url(url).build()).execute()
+            response.use { delivered ->
+                check(delivered.isSuccessful) { "HTTP ${delivered.code}" }
+                delivered.body?.byteStream()?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("empty body")
+            }
+            file.length() > 0
+        }.getOrDefault(false)
     }
-    val id = youTubeIdOf(song) ?: return null
-    return AudioCache.opusShareSource(id)
+    if (!ok) return null
+    return FileDataSource.Factory() to Uri.fromFile(file)
 }
-
-private suspend fun youTubeIdOf(song: Song): String? {
-    val key = song.videoId
-    if (key.isBlank()) return null
-    val local = key.startsWith("content://") || key.startsWith("file://")
-    if (!local && SourceRegistry.parseTrackKey(key) == null) return key
-    youTubeMatches[key]?.let { return it }
-    val target = TrackMatcher.targetOf(song).copy(isVideo = false)
-    if (target.title.isBlank()) return null
-    return withContext(Dispatchers.IO) {
-        for (query in TrackMatcher.queries(target)) {
-            val candidates = runCatching { YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull() }
-                .getOrNull()
-                ?.filterIsInstance<SearchResult.Track>()
-                ?.map { it.song }
-                .orEmpty()
-            val match = TrackMatcher.best(candidates, target) ?: continue
-            youTubeMatches[key] = match.videoId
-            return@withContext match.videoId
-        }
-        null
-    }
-}
-
-/** Addon and JioSaavn rows already matched to YouTube, so a second export doesn't search again. */
-private val youTubeMatches = ConcurrentHashMap<String, String>()
 
 /** The clip's length, read off a muted player that is released straight after. */
 @androidx.annotation.OptIn(UnstableApi::class)

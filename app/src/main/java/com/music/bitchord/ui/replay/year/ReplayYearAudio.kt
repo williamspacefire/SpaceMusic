@@ -33,9 +33,7 @@ import java.io.File
  * The clips must leave no trace. Through the main player they would land in the
  * queue and the history, count towards next year's Replay, scrobble, start
  * Automix analysing them and put each one in the notification. So the clips are
- * read straight off the same cache the lyrics share video cuts its audio from
- * ([AudioCache.opusShareSource]) into two players of their own that nothing else
- * knows about.
+ * read into two players of their own that nothing else knows about.
  *
  * ## Why two players
  *
@@ -88,10 +86,9 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
     }
 
     /**
-     * [song]'s audio from [startMs], or null when there is none to read: a row
-     * from an addon with neither a library source nor a YouTube recording to
-     * cut from, and the cache can't open anything before the player service
-     * has set it up.
+     * [song]'s audio from [startMs], or null when there is none to read: a
+     * device file plays as it is, a library track reads its own server, and
+     * any other row has no copy to cut from.
      *
      * A library track reads its own server, the way it is played from: the
      * server's MP3 rendition downloaded whole to a clip file first, because
@@ -114,11 +111,7 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
                 DefaultMediaSourceFactory(context).createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
             }
         }
-        if (!BestParts.isYouTubeId(id)) return null
-        val (factory, uri) = AudioCache.opusShareSource(id) ?: return null
-        return Clip(key, startMs) {
-            DefaultMediaSourceFactory(factory).createMediaSource(MediaItem.fromUri(uri))
-        }
+        return null
     }
 
     /**

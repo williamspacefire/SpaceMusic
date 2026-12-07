@@ -47,11 +47,10 @@ class AddonSource(
      * Rows this addon has recently handed over, by their own track id.
      *
      * Two things need them after the fact and neither is reachable from a bare
-     * id. The first is the duration the catalogue claimed, which
-     * [QualityUpgrade][com.music.bitchord.playback.QualityUpgrade] checks a
-     * substitute against before cutting it into a track already playing — a
-     * match on title and artist alone has put a 189s cut under a 163s
-     * recording before. The second is the row's own `streamURL`, which the
+     * id. The first is the duration the catalogue claimed, which the strict
+     * cross-source match weighs candidates against — a match on title and
+     * artist alone has put a 189s cut under a 163s recording before. The
+     * second is the row's own `streamURL`, which the
      * spec allows in place of a `/stream` answer and which is the only thing
      * left to try when that endpoint has nothing.
      *

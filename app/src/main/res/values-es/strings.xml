@@ -342,14 +342,12 @@
     <string name="saved_to_bitchord_folder">Guardada en Music/BitChord</string>
     <string name="nothing_downloading">No hay descargas activas</string>
     <string name="nothing_to_explore">No hay nada para explorar ahora</string>
-    <string name="no_youtube_music_results">No hay resultados de YouTube Music</string>
     <string name="library_empty">Tu biblioteca todavía está vacía</string>
     <string name="history_empty">Todavía no has reproducido nada</string>
     <string name="no_results">No hay resultados</string>
     <string name="downloaded_playlist_empty">Ya no queda ninguna canción de esta playlist en el dispositivo</string>
     <string name="no_local_audio_found">No se encontraron archivos de audio en este dispositivo</string>
     <string name="no_internet_connection">Sin conexión a Internet</string>
-    <string name="youtube_request_rejected">YouTube Music rechazó la solicitud. Intenta iniciar sesión de nuevo.</string>
     <string name="something_went_wrong">Algo salió mal</string>
     <string name="unknown_artist">Artista desconocido</string>
     <plurals name="downloads_failed_count">
@@ -943,7 +941,6 @@
 
     <string name="shelf_workout">Entrenamiento</string>
 
-    <string name="shelf_youtube_charts">Listas de YouTube</string>
 
     <string name="subscriptions">Suscripciones</string>
 
@@ -963,7 +960,6 @@
     <string name="source_unrecognised">BitChord no pudo reconocer ese enlace</string>
 
 
-    <string name="upgrade_quality">Mejorar calidad</string>
 
     <string name="sort_date_added_toggle">Fecha añadida</string>
 

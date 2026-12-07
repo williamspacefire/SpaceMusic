@@ -324,14 +324,12 @@
     <string name="saved_to_bitchord_folder">Disimpan ke Music/BitChord</string>
     <string name="nothing_downloading">Tidak ada yang sedang diunduh</string>
     <string name="nothing_to_explore">Belum ada yang bisa dijelajahi saat ini</string>
-    <string name="no_youtube_music_results">Tidak ada hasil dari YouTube Music</string>
     <string name="library_empty">Belum ada apa pun di perpustakaan Anda</string>
     <string name="history_empty">Belum ada yang diputar</string>
     <string name="no_results">Tidak ada hasil</string>
     <string name="downloaded_playlist_empty">Tidak ada lagi dari playlist ini yang tersimpan di perangkat ini</string>
     <string name="no_local_audio_found">Tidak ada file audio yang ditemukan di perangkat ini</string>
     <string name="no_internet_connection">Tidak ada koneksi internet</string>
-    <string name="youtube_request_rejected">YouTube Music menolak permintaan ini. Coba masuk lagi.</string>
     <string name="something_went_wrong">Terjadi kesalahan</string>
     <string name="unknown_artist">Artis tidak dikenal</string>
     <plurals name="downloads_failed_count">
@@ -969,7 +967,6 @@
 
     <string name="shelf_workout">Olahraga</string>
 
-    <string name="shelf_youtube_charts">Tangga Lagu YouTube</string>
 
     <string name="sort_date_added_oldest">Tanggal ditambahkan (terlama lebih dulu)</string>
 
@@ -997,7 +994,6 @@
 
 
 
-    <string name="upgrade_quality">Tingkatkan kualitas</string>
 
     <string name="use_this_channel">Gunakan channel ini</string>
 

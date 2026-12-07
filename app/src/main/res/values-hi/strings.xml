@@ -329,14 +329,12 @@
     <string name="saved_to_bitchord_folder">Music/BitChord में सेव किया गया</string>
     <string name="nothing_downloading">कुछ भी डाउनलोड नहीं हो रहा</string>
     <string name="nothing_to_explore">अभी एक्सप्लोर करने के लिए कुछ नहीं है</string>
-    <string name="no_youtube_music_results">YouTube Music से कोई नतीजे नहीं मिले</string>
     <string name="library_empty">आपकी लाइब्रेरी में अभी कुछ नहीं है</string>
     <string name="history_empty">अभी तक कुछ नहीं चलाया गया</string>
     <string name="no_results">कोई नतीजे नहीं मिले</string>
     <string name="downloaded_playlist_empty">इस प्लेलिस्ट का कुछ भी इस डिवाइस पर मौजूद नहीं है</string>
     <string name="no_local_audio_found">इस डिवाइस पर कोई ऑडियो फ़ाइल नहीं मिली</string>
     <string name="no_internet_connection">इंटरनेट कनेक्शन नहीं है</string>
-    <string name="youtube_request_rejected">YouTube Music ने अनुरोध अस्वीकार कर दिया। फिर से साइन इन करने की कोशिश करें।</string>
     <string name="something_went_wrong">कुछ गड़बड़ हो गई</string>
     <string name="unknown_artist">अज्ञात कलाकार</string>
     <plurals name="downloads_failed_count">
@@ -990,7 +988,6 @@
 
     <string name="shelf_workout">वर्कआउट</string>
 
-    <string name="shelf_youtube_charts">YouTube चार्ट्स</string>
 
     <string name="sort_date_added_oldest">जोड़े जाने की तारीख (पुराने पहले)</string>
 
@@ -1018,7 +1015,6 @@
 
 
 
-    <string name="upgrade_quality">गुणवत्ता सुधारें</string>
 
     <string name="use_this_channel">इस चैनल का उपयोग करें</string>
 

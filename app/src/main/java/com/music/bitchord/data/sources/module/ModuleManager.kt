@@ -429,7 +429,7 @@ class ModuleManager {
          * certain a reused URL still works, and long enough to cover what
          * actually repeats — the two candidates one match tries in turn, and
          * the second look arriving at the same track moments later. The same
-         * trade [StreamChoice][com.music.bitchord.playback.StreamChoice] makes,
+         * trade the cache's key factory makes,
          * with a wider margin because nothing here can tell whether the bytes
          * behind the URL were ever successfully read.
          */

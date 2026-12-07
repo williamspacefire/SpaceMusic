@@ -85,11 +85,6 @@ object BestParts {
         }
     }
 
-    /** Whether [id] is a YouTube video id rather than a file or an addon's key. */
-    fun isYouTubeId(id: String): Boolean = YOUTUBE_ID.matches(id)
-
-    private val YOUTUBE_ID = Regex("[A-Za-z0-9_-]{11}")
-
     private const val TAG = "BitChordBestPart"
     private const val LYRICS_TIMEOUT_MS = 6_000L
 }

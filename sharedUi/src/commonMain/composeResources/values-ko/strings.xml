@@ -191,10 +191,8 @@
     <string name="shelf_top_tunes_right_now">현재 인기 음악</string>
     <string name="shelf_trending">인기 급상승</string>
     <string name="shelf_trending_community_playlists">인기 급상승 커뮤니티 재생목록</string>
-    <string name="shelf_youtube_charts">YouTube 차트</string>
     <string name="show_all">모두 보기</string>
     <string name="sign_in">로그인</string>
-    <string name="sign_in_youtube_music">YouTube Music에 로그인</string>
     <string name="subscriptions">구독</string>
     <string name="your_replay">내 리플레이</string>
     <string name="your_listening_experience">내 감상 경험</string>

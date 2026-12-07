@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicLong
  * app makes — [Innertube]'s player/browse calls, NewPipe's own signature and
  * `next`-endpoint fetches, [ChunkedDataSource][com.music.bitchord.playback.ChunkedDataSource]
  * and [AudioCache][com.music.bitchord.playback.AudioCache]'s multi-megabyte
- * chunk downloads, and every [StreamResolver] probe — funnels through this
+ * chunk downloads — funnels through this
  * transport, and OkHttp's stock [Dispatcher] allows only 5 requests in
  * flight to a single host at a time. A track streaming while its successor
  * pre-caches is two or three of those requests already; a resolve running
@@ -48,10 +48,9 @@ object Http {
     // usage (issue #48): every request funnels through this one client, so
     // a network interceptor here sees every byte the app receives,
     // regardless of which subsystem asked for it. Categorised by host —
-    // googlevideo.com is YouTube's own audio bytes (and StreamResolver's
-    // probes, distinguishable by their small actual read against a 2MB
-    // Range ask), a canvas provider's CDN is motion artwork, youtube.com /
-    // youtubei is API/extraction traffic. Grep logcat for "BCDataUsage"
+    // a source's CDN is audio, a canvas provider's CDN is motion artwork,
+    // youtube.com / youtubei is catalogue/API traffic. Grep logcat for
+    // "BCDataUsage"
     // during a play session; each line is one response with its actual
     // transferred bytes and the running total for its host.
     //

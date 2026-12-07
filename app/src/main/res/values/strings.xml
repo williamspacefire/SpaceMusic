@@ -30,7 +30,6 @@
     <string name="downloads">Downloads</string>
     <string name="downloaded_songs">Downloaded songs</string>
     <string name="local_music">Local Music</string>
-    <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_server" translatable="false">Server</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_now">Sync now</string>
@@ -219,7 +218,6 @@
     <string name="download_quality">Download quality</string>
     <string name="download_wifi_only">Download over Wi-Fi only</string>
     <string name="converting_to_audio">Converting to audio…</string>
-    <string name="upgrade_quality">Upgrade quality</string>
     <string name="dolby_atmos">Dolby Atmos</string>
     <string name="dolby_atmos_subtitle">Play the more immersive, surround version of a song when there is one.</string>
     <string name="dolby_atmos_unavailable">This device can\'t play Atmos, so these songs play in their usual version</string>
@@ -598,14 +596,12 @@
     <string name="saved_to_bitchord_folder">Saved to Music/BitChord</string>
     <string name="nothing_downloading">Nothing downloading</string>
     <string name="nothing_to_explore">Nothing to explore right now</string>
-    <string name="no_youtube_music_results">No results from YouTube Music</string>
     <string name="library_empty">Nothing in your library yet</string>
     <string name="history_empty">Nothing played yet</string>
     <string name="no_results">No results</string>
     <string name="downloaded_playlist_empty">Nothing from this playlist remains on this device</string>
     <string name="no_local_audio_found">No audio files found on this device</string>
     <string name="no_internet_connection">No internet connection</string>
-    <string name="youtube_request_rejected">YouTube Music rejected the request. Try signing in again.</string>
     <string name="something_went_wrong">Something went wrong</string>
     <string name="unknown_artist">Unknown artist</string>
     <plurals name="downloads_failed_count">
@@ -1239,7 +1235,6 @@
 
     <string name="shelf_from_the_community">From the community</string>
 
-    <string name="shelf_youtube_charts">YouTube Charts</string>
 
     <string name="shelf_trending">Trending</string>
 

@@ -56,7 +56,7 @@ object LocaleTags {
         }
     }
 
-    /** Geo for Innertube context gl + InnerTubeX locale. */
+    /** Geo for the Innertube context's `gl`. */
     fun ytGl(appTag: String): String {
         return when (normalizeAppTag(appTag)) {
             ZH_HANT -> "TW"

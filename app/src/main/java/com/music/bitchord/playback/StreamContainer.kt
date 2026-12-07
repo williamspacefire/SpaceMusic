@@ -15,8 +15,8 @@ import java.util.Locale
  * `HlsMediaSource`. What it will not do is work out which of those to build
  * after the fact: `DefaultMediaSourceFactory` chooses off the [MediaItem]
  * before a byte is fetched, and this app's playback URIs are
- * `bitchord://watch?v=…` and `bitchord://source?…`. Neither carries an
- * extension to infer from, so the choice defaults to a progressive source — and
+ * `bitchord://source?…`. That carries no extension to infer from, so the
+ * choice defaults to a progressive source — and
  * a progressive source handed a manifest fails on the only error it can raise:
  * it offers the XML to every extractor it has and none of them can sniff it.
  *
@@ -27,17 +27,13 @@ import java.util.Locale
  *             sniff failures: [NoDeclaredBrand, NoDeclaredBrand]
  * ```
  *
- * That URL was not broken, which is the whole reason this exists. Sixteen
- * seconds later the identical URL — same signature, same expiry — played as
- * Dolby Atmos, because it arrived through [QualityUpgrade]'s swap, the one path
- * that declared the type. The failure above was read as a dead stream instead:
- * the track was struck off substitution *and* off automatic upgrades for the
- * session, and only the player menu's "Upgrade quality" could clear that.
+ * That URL was not broken, which is the whole reason this exists: the failure
+ * above was read as a dead stream instead of as an undeclared manifest, and
+ * the track was written off for the session.
  *
- * So the question "what is on the end of this URL" gets one answer, asked in
- * three places — where an upgrade builds its item, where the live path decides
- * whether it may substitute at all, and where a track that failed anyway is put
- * back on its feet.
+ * So the question "what is on the end of this URL" gets one answer, asked
+ * where an item is (re)built and where a track that failed is put back on its
+ * feet.
  *
  * Judged on the extension, deliberately, and not on what the module said the
  * codec was: `format: "flac"` describes the audio inside and says nothing about
@@ -58,10 +54,10 @@ object StreamContainer {
      * a DASH source.
      *
      * The marker changes only the app's virtual `bitchord://` URI. The resolver
-     * ignores it, and [AudioCache] keys YouTube tracks from `v`/`q` and source
-     * tracks from `s`/`t`, so it neither changes the real stream selected nor
-     * invents another cache rendition. Its sole job is to make Media3 construct
-     * the correctly typed source.
+     * ignores it, and [AudioCache] keys source tracks from `s`/`t`, so it
+     * neither changes the real stream selected nor invents another cache
+     * rendition. Its sole job is to make Media3 construct the correctly typed
+     * source.
      *
      * Kept as a string operation so this rule remains testable on the plain JVM
      * without Android's `Uri` implementation.
@@ -155,8 +151,8 @@ object StreamContainer {
 
     /** Records that [mediaId] is being served from [url]. */
     fun served(mediaId: String, url: String) {
-        // Bounded rather than pruned: nothing here is a promise the way
-        // [StreamChoice]'s entries are, so the cheap eviction is the right one.
+        // Bounded rather than pruned: nothing here is a promise, so the cheap
+        // eviction is the right one.
         if (serving.size >= MAX_REMEMBERED) serving.clear()
         serving[mediaId] = url
     }

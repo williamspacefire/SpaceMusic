@@ -13,7 +13,6 @@ import com.music.bitchord.BuildConfig
 import com.music.bitchord.auth.AuthStore
 import com.music.bitchord.data.scrobbling.ScrobbleRetry
 import com.music.bitchord.data.canvas.SpotifyToken
-import com.music.bitchord.data.innertube.StreamResolver
 import com.music.bitchord.data.lyrics.LyricsSource
 import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.playback.AutoMixVisualFeed
@@ -38,9 +37,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * of the connection in force; the switches on the Sources screen are the
  * user's standing choice. Storing the first in the second lost the second.
  *
- * [SourceKind.YOUTUBE] is permitted on every rung: it is what [maxKbps]
- * caps, and it is the only source that can answer at all when the ones
- * above it are skipped.
+ * Below Lossless the rungs budget what streams cost: the listener's own
+ * server is asked on every rung — it transcodes, so a lower ceiling is a
+ * bitrate to ask it for rather than a reason to take the library away — and
+ * the lossy catalogue stays on High, where a cheaper file is the point.
+ * Medium and Low are the server's rungs alone: an addon's search costs
+ * seconds regardless of what it answers, and nothing lossy but JioSaavn is
+ * left to put behind them.
  */
 fun AudioQuality.permits(kind: SourceKind): Boolean = when {
     this == AudioQuality.LOSSLESS -> true
@@ -53,7 +56,7 @@ fun AudioQuality.permits(kind: SourceKind): Boolean = when {
     // all of them before it answers, which is seconds spent to land on a
     // transcode JioSaavn already has at 320.
     this == AudioQuality.HIGH -> !kind.canServeLossless
-    else -> kind == SourceKind.YOUTUBE
+    else -> false
 }
 
 /**
@@ -105,15 +108,13 @@ enum class BitPerfectMode {
  * the figure that decides it is what one track costs, and the rung worth
  * defaulting to is the top one rather than the cheap one.
  *
- * The rungs themselves differ too. On the YouTube fallback path a download is
- * Opus-in-WebM (see
- * [StreamResolver.resolveForDownload][com.music.bitchord.data.innertube.StreamResolver.resolveForDownload]),
- * while configured sources can supply their own AAC or lossless copy. And
- * [LOSSLESS] has no streaming counterpart at all: it is the only rung that lets
- * a configured source's bit-exact file end up as a file on disk.
+ * The rungs themselves differ too. A configured source supplies its own AAC
+ * or lossless copy, filed under the extension its bytes name. And [LOSSLESS]
+ * is the only rung that lets a configured source's bit-exact file end up as a
+ * file on disk.
  */
 enum class DownloadQuality(
-    /** Ceiling for the YouTube Opus ladder. [Int.MAX_VALUE] means "whichever rung is best". */
+    /** Lossy ceiling. [Int.MAX_VALUE] means "whichever rung is best". */
     val maxKbps: Int,
     val label: String,
     val detail: String,

@@ -131,14 +131,6 @@ fun SongActionsMenu(
      */
     onRemoveFromHistory: (() -> Unit)? = null,
     showSleepTimer: Boolean = false,
-    /**
-     * Goes looking for a better copy of the track playing: offered for a
-     * player item known to be on YouTube's own stream, where the menu is the
-     * only place a search is asked for by hand.
-     */
-    onUpgradeQuality: (() -> Unit)? = null,
-    /** Keeps the upgrade row visible but untappable while its lookup is running. */
-    upgradeQualityInProgress: Boolean = false,
     onShare: (() -> Unit)? = null,
     /**
      * Copies what the app logged while starting this track. Null everywhere
@@ -205,21 +197,6 @@ fun SongActionsMenu(
                     IosMenuQuickAction(icon = SfIcons.Share, label = stringResource(R.string.share), onClick = it)
                 }
             }
-        }
-
-        // Leads the list whenever it's available: which recording is playing
-        // is the one question that has to be answered before any of the rows
-        // below mean anything — there is no point rating, queueing or
-        // downloading the wrong version of a song.
-        onUpgradeQuality?.let {
-            if (startsGroup()) IosMenuSeparator()
-            ActionRow(
-                icon = SfIcons.Upgrade,
-                label = stringResource(R.string.upgrade_quality),
-                accent = palette.accent,
-                enabled = !upgradeQualityInProgress,
-                onClick = it,
-            )
         }
 
         // The account's rows, or for a local file or download the offline

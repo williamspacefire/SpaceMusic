@@ -30,7 +30,6 @@
     <string name="downloads">다운로드</string>
     <string name="downloaded_songs">다운로드한 곡</string>
     <string name="local_music">로컬 음악</string>
-    <string name="search_source_youtube" translatable="false">YouTube</string>
     <string name="search_source_addons">애드온</string>
     <string name="search_addons_none">켜진 애드온이 없습니다. 설정 → 소스에서 하나 켜세요.</string>
     <string name="audio_files_on_device">기기의 오디오 파일</string>
@@ -183,7 +182,6 @@
     <string name="download_quality">다운로드 품질</string>
     <string name="download_wifi_only">Wi-Fi에서만 다운로드</string>
     <string name="converting_to_audio">오디오로 변환 중…</string>
-    <string name="upgrade_quality">품질 향상</string>
     <string name="dolby_atmos">Dolby Atmos</string>
     <string name="dolby_atmos_subtitle">더 몰입감 있고 입체적인 음원이 있다면 우선 재생합니다.</string>
     <string name="dolby_atmos_unavailable">이 기기에서는 Atmos를 재생할 수 없으므로, 해당 곡들은 일반 버전으로 재생됩니다</string>
@@ -522,14 +520,12 @@
     <string name="saved_to_bitchord_folder">Music/BitChord에 저장 완료</string>
     <string name="nothing_downloading">다운로드 중인 항목 없음</string>
     <string name="nothing_to_explore">지금은 탐색할 항목 없음</string>
-    <string name="no_youtube_music_results">YouTube Music 내 결과 없음</string>
     <string name="library_empty">아직 라이브러리에 아무것도 없음</string>
     <string name="history_empty">아직 재생한 항목 없음</string>
     <string name="no_results">결과 없음</string>
     <string name="downloaded_playlist_empty">이 재생목록의 음악 중 기기에 남은 것이 없음</string>
     <string name="no_local_audio_found">이 기기에서 오디오 파일을 찾을 수 없음</string>
     <string name="no_internet_connection">인터넷 연결 없음</string>
-    <string name="youtube_request_rejected">YouTube Music에서 요청을 거부했습니다. 로그인을 다시 시도해 보세요.</string>
     <string name="something_went_wrong">문제가 발생했습니다</string>
     <string name="unknown_artist">알 수 없는 아티스트</string>
     <plurals name="downloads_failed_count">
@@ -1118,7 +1114,6 @@
 
     <string name="shelf_from_the_community">커뮤니티 제공</string>
 
-    <string name="shelf_youtube_charts">YouTube 차트</string>
 
     <string name="shelf_trending">인기 급상승</string>
 
