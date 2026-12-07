@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit
  */
 object ScrobbleRetry {
     private const val TAG = "ScrobbleRetry"
-    private const val PREFS_NAME = "bitchord_scrobble_outbox"
+    private const val PREFS_NAME = "spacemusic_scrobble_outbox"
     private const val PREF_KEY = "pending"
     private const val WORK_NAME = "scrobble-outbox"
     private const val RETRY_BACKOFF_SECONDS = 30L
@@ -52,7 +52,7 @@ object ScrobbleRetry {
     @Volatile
     private var appContext: Context? = null
 
-    /** Called once from [com.spacemusic.BitChordApplication]. */
+    /** Called once from [com.spacemusic.SpaceMusicApplication]. */
     fun install(context: Context) {
         appContext = context.applicationContext
         if (outbox == null) {

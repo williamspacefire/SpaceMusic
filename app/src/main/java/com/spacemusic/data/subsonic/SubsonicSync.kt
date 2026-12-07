@@ -37,7 +37,7 @@ import java.io.IOException
  */
 object SubsonicSync {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     sealed interface State {

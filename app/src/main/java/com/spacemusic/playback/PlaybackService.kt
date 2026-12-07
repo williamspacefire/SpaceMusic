@@ -209,12 +209,12 @@ private val BOUNDED_CONTINUATION_RETRIES_MS = longArrayOf(2_000L, 5_000L, 15_000
 /** Session command used by album/playlist playback to install a bounded context. */
 const val ACTION_START_BOUNDED_CONTEXT = "com.spacemusic.action.START_BOUNDED_CONTEXT"
 const val ACTION_CLEAR_BOUNDED_CONTEXT = "com.spacemusic.action.CLEAR_BOUNDED_CONTEXT"
-const val EXTRA_BOUNDED_CONTEXT_SONGS = "bitchord.boundedContext.songs"
-const val EXTRA_BOUNDED_CONTEXT_START_INDEX = "bitchord.boundedContext.startIndex"
-const val EXTRA_BOUNDED_CONTEXT_SOURCE_TITLE = "bitchord.boundedContext.sourceTitle"
-const val EXTRA_BOUNDED_CONTEXT_SOURCE_TYPE = "bitchord.boundedContext.sourceType"
-const val EXTRA_BOUNDED_CONTEXT_SOURCE_ID = "bitchord.boundedContext.sourceId"
-const val EXTRA_BOUNDED_CONTEXT_CONTINUATION = "bitchord.boundedContext.continuation"
+const val EXTRA_BOUNDED_CONTEXT_SONGS = "spacemusic.boundedContext.songs"
+const val EXTRA_BOUNDED_CONTEXT_START_INDEX = "spacemusic.boundedContext.startIndex"
+const val EXTRA_BOUNDED_CONTEXT_SOURCE_TITLE = "spacemusic.boundedContext.sourceTitle"
+const val EXTRA_BOUNDED_CONTEXT_SOURCE_TYPE = "spacemusic.boundedContext.sourceType"
+const val EXTRA_BOUNDED_CONTEXT_SOURCE_ID = "spacemusic.boundedContext.sourceId"
+const val EXTRA_BOUNDED_CONTEXT_CONTINUATION = "spacemusic.boundedContext.continuation"
 
 /** Session command used by the media notification's and the 4×1 widget's Favorite button. */
 const val ACTION_TOGGLE_FAVORITE = "com.spacemusic.action.TOGGLE_FAVORITE"
@@ -237,13 +237,13 @@ const val ACTION_COMMIT_RADIO_QUEUE = "com.spacemusic.action.COMMIT_RADIO_QUEUE"
  * hears about the reorder once, when the row is dropped, not mid-drag.
  */
 const val ACTION_QUEUE_DRAG = "com.spacemusic.action.QUEUE_DRAG"
-const val EXTRA_QUEUE_DRAG_ACTIVE = "bitchord.queueDrag.active"
+const val EXTRA_QUEUE_DRAG_ACTIVE = "spacemusic.queueDrag.active"
 
 /** Move an existing queue occurrence without resolving or copying its media source. */
 const val ACTION_QUEUE_MOVE_TO_USER = "com.spacemusic.action.QUEUE_MOVE_TO_USER"
-const val EXTRA_QUEUE_MOVE_INDEX = "bitchord.queueMove.index"
-const val EXTRA_QUEUE_MOVE_ENTRY = "bitchord.queueMove.entry"
-const val EXTRA_QUEUE_MOVE_MEDIA = "bitchord.queueMove.media"
+const val EXTRA_QUEUE_MOVE_INDEX = "spacemusic.queueMove.index"
+const val EXTRA_QUEUE_MOVE_ENTRY = "spacemusic.queueMove.entry"
+const val EXTRA_QUEUE_MOVE_MEDIA = "spacemusic.queueMove.media"
 
 /**
  * Play a history row again from the queue screen, keeping later history as
@@ -264,7 +264,7 @@ private fun Song.canStartStation(): Boolean =
  * notification, lockscreen/Bluetooth controls, and Android Auto surface for
  * free; UI processes attach with a MediaController.
  *
- * Queue items carry a `bitchord://source?...` URI. The actual stream
+ * Queue items carry a `spacemusic://source?...` URI. The actual stream
  * URL is resolved lazily by [ResolvingDataSource] the moment ExoPlayer opens
  * the item — stream URLs expire after a few hours, so resolving at play time
  * (on Media3's loader thread, hence runBlocking is safe) keeps queues valid.
@@ -724,7 +724,7 @@ class PlaybackService : MediaLibraryService() {
             if (isPlaying) {
                 trackSelectedAt?.let {
                     TrackLog.d(
-                        "BitChord",
+                        "SpaceMusic",
                         "TIMING first audio: ${SystemClock.elapsedRealtime() - it}ms since track selected",
                         about = exoPlayer.currentMediaItem?.mediaId,
                     )
@@ -1182,7 +1182,7 @@ class PlaybackService : MediaLibraryService() {
                 lastFrames = frames
                 val positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
                 TrackLog.w(
-                    "BitChord",
+                    "SpaceMusic",
                     "audio sink stalled while playing at ${positionMs}ms — " +
                         if (triedRebuild) "rebuilding the players" else "seeking to revive it",
                     about = audibleMediaId,
@@ -1245,7 +1245,7 @@ class PlaybackService : MediaLibraryService() {
                     val cachedKey = AudioCache.cacheKeyOf(dataSpec.uri)
                     if (AudioCache.hasCompleteEntry(cachedKey)) {
                         TrackLog.d(
-                            "BitChord",
+                            "SpaceMusic",
                             "cache hit for $cachedKey — playing from disk",
                             about = mediaIdIn(dataSpec.uri),
                         )
@@ -1299,7 +1299,7 @@ class PlaybackService : MediaLibraryService() {
             // is made in one place for every branch of it, and made from what
             // the resolver *returned* rather than from what each branch meant
             // to return. Nothing above this line knows what is really on the
-            // end of a `bitchord://` URI and nothing below it knows which
+            // end of a `spacemusic://` URI and nothing below it knows which
             // track's bytes it is fetching; this is the seam where both are in
             // hand. See [StreamContainer].
             streamResolver.resolveDataSpec(dataSpec).also { resolved ->
@@ -1583,7 +1583,7 @@ class PlaybackService : MediaLibraryService() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w("BitChord", "AutoMix artwork prefetch failed", e)
+                Log.w("SpaceMusic", "AutoMix artwork prefetch failed", e)
             }
         }
     }
@@ -1773,7 +1773,7 @@ class PlaybackService : MediaLibraryService() {
                 limit = INITIAL_STATION_TRACKS,
             ).getOrElse {
                 TrackLog.w(
-                    "BitChord",
+                    "SpaceMusic",
                     "Android Auto station failed: ${it.message}",
                     about = seed.videoId,
                 )
@@ -2762,7 +2762,7 @@ class PlaybackService : MediaLibraryService() {
                 val result = loadAutoplayTracks(existing, seedSong, remaining)
                 val resolved = result.getOrElse {
                     TrackLog.w(
-                        "BitChord",
+                        "SpaceMusic",
                         "notification autoplay failed: ${it.message}",
                         about = current.videoId,
                     )
@@ -2786,7 +2786,7 @@ class PlaybackService : MediaLibraryService() {
                         val landed = topUpPartyAutoplay(current.videoId, resolved)
                         if (!landed) {
                             TrackLog.w(
-                                "BitChord",
+                                "SpaceMusic",
                                 "party did not take AutoPlay's tracks; releasing the seed to retry",
                                 about = current.videoId,
                             )
@@ -3016,7 +3016,7 @@ class PlaybackService : MediaLibraryService() {
             if (!SubsonicRepository.toggleStar(videoId, target == LikeStatus.LIKE)) {
                 LikeState.set(videoId, previous)
                 refreshCustomLayouts()
-                TrackLog.w("BitChord", "notification favorite failed: the server refused the star", about = videoId)
+                TrackLog.w("SpaceMusic", "notification favorite failed: the server refused the star", about = videoId)
             }
         }
     }
@@ -3349,7 +3349,7 @@ class PlaybackService : MediaLibraryService() {
         trackSelectedAt = if (alreadyAudible) null else SystemClock.elapsedRealtime()
         if (alreadyAudible) {
             TrackLog.d(
-                "BitChord",
+                "SpaceMusic",
                 "TIMING first audio: 0ms, the crossfade covered it",
                 about = mediaItem?.mediaId,
             )
@@ -3365,7 +3365,7 @@ class PlaybackService : MediaLibraryService() {
         // logcat stamps its lines with — see [TrackLog].
         mediaItem?.mediaId?.let(TrackLog::onTrackStarted)
         TrackLog.d(
-            "BitChord",
+            "SpaceMusic",
             "TIMING track selected: ${mediaItem?.mediaId} (reason=$reason)",
             about = mediaItem?.mediaId,
         )
@@ -3492,7 +3492,7 @@ class PlaybackService : MediaLibraryService() {
         val attempts = recoveries.getOrDefault(mediaId, 0) + 1
         recoveries[mediaId] = attempts
         TrackLog.w(
-            "BitChord",
+            "SpaceMusic",
             "playback failed for $mediaId at ${position}ms (${error.errorCodeName}), attempt $attempts",
             error,
             about = mediaId,
@@ -3552,7 +3552,7 @@ class PlaybackService : MediaLibraryService() {
         // player on in between.
         val neverStarted = audibleMediaId != mediaId
         if (givingUp) {
-            TrackLog.w("BitChord", "$mediaId has failed $attempts times; leaving it alone", about = mediaId)
+            TrackLog.w("SpaceMusic", "$mediaId has failed $attempts times; leaving it alone", about = mediaId)
         }
         // Whatever failed took its claimed format with it. The stream that
         // recovers is a different one and has not promised anything yet, so
@@ -3589,7 +3589,7 @@ class PlaybackService : MediaLibraryService() {
             withContext(Dispatchers.Main) {
                 val player = this@PlaybackService.player ?: return@withContext
                 if (player.currentMediaItem?.mediaId != mediaId) return@withContext
-                TrackLog.d("BitChord", "retrying $mediaId from ${position}ms")
+                TrackLog.d("SpaceMusic", "retrying $mediaId from ${position}ms")
                 // Claimed before the seek, so the transition it may fire is
                 // recognised as this retry rather than read as a fresh start and
                 // handed a fresh attempt budget.
@@ -3638,7 +3638,7 @@ class PlaybackService : MediaLibraryService() {
         val restreamed = item.toSong().copy(localUri = null, localPath = null).toMediaItem()
         if (restreamed.localConfiguration?.uri == uri) {
             TrackLog.w(
-                "BitChord",
+                "SpaceMusic",
                 "$mediaId is a local file that is gone and has no stream behind it",
                 about = mediaId,
             )
@@ -3646,7 +3646,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         TrackLog.w(
-            "BitChord",
+            "SpaceMusic",
             "$mediaId was downloaded but $uri is gone; streaming it instead",
             about = mediaId,
         )
@@ -3671,7 +3671,7 @@ class PlaybackService : MediaLibraryService() {
      * account of why one cannot be played that way and how it happens anyway.
      * The live path now declines to substitute one at all, but that is only the
      * source-matched half: a track queued from a module's own search
-     * results plays through `bitchord://source?…`, is resolved by that module
+     * results plays through `spacemusic://source?…`, is resolved by that module
      * and by nothing else, and has no YouTube copy to start on. For those there
      * is no choice to make in advance, and this is the only place that can see
      * what actually came back.
@@ -3715,7 +3715,7 @@ class PlaybackService : MediaLibraryService() {
         if (reopenedUri == playbackUri.toString()) return false
 
         TrackLog.w(
-            "BitChord",
+            "SpaceMusic",
             "$mediaId was served a manifest through a progressive source; reopening it as $mime",
             about = mediaId,
         )
@@ -3782,7 +3782,7 @@ class PlaybackService : MediaLibraryService() {
         if (!neverStarted) return null
         if (consecutiveErrorSkips >= MAX_CONSECUTIVE_SKIPS) {
             TrackLog.w(
-                "BitChord",
+                "SpaceMusic",
                 "$MAX_CONSECUTIVE_SKIPS tracks in a row failed to start; " +
                     "this is the queue or the connection, not the track — stopping here",
             )
@@ -3813,10 +3813,10 @@ class PlaybackService : MediaLibraryService() {
         val exoPlayer = player ?: return
         if (exoPlayer.currentMediaItem?.mediaId != mediaId) return
         if (!exoPlayer.hasNextMediaItem()) {
-            TrackLog.w("BitChord", "$reason — and nothing after it in the queue", about = mediaId)
+            TrackLog.w("SpaceMusic", "$reason — and nothing after it in the queue", about = mediaId)
             return
         }
-        TrackLog.w("BitChord", "$reason — skipping to the next track", about = mediaId)
+        TrackLog.w("SpaceMusic", "$reason — skipping to the next track", about = mediaId)
         exoPlayer.seekToNextMediaItem()
         // No play() here: an error does not clear playWhenReady, so prepare()
         // resumes exactly as far as the listener had asked for. Calling play()
@@ -4022,7 +4022,7 @@ class PlaybackService : MediaLibraryService() {
             return "Unknown"
         }
 
-        // 3. Virtual bitchord://source?s=... playback URI
+        // 3. Virtual spacemusic://source?s=... playback URI
         if (uri?.authority == "source") {
             val configId = uri.getQueryParameter("s")
             val name = configId?.let { SourceRegistry.config(it)?.displayName }
@@ -4515,7 +4515,7 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         TrackLog.d(
-            "BitChord",
+            "SpaceMusic",
             "quality ceiling now ${ceiling.name}; letting go of ${lost.joinToString { it.label }} " +
                 "except for ${keep.joinToString()}",
         )
@@ -4578,7 +4578,7 @@ class PlaybackService : MediaLibraryService() {
         if (remaining > DirectSourceGate.WINDOW_MS) return
         if (!DirectSourceGate.openNext(next.mediaId)) return
         TrackLog.d(
-            "BitChord",
+            "SpaceMusic",
             "direct window open: ${next.mediaId} with ${remaining}ms to the transition",
             about = next.mediaId,
         )
@@ -5641,7 +5641,7 @@ class PlaybackService : MediaLibraryService() {
                 activityName = AppSettings.discordActivityName.value,
                 audioQuality = audioQuality,
             ).onFailure {
-                TrackLog.d("BitChord", "Discord presence failed: ${it.message}", about = song.videoId)
+                TrackLog.d("SpaceMusic", "Discord presence failed: ${it.message}", about = song.videoId)
             }
         }
     }
@@ -7439,8 +7439,8 @@ class PlaybackService : MediaLibraryService() {
         /** Length of a FLAC STREAMINFO block, which the format fixes at 34 bytes. */
         const val STREAM_INFO_BYTES = 34
 
-        const val CHANNEL_ID = "bitchord_playback"
-        const val SESSION_ID = "BitChordPlayback"
+        const val CHANNEL_ID = "spacemusic_playback"
+        const val SESSION_ID = "SpaceMusicPlayback"
 
         /** How often played-seconds are sampled off the player. */
         const val PROGRESS_SAMPLE_MS = 5_000L

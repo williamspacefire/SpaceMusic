@@ -58,13 +58,13 @@ import kotlin.coroutines.coroutineContext
  * single-use, expire within hours, and differ between resolves of the same
  * track, so keying on them would cache every track afresh on every play.
  * Because [CacheDataSource] sits *outside* the resolving data source it sees
- * the original `bitchord://source?...` request, and a cache hit never resolves
+ * the original `spacemusic://source?...` request, and a cache hit never resolves
  * a URL at all.
  */
 @UnstableApi
 object AudioCache {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
 
     /**
      * The disk budget, straight from [AppSettings] — 512MB by default, roughly
@@ -384,7 +384,7 @@ object AudioCache {
      * The only record of provenance that outlives the process.
      */
     fun originOf(uri: Uri): Origin? {
-        if (!::cache.isInitialized || uri.scheme != "bitchord") return null
+        if (!::cache.isInitialized || uri.scheme != "spacemusic") return null
         val key = keyFactory.buildCacheKey(DataSpec(uri))
         return runCatching { cache.getContentMetadata(key).get(META_ORIGIN, null as String?) }
             .getOrNull()
@@ -548,7 +548,7 @@ object AudioCache {
         if (playedIds.size > MAX_NOTED_SONGS) playedIds.clear()
         playedIds += song.videoId
         noteSongs(listOf(song))
-        if (!::cache.isInitialized || uri?.scheme != "bitchord") return
+        if (!::cache.isInitialized || uri?.scheme != "spacemusic") return
         scope.launch {
             val key = keyFactory.buildCacheKey(DataSpec(uri))
             runCatching {
@@ -567,7 +567,7 @@ object AudioCache {
      * Tags the cache entry [spec] is filling with who is serving it.
      *
      * Called from the player's resolving data source, the one place where the
-     * `bitchord://` request and the real stream URL it resolved to are both in
+     * `spacemusic://` request and the real stream URL it resolved to are both in
      * hand — see PlaybackService. [CacheDataSource] has already put the cache
      * key it is writing under into [DataSpec.key], so the tag lands on exactly
      * the entry being filled, whichever rendition that is.
@@ -578,7 +578,7 @@ object AudioCache {
      */
     fun recordServed(spec: DataSpec, servedUrl: String) {
         if (!::cache.isInitialized) return
-        if (spec.uri.scheme != "bitchord") return
+        if (spec.uri.scheme != "spacemusic") return
         val mediaId = mediaIdIn(spec.uri) ?: return
         val key = spec.key ?: keyFactory.buildCacheKey(spec)
         val origin = originOf(spec.uri, mediaId, servedUrl)
@@ -848,7 +848,7 @@ object AudioCache {
         // No upstream factory, so anything not on disk fails rather than streams.
         val source = CacheDataSource.Factory().setCache(cache).createDataSource()
         val spec = DataSpec.Builder()
-            .setUri(Uri.parse("bitchord://cache"))
+            .setUri(Uri.parse("spacemusic://cache"))
             .setKey(copy.key)
             .setPosition(0)
             .setLength(copy.length)

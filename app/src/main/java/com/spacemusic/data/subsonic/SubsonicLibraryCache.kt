@@ -32,7 +32,7 @@ import java.io.File
  */
 object SubsonicLibraryCache {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
     private val json = Json { ignoreUnknownKeys = true }
 
     private lateinit var folder: File

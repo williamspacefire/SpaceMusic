@@ -103,7 +103,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
             }
             if (!manifest.isPlayable) {
                 val declared = manifest.resources.joinToString(", ")
-                throw AddonException("This addon declares $declared — BitChord needs search")
+                throw AddonException("This addon declares $declared — SpaceMusic needs search")
             }
             if (manifest.requiresBitChordAuth) authRequired = true
             manifest
@@ -283,7 +283,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
      *
      * Without it an addon holding an Atmos mix has no way to know it may serve
      * one, so it takes its default branch and sends stereo. That is the whole
-     * of why BitChord never heard Atmos from an addon: not a detection bug —
+     * of why SpaceMusic never heard Atmos from an addon: not a detection bug —
      * [AddonStream.isDolbyAtmos] reads every spelling an addon sends — but a
      * question that was never asked.
      *
@@ -427,7 +427,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
                         response.code == 404 -> throw AddonNotFound()
                         response.code >= 500 -> throw AddonUnavailable("HTTP ${response.code}")
                         response.code != 429 -> throw AddonException("HTTP ${response.code}")
-                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting BitChord")
+                        attempt >= MAX_RETRIES -> throw AddonUnavailable("This addon is rate limiting SpaceMusic")
                         else -> retryAfterMs(response.header("Retry-After"), attempt)
                     }
                 }
@@ -513,7 +513,7 @@ class AddonClient(rawBaseUrl: String, private val pickedQuality: String? = null)
     private fun keyOf(vararg parts: String) = parts.joinToString("|") { "${it.length}:$it" }
 
     companion object {
-        private const val TAG = "BitChord"
+        private const val TAG = "SpaceMusic"
 
         /** The tiers [AddonSource][com.spacemusic.data.sources.AddonSource] asks in. */
         const val TIER_LOSSLESS = "LOSSLESS"

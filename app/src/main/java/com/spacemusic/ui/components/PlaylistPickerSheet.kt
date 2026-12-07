@@ -73,7 +73,7 @@ import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.UserPlaylist
 import com.spacemusic.data.model.artworkAt
 import com.spacemusic.ui.components.thumbnailBorder
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -203,7 +203,7 @@ fun PlaylistPickerSheet(
                 )
 
                 ActionRow(
-                    icon = BitChordIcons.Plus,
+                    icon = SpaceMusicIcons.Plus,
                     label = stringResource(R.string.new_playlist),
                     onClick = { creating = true },
                 )

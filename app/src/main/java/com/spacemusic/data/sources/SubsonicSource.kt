@@ -8,7 +8,7 @@ import com.spacemusic.data.subsonic.SubsonicSongs
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-private const val TAG = "BitChord"
+private const val TAG = "SpaceMusic"
 /** What the server transcodes to under a ceiling — see [SubsonicClient.streamUrl]. */
 private const val TRANSCODED_CODEC = "mp3"
 

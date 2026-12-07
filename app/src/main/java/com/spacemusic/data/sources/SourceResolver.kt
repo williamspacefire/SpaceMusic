@@ -40,7 +40,7 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object SourceResolver {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
 
     /**
      * What to ask a source for, right now, from the connection's ceiling alone
@@ -120,7 +120,7 @@ object SourceResolver {
     }
 
     /**
-     * @param uri a `bitchord://source?...` URI as built by [SourceRegistry.trackUri].
+     * @param uri a `spacemusic://source?...` URI as built by [SourceRegistry.trackUri].
      * @return the stream, or null when nothing enabled could serve the track.
      */
     suspend fun resolve(uri: Uri): SourceStream? {

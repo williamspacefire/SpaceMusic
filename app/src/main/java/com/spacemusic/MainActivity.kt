@@ -297,7 +297,7 @@ import com.spacemusic.ui.components.LyricsSourcesDialog
 import com.spacemusic.ui.components.ServerEditorHost
 import com.spacemusic.ui.components.WebDavConflictAlert
 import com.spacemusic.ui.components.FieldConfig
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import androidx.media3.common.Player
 import com.spacemusic.data.model.TopPick
 import com.spacemusic.data.model.TopPickKind
@@ -360,7 +360,7 @@ import com.spacemusic.ui.replay.ReplayShareSheet
 import com.spacemusic.ui.replay.ReplayStories
 import com.spacemusic.ui.replay.ReplayStoryPage
 import com.spacemusic.ui.replay.rememberReplayState
-import com.spacemusic.ui.theme.BitChordTheme
+import com.spacemusic.ui.theme.SpaceMusicTheme
 import com.spacemusic.ui.theme.rememberArtworkPalette
 import com.spacemusic.data.canvas.AppleArtistArtRepository
 import com.spacemusic.data.canvas.keyColors
@@ -407,7 +407,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
-        // the request already standing by the time BitChordApp first reads it.
+        // the request already standing by the time SpaceMusicApp first reads it.
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         setContent {
@@ -426,9 +426,9 @@ class MainActivity : AppCompatActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.DARK -> true
             }
-            BitChordTheme(darkTheme = darkTheme, font = appFont) {
+            SpaceMusicTheme(darkTheme = darkTheme, font = appFont) {
                 // The glass surfaces sample this layer, and a layer records only
-                // what is drawn into it — which, for BitChord, is a page that
+                // what is drawn into it — which, for SpaceMusic, is a page that
                 // paints no background of its own. Everywhere a page is not
                 // showing artwork the recording is transparent, so the glass had
                 // nothing to blur there and you saw straight through it to the
@@ -461,7 +461,7 @@ class MainActivity : AppCompatActivity() {
                 // A measured constraint cannot be stale — it is the very width
                 // the split is about to be laid out in.
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    BitChordApp(
+                    SpaceMusicApp(
                         darkTheme = darkTheme,
                         windowWidth = maxWidth,
                         windowHeight = maxHeight,
@@ -521,7 +521,7 @@ class MainActivity : AppCompatActivity() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun BitChordApp(
+private fun SpaceMusicApp(
     darkTheme: Boolean,
     /** The width of the window this is laid out in — see the call site. */
     windowWidth: Dp,
@@ -1285,11 +1285,11 @@ private fun BitChordApp(
     val queueLabel = stringResource(R.string.queue)
     val tabs = remember(homeLabel, exploreLabel, radioLabel, libraryLabel, searchLabel) {
         listOf(
-            BottomTab(homeLabel, BitChordIcons.Home),
-            BottomTab(exploreLabel, BitChordIcons.TabExplore),
-            BottomTab(radioLabel, BitChordIcons.TabRadio),
-            BottomTab(libraryLabel, BitChordIcons.TabLibrary),
-            BottomTab(searchLabel, BitChordIcons.TabSearch),
+            BottomTab(homeLabel, SpaceMusicIcons.Home),
+            BottomTab(exploreLabel, SpaceMusicIcons.TabExplore),
+            BottomTab(radioLabel, SpaceMusicIcons.TabRadio),
+            BottomTab(libraryLabel, SpaceMusicIcons.TabLibrary),
+            BottomTab(searchLabel, SpaceMusicIcons.TabSearch),
         )
     }
 
@@ -3735,7 +3735,7 @@ private fun BitChordApp(
                                 if (releaseSongs.isNotEmpty()) {
                                     IconButton(onClick = { detailSearching = !detailSearching }) {
                                         Icon(
-                                            if (detailSearching) Icons.Rounded.Close else BitChordIcons.Search,
+                                            if (detailSearching) Icons.Rounded.Close else SpaceMusicIcons.Search,
                                             contentDescription = stringResource(
                                                 if (detailSearching) R.string.close_search else R.string.search_this_list,
                                             ),
@@ -5484,7 +5484,7 @@ private fun FrostedFolderMenu(
             label = stringResource(if (grid) R.string.switch_to_list_view else R.string.switch_to_grid_view),
             checked = false,
             onClick = onToggleViewType,
-            icon = if (grid) BitChordIcons.ListView else BitChordIcons.GridView,
+            icon = if (grid) SpaceMusicIcons.ListView else SpaceMusicIcons.GridView,
         )
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 4.dp),
@@ -5732,7 +5732,7 @@ private fun Float?.orZero(): Float = this ?: 0f
  * source has its own editor — credentials and a ping rather than a manifest
  * to identify — while everything else keeps the addon-style one.
  *
- * Drawn outside [BitChordApp] to keep that composable under the JVM's
+ * Drawn outside [SpaceMusicApp] to keep that composable under the JVM's
  * method-size ceiling; the shell holds every alert in the app and sits
  * right at it.
  */
@@ -5785,7 +5785,7 @@ private fun NewSubsonicEditorHost(
 
 /**
  * The AudioMuse-AI editor: address and optional API key, with the health
- * probe as its Test. Extracted from [BitChordApp] for the same method-size
+ * probe as its Test. Extracted from [SpaceMusicApp] for the same method-size
  * reason as [SubsonicSourceEditorHost].
  */
 @Composable

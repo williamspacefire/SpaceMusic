@@ -20,7 +20,7 @@ import kotlinx.serialization.json.Json
 
 /**
  * Reports plays to the Subsonic server the tracks came from, so the
- * listener's own dashboard shows what BitChord is playing — the same
+ * listener's own dashboard shows what SpaceMusic is playing — the same
  * relationship the Last.fm and ListenBrainz integrations have with *their*
  * dashboards.
  *
@@ -49,7 +49,7 @@ import kotlinx.serialization.json.Json
  */
 object SubsonicScrobbler {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
 
     private const val PENDING_MAX_ROWS = 500
     private const val PENDING_MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
@@ -78,7 +78,7 @@ object SubsonicScrobbler {
 
     /** Called once from the app's startup, before any playback can report. */
     fun init(context: Context) {
-        prefs = context.getSharedPreferences("bitchord_scrobbles", Context.MODE_PRIVATE)
+        prefs = context.getSharedPreferences("spacemusic_scrobbles", Context.MODE_PRIVATE)
         dir = java.io.File(context.filesDir, "scrobbles").apply { mkdirs() }
         scope.launch { flush() }
         // The moment Android says a usable network is up is the moment the

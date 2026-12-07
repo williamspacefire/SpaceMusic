@@ -101,7 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Velocity
 import coil3.compose.AsyncImage
 import com.spacemusic.ui.components.thumbnailBorder
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import com.spacemusic.data.model.QueueEntryIdentity
 import com.spacemusic.data.model.QueueTier
 import com.spacemusic.data.model.Song
@@ -881,7 +881,7 @@ private fun AutoplayHeading(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            BitChordIcons.Infinity,
+            SpaceMusicIcons.Infinity,
             contentDescription = null,
             tint = Color.White.copy(alpha = 0.75f),
             modifier = Modifier.size(18.dp),

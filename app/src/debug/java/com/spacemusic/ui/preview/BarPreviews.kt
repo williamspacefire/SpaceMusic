@@ -32,8 +32,8 @@ import com.spacemusic.ui.components.FrostedTopBar
 import com.spacemusic.ui.components.MiniPlayer
 import com.spacemusic.ui.components.TopFadeBlur
 import com.spacemusic.ui.components.TopBarBlur
-import com.spacemusic.ui.icons.BitChordIcons
-import com.spacemusic.ui.theme.BitChordTheme
+import com.spacemusic.ui.icons.SpaceMusicIcons
+import com.spacemusic.ui.theme.SpaceMusicTheme
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 
@@ -109,11 +109,11 @@ private val PreviewSong = Song(
 )
 
 private val PreviewTabs = listOf(
-    BottomTab("Play", BitChordIcons.Play),
-    BottomTab("Explore", BitChordIcons.TabExplore),
-    BottomTab("Radio", BitChordIcons.TabRadio),
-    BottomTab("Library", BitChordIcons.TabLibrary),
-    BottomTab("Search", BitChordIcons.TabSearch),
+    BottomTab("Play", SpaceMusicIcons.Play),
+    BottomTab("Explore", SpaceMusicIcons.TabExplore),
+    BottomTab("Radio", SpaceMusicIcons.TabRadio),
+    BottomTab("Library", SpaceMusicIcons.TabLibrary),
+    BottomTab("Search", SpaceMusicIcons.TabSearch),
 )
 
 /**
@@ -180,20 +180,20 @@ private fun ChromeStack(scrolled: Boolean, withMiniPlayer: Boolean) {
 @Preview(name = "Chrome · dark", device = "id:pixel_8", showBackground = true)
 @Composable
 private fun ChromeDarkPreview() {
-    BitChordTheme(darkTheme = true) { ChromeStack(scrolled = true, withMiniPlayer = false) }
+    SpaceMusicTheme(darkTheme = true) { ChromeStack(scrolled = true, withMiniPlayer = false) }
 }
 
 @Preview(name = "Chrome · light", device = "id:pixel_8", showBackground = true)
 @Composable
 private fun ChromeLightPreview() {
-    BitChordTheme(darkTheme = false) { ChromeStack(scrolled = true, withMiniPlayer = false) }
+    SpaceMusicTheme(darkTheme = false) { ChromeStack(scrolled = true, withMiniPlayer = false) }
 }
 
 /** The taller scrim, which the mini player's arrival grows it into. */
 @Preview(name = "Chrome · mini player", device = "id:pixel_8", showBackground = true)
 @Composable
 private fun ChromeMiniPlayerPreview() {
-    BitChordTheme(darkTheme = true) { ChromeStack(scrolled = true, withMiniPlayer = true) }
+    SpaceMusicTheme(darkTheme = true) { ChromeStack(scrolled = true, withMiniPlayer = true) }
 }
 
 /**
@@ -214,7 +214,7 @@ private fun ChromeMiniPlayerPreview() {
 )
 @Composable
 private fun MiniPlayerPreview() {
-    BitChordTheme {
+    SpaceMusicTheme {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -266,7 +266,7 @@ private fun MiniPlayerPreview() {
 )
 @Composable
 private fun ScrimRampPreview() {
-    BitChordTheme {
+    SpaceMusicTheme {
         Box(Modifier.fillMaxSize()) {
             // A mid grey under it: the ramp reads as a ramp against this,
             // whereas over the theme's own background it is invisible by
@@ -291,7 +291,7 @@ private fun ScrimRampPreview() {
 @Preview(name = "Top bar · backdrops", device = "id:pixel_8", showBackground = true)
 @Composable
 private fun TopBarBackdropPreview() {
-    BitChordTheme(darkTheme = true) {
+    SpaceMusicTheme(darkTheme = true) {
         Column(
             Modifier
                 .fillMaxSize()

@@ -22,7 +22,7 @@ class WebDavXxeTest {
 
     @Test
     fun `external entity is never resolved into a listing`() {
-        val secret = temp.newFile("secret.txt").apply { writeText("BitChord-LOCAL-FILE-LEAK") }
+        val secret = temp.newFile("secret.txt").apply { writeText("SpaceMusic-LOCAL-FILE-LEAK") }
 
         val xml = """
             <?xml version="1.0" encoding="utf-8"?>

@@ -88,7 +88,7 @@ data class Song(
      * Explicit content or file URI for local device tracks or downloaded audio.
      */
     val localUri: String? = null,
-    /** A premium rendition marker recorded by BitChord for its Downloads list. */
+    /** A premium rendition marker recorded by SpaceMusic for its Downloads list. */
     val downloadFormat: String? = null,
     /**
      * Real filesystem path backing [localUri], when MediaStore exposes one.
@@ -421,7 +421,7 @@ const val NOTIFICATION_ART_PX = 544
 const val PLAYER_ART_PX = 1200
 
 /** Memory-cache namespace shared by the player and same-resolution widgets. */
-const val PLAYER_ART_MEMORY_CACHE_KEY_EXTRA = "bitchord_player_art_px"
+const val PLAYER_ART_MEMORY_CACHE_KEY_EXTRA = "spacemusic_player_art_px"
 
 enum class BrowseType { ALBUM, ARTIST, PLAYLIST, OTHER }
 

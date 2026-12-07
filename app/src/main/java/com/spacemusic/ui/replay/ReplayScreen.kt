@@ -62,7 +62,7 @@ import com.spacemusic.data.stats.ArtistFacts
 import com.spacemusic.data.stats.ReplayPeriod
 import com.spacemusic.data.stats.ReplaySummary
 import com.spacemusic.ui.components.PAGE_GUTTER
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import com.spacemusic.ui.player.MeshGradientBackground
 import com.spacemusic.ui.player.rememberArtworkColors
 import com.spacemusic.ui.theme.AccentRed
@@ -193,7 +193,7 @@ fun ReplayScreen(
                         )
                     }
                     item("open") {
-                        ReplayActionRow(BitChordIcons.Play, stringResource(R.string.play_your_replay), dark) {
+                        ReplayActionRow(SpaceMusicIcons.Play, stringResource(R.string.play_your_replay), dark) {
                             onOpenStory(ReplayStoryPage.INTRO)
                         }
                     }
@@ -430,7 +430,7 @@ private fun ReplayActionRow(icon: ImageVector, label: String, dark: Boolean, onC
             modifier = Modifier.weight(1f),
         )
         Icon(
-            imageVector = BitChordIcons.ChevronRight,
+            imageVector = SpaceMusicIcons.ChevronRight,
             contentDescription = null,
             tint = textColor.copy(alpha = 0.5f),
             modifier = Modifier.size(16.dp),
@@ -616,7 +616,7 @@ private fun EmptyReplay(period: ReplayPeriod, dark: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
-            imageVector = BitChordIcons.Clock,
+            imageVector = SpaceMusicIcons.Clock,
             contentDescription = null,
             tint = emptyVariant,
             modifier = Modifier.size(44.dp),

@@ -86,7 +86,7 @@ object Innertube {
     private const val ANDROID_MUSIC_CLIENT_ID = "21"
     private const val ANDROID_MUSIC_VERSION = "7.21.50"
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
 
     /**
      * Google's per-session visitor id, captured from the first response that

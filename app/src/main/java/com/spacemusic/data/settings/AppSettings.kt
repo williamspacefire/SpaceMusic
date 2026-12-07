@@ -87,7 +87,7 @@ enum class BitPerfectMode {
     OFF,
 
     /**
-     * BitChord's own USB Audio Class driver on libusb: any Android version,
+     * SpaceMusic's own USB Audio Class driver on libusb: any Android version,
      * volume set on the DAC itself. Requires USB permission.
      */
     USB_DIRECT,
@@ -272,7 +272,7 @@ object AppSettings {
     val wifiOnlyDownloads = MutableStateFlow(true)
 
     /**
-     * Keep ordinary downloads in Music/BitChord where other music apps can see
+     * Keep ordinary downloads in Music/SpaceMusic where other music apps can see
      * them. Off (the default) keeps downloads in this app's private storage.
      * HLS downloads always stay private because they are a playlist package,
      * not one portable audio file.
@@ -353,7 +353,7 @@ object AppSettings {
     val bitPerfectMode = MutableStateFlow(BitPerfectMode.OFF)
 
     /**
-     * Lets direct USB play to a DAC with no volume control BitChord can set:
+     * Lets direct USB play to a DAC with no volume control SpaceMusic can set:
      * full scale, with the DAC's own knob (if any) the only volume. Off unless
      * the listener accepts a second warning.
      */
@@ -380,7 +380,7 @@ object AppSettings {
      * normalizes by default for the same reason.
      *
      * The case against it is that a constant gain is still a multiplication,
-     * so this is the first thing in BitChord that is *on* out of the box and
+     * so this is the first thing in SpaceMusic that is *on* out of the box and
      * alters samples. Rather than hide that, the Audio Pipeline readout names
      * it: its Bit-exact row reports the first stage in the chain that is
      * altering samples, and switching this off is the first thing a listener
@@ -528,7 +528,7 @@ object AppSettings {
     /** Hides the lyrics preview strip on the main and mini player screens. */
     val hideLyricsPreview = MutableStateFlow(false)
 
-    /** Draws the BitChord mark at the top of a shared lyrics card. */
+    /** Draws the SpaceMusic mark at the top of a shared lyrics card. */
     val lyricsCardLogo = MutableStateFlow(true)
 
     /** Blurs a shared lyrics video's animated background, so white type stays legible. */
@@ -1026,7 +1026,7 @@ object AppSettings {
      * one here was a measurable slice of cold start.
      */
     fun init(context: Context, authStore: AuthStore) {
-        prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        prefs = context.getSharedPreferences("spacemusic_settings", Context.MODE_PRIVATE)
         this.authStore = authStore
         moveSecretsOutOfSettings()
         com.spacemusic.data.spotify.LocalPlaylistStore.init(context)

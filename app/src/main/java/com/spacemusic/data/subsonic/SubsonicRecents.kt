@@ -25,7 +25,7 @@ import kotlinx.serialization.json.Json
  */
 object SubsonicRecents {
 
-    private const val PREFS = "bitchord_subsonic_recents"
+    private const val PREFS = "spacemusic_subsonic_recents"
     private const val KEY = "recent"
     private const val LIMIT = 40
 

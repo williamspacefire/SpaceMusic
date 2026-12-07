@@ -69,7 +69,7 @@ import kotlinx.coroutines.coroutineScope
  * and nothing here fails — the features that need AudioMuse simply don't
  * appear.
  */
-private const val TAG = "BitChord"
+private const val TAG = "SpaceMusic"
 
 object SubsonicRepository {
 

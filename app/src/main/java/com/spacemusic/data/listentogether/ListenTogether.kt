@@ -5,7 +5,7 @@ import android.os.SystemClock
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
 import android.net.Network
-import com.spacemusic.BitChordApplication
+import com.spacemusic.SpaceMusicApplication
 import com.spacemusic.BuildConfig
 import com.spacemusic.auth.EncryptedPrefs
 import com.spacemusic.data.DebugLog as Log
@@ -1772,7 +1772,7 @@ object ListenTogether {
     const val CODE_LENGTH = 6
 
     private const val TAG = "ListenTogether"
-    private const val PREFS = "bitchord_listen_together"
+    private const val PREFS = "spacemusic_listen_together"
     private const val KEY_SERVER = "server_url"
 
     /** What a redacted address reads as. Not a hostname, so it cannot be resolved back. */
@@ -1785,7 +1785,7 @@ object ListenTogether {
     private const val KEY_TOKEN = "party_token"
     private const val KEY_DEVICE = "device_id"
     private const val KEY_PSEUDONYM_SECRET = "pseudonym_secret"
-    private const val SECRET_PREFS = "bitchord_party_secret"
+    private const val SECRET_PREFS = "spacemusic_party_secret"
     private const val KEY_NICKNAME = "party_nickname"
 
     /** Shown to the party when the listener never set a nickname. */

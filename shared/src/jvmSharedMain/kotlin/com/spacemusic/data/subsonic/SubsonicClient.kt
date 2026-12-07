@@ -48,7 +48,7 @@ class SubsonicException(
 private const val DEFAULT_TRANSCODE = "mp3"
 
 /** The salt covers are addressed by — stable, so their URLs are too. */
-private const val COVER_SALT = "bitchord-artwork"
+private const val COVER_SALT = "spacemusic-artwork"
 
 class SubsonicClient(
     /** Server base, e.g. `https://listen.example.com` — trailing slashes trimmed. */
@@ -56,7 +56,7 @@ class SubsonicClient(
     val username: String,
     val password: String,
     /** How this install identifies itself in the server's logs. */
-    private val clientName: String = "BitChord",
+    private val clientName: String = "SpaceMusic",
 ) {
 
     /** [baseUrl] reduced to the form two spellings of one server share. */

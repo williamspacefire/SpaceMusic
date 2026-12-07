@@ -56,7 +56,7 @@ sealed interface DetectedFormat {
 internal fun cleartextAddonRefusal(url: String, cleartextAllowed: Boolean): String? {
     val parsed = url.toHttpUrlOrNull() ?: return null
     if (!cleartextAllowed && parsed.scheme == "http") {
-        return "BitChord requires an HTTPS addon address; plain HTTP is blocked by this build's network policy"
+        return "SpaceMusic requires an HTTPS addon address; plain HTTP is blocked by this build's network policy"
     }
     return null
 }
@@ -65,7 +65,7 @@ private const val MAX_INDEX_BYTES = 4L * 1024 * 1024
 
 object SourceFormats {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
 
     private val json = Json {
         isLenient = true
@@ -96,7 +96,7 @@ object SourceFormats {
         val url = rawUrl.trim().trimEnd('/')
         if (url.toHttpUrlOrNull() == null) {
             return@withContext Result.success(
-                DetectedFormat.Unsupported("That is not a web address BitChord can open"),
+                DetectedFormat.Unsupported("That is not a web address SpaceMusic can open"),
             )
         }
         cleartextAddonRefusal(url, cleartextAllowed = com.spacemusic.data.sources.cleartextPermitted(url))?.let { refusal ->
@@ -155,7 +155,7 @@ object SourceFormats {
 
         val obj = root as? JsonObject
             ?: return DetectedFormat.Unsupported(
-                "That JSON is a list, and every format BitChord reads is an object",
+                "That JSON is a list, and every format SpaceMusic reads is an object",
             )
 
         // 1. A module index: JS plugins filed under "category:*" keys. First
@@ -191,7 +191,7 @@ object SourceFormats {
             if (manifest.resources.isNotEmpty() && !manifest.declares("search")) {
                 val declared = manifest.resources.joinToString(", ")
                 return DetectedFormat.Unsupported(
-                    "This addon declares $declared — BitChord needs search",
+                    "This addon declares $declared — SpaceMusic needs search",
                 )
             }
             return DetectedFormat.Addon(manifest, AddonClient.normalizeBase(url))
@@ -205,7 +205,7 @@ object SourceFormats {
             .firstOrNull { it.value is JsonArray && (it.value as JsonArray).isNotEmpty() }?.key
         if (listKey != null) {
             return DetectedFormat.Unsupported(
-                "That JSON lists \"$listKey\", which is not a format BitChord reads",
+                "That JSON lists \"$listKey\", which is not a format SpaceMusic reads",
             )
         }
 

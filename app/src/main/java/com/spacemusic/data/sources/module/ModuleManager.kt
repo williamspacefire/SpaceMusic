@@ -38,7 +38,7 @@ internal fun redactModuleUrl(url: String): String =
  * Fetches a module index, downloads and loads module JS, and calls the
  * module's exported search/stream functions.
  *
- * Ported from Convx's `ModuleManager`, adapted to use BitChord's shared
+ * Ported from Convx's `ModuleManager`, adapted to use SpaceMusic's shared
  * [Http.transportClient] OkHttp instance rather than a separate Ktor client.
  * The transport deliberately excludes the ambient WebDAV credential.
  *
@@ -399,7 +399,7 @@ class ModuleManager {
     }
 
     private companion object {
-        const val TAG = "BitChord"
+        const val TAG = "SpaceMusic"
 
         /**
          * How long a fetched index is trusted. Long enough that a run of

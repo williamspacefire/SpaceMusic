@@ -541,13 +541,13 @@ val MediaItem.queueEntryId: String?
     get() = mediaMetadata.extras?.getString(EXTRA_QUEUE_ENTRY_ID) ?: mediaItemEntryIds[this]
 
 /** Public metadata keys for queue categorization and immutable queue entry identity. */
-const val EXTRA_QUEUE_TIER = "bitchord.queueTier"
-const val EXTRA_QUEUE_ENTRY_ID = "bitchord.queueEntryId"
-const val EXTRA_CANONICAL_INDEX = "bitchord.canonicalIndex"
-const val EXTRA_QUEUE_REFRESH_REVISION = "bitchord.queueRefresh.revision"
-const val EXTRA_QUEUE_REFRESH_ENTRY_ID = "bitchord.queueRefresh.entryId"
-const val EXTRA_QUEUE_REFRESH_MEDIA_ID = "bitchord.queueRefresh.mediaId"
-const val EXTRA_QUEUE_REFRESH_TIER = "bitchord.queueRefresh.tier"
+const val EXTRA_QUEUE_TIER = "spacemusic.queueTier"
+const val EXTRA_QUEUE_ENTRY_ID = "spacemusic.queueEntryId"
+const val EXTRA_CANONICAL_INDEX = "spacemusic.canonicalIndex"
+const val EXTRA_QUEUE_REFRESH_REVISION = "spacemusic.queueRefresh.revision"
+const val EXTRA_QUEUE_REFRESH_ENTRY_ID = "spacemusic.queueRefresh.entryId"
+const val EXTRA_QUEUE_REFRESH_MEDIA_ID = "spacemusic.queueRefresh.mediaId"
+const val EXTRA_QUEUE_REFRESH_TIER = "spacemusic.queueRefresh.tier"
 
 /** Provenance index within the canonical collection (0-based). */
 val MediaItem.canonicalIndex: Int?
@@ -565,15 +565,15 @@ val MediaItem.canonicalIndex: Int?
  * MediaItem so it survives the trip through the session — the queue belongs to
  * the player, and the UI only ever sees it back through a MediaController.
  */
-private const val EXTRA_FROM_AUTOPLAY = "bitchord.fromAutoplay"
+private const val EXTRA_FROM_AUTOPLAY = "spacemusic.fromAutoplay"
 
 /** @see Song.radioName */
-private const val EXTRA_RADIO_NAME = "bitchord.radioName"
+private const val EXTRA_RADIO_NAME = "spacemusic.radioName"
 
 /** @see Song.playbackSource */
-private const val EXTRA_PLAYBACK_SOURCE = "bitchord.playbackSource"
-private const val EXTRA_PLAYBACK_SOURCE_TYPE = "bitchord.playbackSourceType"
-private const val EXTRA_PLAYBACK_SOURCE_ID = "bitchord.playbackSourceId"
+private const val EXTRA_PLAYBACK_SOURCE = "spacemusic.playbackSource"
+private const val EXTRA_PLAYBACK_SOURCE_TYPE = "spacemusic.playbackSourceType"
+private const val EXTRA_PLAYBACK_SOURCE_ID = "spacemusic.playbackSourceId"
 
 /**
  * The artist and album pages this track hangs under, when they are known.
@@ -583,17 +583,17 @@ private const val EXTRA_PLAYBACK_SOURCE_ID = "bitchord.playbackSourceId"
  * `links`), but a queue restored after a restart, or a track read back by the
  * service, has only what the item carries.
  */
-private const val EXTRA_ARTIST_ID = "bitchord.artistId"
-private const val EXTRA_ALBUM_ID = "bitchord.albumId"
+private const val EXTRA_ARTIST_ID = "spacemusic.artistId"
+private const val EXTRA_ALBUM_ID = "spacemusic.albumId"
 
 /** @see Song.setVideoId */
-private const val EXTRA_SET_VIDEO_ID = "bitchord.setVideoId"
+private const val EXTRA_SET_VIDEO_ID = "spacemusic.setVideoId"
 
 /** @see Song.localUri */
-internal const val EXTRA_LOCAL_URI = "bitchord.localUri"
+internal const val EXTRA_LOCAL_URI = "spacemusic.localUri"
 
 /** @see Song.localPath */
-internal const val EXTRA_LOCAL_PATH = "bitchord.localPath"
+internal const val EXTRA_LOCAL_PATH = "spacemusic.localPath"
 
 /**
  * How long the track runs, as the row that queued it said.
@@ -605,18 +605,18 @@ internal const val EXTRA_LOCAL_PATH = "bitchord.localPath"
  * with the other loses information. Carried so that [toSong] can give it back
  * to the live queue and matching code.
  */
-private const val EXTRA_DURATION = "bitchord.durationText"
-private const val EXTRA_EXPLICIT = "bitchord.explicit"
+private const val EXTRA_DURATION = "spacemusic.durationText"
+private const val EXTRA_EXPLICIT = "spacemusic.explicit"
 
 /**
  * @see Song.sourceQuality — carried so an addon row rebuilt from the queue
  * (a restore, a reorder) keeps the `&mix=` its first item had; see
  * [SourceResolver.MIX_PARAM].
  */
-private const val EXTRA_SOURCE_QUALITY = "bitchord.sourceQuality"
-private const val EXTRA_SOURCE_HI_RES = "bitchord.sourceHiRes"
-private const val EXTRA_IS_VIDEO = "bitchord.isVideo"
-private const val EXTRA_VIDEO_ORIGIN = "bitchord.isVideoOrigin"
+private const val EXTRA_SOURCE_QUALITY = "spacemusic.sourceQuality"
+private const val EXTRA_SOURCE_HI_RES = "spacemusic.sourceHiRes"
+private const val EXTRA_IS_VIDEO = "spacemusic.isVideo"
+private const val EXTRA_VIDEO_ORIGIN = "spacemusic.isVideoOrigin"
 
 /** Whether this item was selected from a music-video row, even after conversion. */
 val MediaItem.isVideoOrigin: Boolean
@@ -731,7 +731,7 @@ fun Song.toMediaItem(): MediaItem {
         // No source behind the row and no file for it: a row persisted by an
         // earlier build. The URI carries the name so the resolver's failure
         // names the track; the open fails and the queue moves past it.
-        else -> "bitchord://source?${matchQuery().removePrefix("&")}"
+        else -> "spacemusic://source?${matchQuery().removePrefix("&")}"
     }
     return MediaItem.Builder()
         .setMediaId(videoId)

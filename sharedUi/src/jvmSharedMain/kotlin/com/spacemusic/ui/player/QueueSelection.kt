@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.spacemusic.data.model.QueueEntryIdentity
 import com.spacemusic.data.model.Song
 import com.spacemusic.sharedui.resources.*
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
@@ -172,14 +172,14 @@ internal fun QueueSelectionBar(
         ) {
             // Capped so the three actions stay grouped on tablets and unfolded foldables.
             Row(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                BulkActionButton(BitChordIcons.Plus, stringResource(Res.string.queue_add_to_playlist), enabled) {
+                BulkActionButton(SpaceMusicIcons.Plus, stringResource(Res.string.queue_add_to_playlist), enabled) {
                     run { onAction(songs, QueueBulkAction.PLAYLIST) }
                 }
                 BulkActionButton(Icons.Rounded.Delete, stringResource(Res.string.queue_selection_remove), enabled) {
                     val identities = selectedQueueEntryIdentities(selected, timeline)
                     run { onRemoveSelected(identities); true }
                 }
-                BulkActionButton(BitChordIcons.Download, stringResource(Res.string.queue_download), enabled) {
+                BulkActionButton(SpaceMusicIcons.Download, stringResource(Res.string.queue_download), enabled) {
                     run { onAction(songs, QueueBulkAction.DOWNLOAD) }
                 }
             }

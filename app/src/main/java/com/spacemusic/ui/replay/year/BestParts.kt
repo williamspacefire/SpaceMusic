@@ -85,6 +85,6 @@ object BestParts {
         }
     }
 
-    private const val TAG = "BitChordBestPart"
+    private const val TAG = "SpaceMusicBestPart"
     private const val LYRICS_TIMEOUT_MS = 6_000L
 }

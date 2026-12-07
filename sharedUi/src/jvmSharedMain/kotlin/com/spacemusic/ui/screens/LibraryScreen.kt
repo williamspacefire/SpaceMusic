@@ -53,7 +53,7 @@ import com.spacemusic.data.model.ShelfItem
 import com.spacemusic.data.model.UiState
 import com.spacemusic.data.settings.LibrarySort
 import com.spacemusic.ui.AppUi
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import com.spacemusic.ui.components.LIBRARY_GRID_SPACING
 import com.spacemusic.ui.components.MessageState
 import com.spacemusic.ui.components.PAGE_GUTTER
@@ -253,7 +253,7 @@ private fun LibraryLinkList(links: List<LibraryLink>, onClick: (ShelfItem) -> Un
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = BitChordIcons.ChevronRight,
+                    imageVector = SpaceMusicIcons.ChevronRight,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .6f),
                     modifier = Modifier.size(20.dp),
@@ -290,7 +290,7 @@ private fun PlaylistShelf(
     val creationCards: @Composable () -> Unit = {
         Row(horizontalArrangement = Arrangement.spacedBy(LIBRARY_GRID_SPACING)) {
             NewShelfCard(
-                icon = BitChordIcons.Plus,
+                icon = SpaceMusicIcons.Plus,
                 label = stringResource(Res.string.new_playlist),
                 subtitle = stringResource(Res.string.saved_to_your_server),
                 onClick = onNewPlaylist,
@@ -416,7 +416,7 @@ fun LibraryGridPage(
             if (onNewPlaylist != null) {
                 item(key = "leading") {
                     NewShelfCard(
-                        icon = BitChordIcons.Plus,
+                        icon = SpaceMusicIcons.Plus,
                         label = stringResource(Res.string.new_playlist),
                         subtitle = stringResource(Res.string.saved_to_your_server),
                         onClick = onNewPlaylist,

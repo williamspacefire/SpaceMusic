@@ -29,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object YtMusicRepository {
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
 
     /** One page of a search response, with the token for its next page if present. */
     data class SearchPage(

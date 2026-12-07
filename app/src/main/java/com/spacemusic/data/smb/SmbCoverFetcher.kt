@@ -15,7 +15,7 @@ import okio.source
  * kilobytes, and listings already cap what can be one — then hands Coil
  * bytes it decodes and caches exactly like any network image.
  *
- * Registered in [BitChordApplication][com.spacemusic.BitChordApplication]
+ * Registered in [SpaceMusicApplication][com.spacemusic.SpaceMusicApplication]
  * alongside the defaults: anything that isn't `smb://` falls straight
  * through to them.
  */

@@ -726,7 +726,7 @@ private fun AddSourceRow(onClick: () -> Unit) {
 /**
  * The second add row: a personal music server rather than a catalogue addon.
  *
- * Kept beside the addon row because the two are both "point BitChord at a
+ * Kept beside the addon row because the two are both "point SpaceMusic at a
  * server you run", but drawn with its own label and detail line — a
  * Navidrome library is a different *relationship* to the app (it is the
  * whole catalogue), and a listener who has one should not have to read the

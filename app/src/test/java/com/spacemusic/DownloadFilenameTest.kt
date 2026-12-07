@@ -39,10 +39,10 @@ class DownloadFilenameTest {
 
     @Test
     fun `a file is adopted only when its record belongs to this id`() {
-        val own = "file:///Music/BitChord/Artist - Title.flac"
+        val own = "file:///Music/SpaceMusic/Artist - Title.flac"
         val saved = mapOf("song-a" to own)
         assertTrue(isOwnedDownload("song-a", own, saved))
         assertFalse(isOwnedDownload("song-b", own, saved))
-        assertFalse(isOwnedDownload("song-a", "file:///Music/BitChord/Other.flac", saved))
+        assertFalse(isOwnedDownload("song-a", "file:///Music/SpaceMusic/Other.flac", saved))
     }
 }

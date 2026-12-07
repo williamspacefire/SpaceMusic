@@ -98,7 +98,7 @@ internal data class MediaWidgetSnapshot(
 
         /** Where the snapshot lives; the Quick Settings tile watches it for changes. */
         fun prefs(context: Context) =
-            context.getSharedPreferences("bitchord_widget", Context.MODE_PRIVATE)
+            context.getSharedPreferences("spacemusic_widget", Context.MODE_PRIVATE)
 
         private const val KEY_MEDIA_ID = "media_id"
         private const val KEY_TITLE = "title"

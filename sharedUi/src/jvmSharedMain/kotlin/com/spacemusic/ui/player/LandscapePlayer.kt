@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.dp
 import com.spacemusic.ui.components.ExplicitBadge
 import com.spacemusic.ui.components.menuAnchor
 import com.spacemusic.ui.haptics.Haptic
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import com.spacemusic.ui.theme.stableStatusBarInsets
 import com.spacemusic.data.canvas.CanvasArtwork
 import com.spacemusic.data.canvas.CanvasSource
@@ -333,7 +333,7 @@ internal fun LandscapeArtwork(
         ) {
             if (!artLoaded && !canvasRendered) {
                 Icon(
-                    imageVector = BitChordIcons.MusicNote,
+                    imageVector = SpaceMusicIcons.MusicNote,
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.35f),
                     modifier = Modifier.fillMaxSize(0.36f),
@@ -512,7 +512,7 @@ internal fun LandscapeCredits(
             if (canLike || song.localUri != null) {
                 val liked = likeStatus == LikeStatus.LIKE
                 CircleGlyph(
-                    icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
+                    icon = if (liked) SpaceMusicIcons.StarFilled else SpaceMusicIcons.Star,
                     contentDescription = stringResource(
                         if (liked) Res.string.remove_from_liked else Res.string.like,
                     ),

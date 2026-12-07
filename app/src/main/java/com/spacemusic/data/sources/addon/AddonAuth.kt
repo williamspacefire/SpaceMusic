@@ -57,7 +57,7 @@ object AddonAuth {
     const val PROOF_HEADER = "X-BitChord-Proof"
     private const val PROOF_CONTEXT = "bitchord-addon-proof/v1"
 
-    private const val TAG = "BitChord"
+    private const val TAG = "SpaceMusic"
     private const val KEYSTORE = "AndroidKeyStore"
     private const val ALIAS_PREFIX = "bitchord_addon_auth_"
 
@@ -116,14 +116,14 @@ object AddonAuth {
         // plain files migrated on first open.
         //
         // The encrypted stores need names of their own. The legacy plain files
-        // are "bitchord_tester" / "bitchord_addon_auth"; opened encrypted under
+        // are "spacemusic_tester" / "spacemusic_addon_auth"; opened encrypted under
         // those same names, the old plaintext entries read back as missing
         // (users lose their tester code) and stay on disk in clear. Passed as
         // the plain name instead, EncryptedPrefs moves them in, verifies the
         // copy, deletes the plain file, and still falls back to that same file
         // on a device whose Keystore is unusable.
-        testerPrefs = EncryptedPrefs.open(context, "bitchord_tester_secure", "bitchord_tester")
-        val p = EncryptedPrefs.open(context, "bitchord_addon_auth_secure", "bitchord_addon_auth")
+        testerPrefs = EncryptedPrefs.open(context, "spacemusic_tester_secure", "spacemusic_tester")
+        val p = EncryptedPrefs.open(context, "spacemusic_addon_auth_secure", "spacemusic_addon_auth")
         prefs = p
         val token = p.getString("token", null)
         val alias = p.getString("alias", null)
@@ -158,7 +158,7 @@ object AddonAuth {
                 drop(current)
             }
         }
-        throw AddonException("BitChord couldn't use this device's secure key store")
+        throw AddonException("SpaceMusic couldn't use this device's secure key store")
     }
 
     /**

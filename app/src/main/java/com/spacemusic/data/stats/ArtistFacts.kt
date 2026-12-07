@@ -259,7 +259,7 @@ object ArtistFacts {
         val genresAt: Long = 0L,
     )
 
-    private const val TAG = "BitChordArtists"
+    private const val TAG = "SpaceMusicArtists"
     private const val FILE_NAME = "artist_facts.json"
     private const val USER_AGENT = "SpaceMusic/${BuildConfig.VERSION_NAME}"
     private const val MAX_NAME_LENGTH = 120

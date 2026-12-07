@@ -43,7 +43,7 @@ class SubsonicClientTest {
         assertEquals("arenaia", query["u"])
         assertEquals("json", query["f"])
         assertEquals(SubsonicClient.API_VERSION, query["v"])
-        assertEquals("BitChord", query["c"])
+        assertEquals("SpaceMusic", query["c"])
         // Salt is present, non-empty, and the password never rides the wire.
         assertTrue(query["s"]!!.isNotEmpty())
         assertTrue(!path.contains("secret"), "password must not be sent in plaintext")

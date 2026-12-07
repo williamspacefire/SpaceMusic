@@ -204,13 +204,13 @@ class DownloadTestReceiver : BroadcastReceiver() {
     private fun testSong() = Song(
         videoId = VIDEO_ID,
         title = "Process Death Fixture",
-        artist = "BitChord Test",
+        artist = "SpaceMusic Test",
         thumbnailUrl = null,
         durationText = "0:01",
     )
 
     private fun clearJournal(context: Context) {
-        val prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("spacemusic_settings", Context.MODE_PRIVATE)
         val current = DownloadJobCodec.decode(prefs.getString(KEY_PENDING, null))
         prefs.edit()
             .putString(KEY_PENDING, DownloadJobCodec.encode(current.filterNot { it.videoId == VIDEO_ID }))
@@ -218,7 +218,7 @@ class DownloadTestReceiver : BroadcastReceiver() {
     }
 
     private fun pendingJournal(context: Context) = DownloadJobCodec.decode(
-        context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        context.getSharedPreferences("spacemusic_settings", Context.MODE_PRIVATE)
             .getString(KEY_PENDING, null),
     )
 

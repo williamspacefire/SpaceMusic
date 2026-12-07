@@ -93,7 +93,7 @@ class DownloadOrphanReclaimTest {
             // catalogue track; both name the same package.
             "video-b" to "file:///data/user/0/app/files/offline-hls/aaaa1111/playlist.m3u8",
             "video-c" to "file:///data/user/0/app/files/offline-hls/bbbb2222/playlist.m3u8",
-            "plain" to "file:///storage/emulated/0/Music/BitChord/Artist - Title.flac",
+            "plain" to "file:///storage/emulated/0/Music/SpaceMusic/Artist - Title.flac",
         )
 
         assertEquals(setOf("aaaa1111", "bbbb2222"), Downloads.referencedPackageNames(saved))

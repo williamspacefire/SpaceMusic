@@ -18,7 +18,7 @@ import com.spacemusic.data.sources.SourceTrackKeys
  * That shared form is the whole integration: the queue, the resolver, the
  * quality-upgrade path, Downloads and the cache all already know how to ask
  * a configured source for one of its own track ids, so a Subsonic row plays
- * through the same `bitchord://source?s=…&t=…` URI every other source's rows
+ * through the same `spacemusic://source?s=…&t=…` URI every other source's rows
  * play through. A distinct prefix here would have made rows this app could
  * display but never resolve — which is exactly the bug it took playing a
  * restored queue on a real phone to find.

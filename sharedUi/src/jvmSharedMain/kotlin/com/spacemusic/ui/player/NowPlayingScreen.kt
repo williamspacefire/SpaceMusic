@@ -157,7 +157,7 @@ import com.spacemusic.ui.theme.topBandScrimAlpha
 import com.spacemusic.ui.LyricsProviderState
 import com.spacemusic.ui.haptics.Haptic
 import com.spacemusic.ui.haptics.rememberHaptics
-import com.spacemusic.ui.icons.BitChordIcons
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacemusic.data.canvas.CanvasArtwork
 import com.spacemusic.data.canvas.CanvasSource
@@ -3614,7 +3614,7 @@ fun NowPlayingScreen(
                             ) {
                                 if (!coverLoaded() && (!canvasRendered || gesturePair != null)) {
                                     Icon(
-                                        imageVector = BitChordIcons.MusicNote,
+                                        imageVector = SpaceMusicIcons.MusicNote,
                                         contentDescription = null,
                                         tint = Color.White.copy(alpha = 0.35f),
                                         modifier = Modifier
@@ -3970,7 +3970,7 @@ fun NowPlayingScreen(
                                 if (canLike || song.localUri != null) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
-                                        icon = if (liked) BitChordIcons.StarFilled else BitChordIcons.Star,
+                                        icon = if (liked) SpaceMusicIcons.StarFilled else SpaceMusicIcons.Star,
                                         contentDescription = stringResource(
                                             if (liked) Res.string.remove_from_liked else Res.string.like,
                                         ),
