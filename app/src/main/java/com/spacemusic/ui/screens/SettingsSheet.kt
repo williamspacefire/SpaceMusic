@@ -131,9 +131,16 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.viewinterop.AndroidView
 import com.spacemusic.AppIcon
+import com.spacemusic.data.AppUpdateChecker
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -1958,9 +1965,26 @@ fun SettingsScreen(
 
         // The version line is the page's colophon, not a setting: it belongs to
         // the whole list, so it goes when the list is narrowed to a few rows.
+        // Builds with a release channel link the repo; private builds have
+        // nothing to point at and show the bare line.
         if (section == null && searchQuery.isBlank()) {
         Text(
-            text = "SpaceMusic $version\n~YouTube Music & Listen Together Backend",
+            text = buildAnnotatedString {
+                append("SpaceMusic $version")
+                if (AppUpdateChecker.hasChannel) {
+                    append("  ")
+                    val linkStyles = TextLinkStyles(
+                        style = SpanStyle(
+                            color = MaterialTheme.colorScheme.primary,
+                            textDecoration = TextDecoration.Underline,
+                        ),
+                    )
+                    withLink(LinkAnnotation.Url(AppUpdateChecker.githubUrl, linkStyles)) {
+                        append("GitHub")
+                    }
+                }
+                append("\n~YouTube Music & Listen Together Backend")
+            },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,

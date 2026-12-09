@@ -1526,4 +1526,14 @@
     <string name="replay_year_summary_minutes">דקות האזנה</string>
     <string name="replay_year_mute">השתקת הסיפור</string>
     <string name="replay_year_unmute">ביטול השתקת הסיפור</string>
+    <string name="update_available">עדכון זמין: גרסה %1$s</string>
+    <string name="software_update">עדכון תוכנה</string>
+    <string name="update_available_body">SpaceMusic %1$s זמין להורדה.</string>
+    <string name="update_downloading_body">מוריד את SpaceMusic %1$s…</string>
+    <string name="update_ready_body">SpaceMusic %1$s מוכן להתקנה.</string>
+    <string name="update_failed_body">לא ניתן היה להוריד את SpaceMusic %1$s.</string>
+    <string name="download_now">הורדה עכשיו</string>
+    <string name="install_now">התקנה עכשיו</string>
+    <string name="remind_me_later">תזכיר לי מאוחר יותר</string>
+    <string name="open_releases_page">פתיחת דף הגרסאות</string>
 </resources>

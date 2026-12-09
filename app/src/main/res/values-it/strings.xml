@@ -1456,4 +1456,14 @@
     <string name="replay_year_summary_minutes">Minuti ascoltati</string>
     <string name="replay_year_mute">Disattiva l’audio della storia</string>
     <string name="replay_year_unmute">Riattiva l’audio della storia</string>
+    <string name="update_available">Aggiornamento disponibile: v%1$s</string>
+    <string name="software_update">Aggiornamento software</string>
+    <string name="update_available_body">SpaceMusic %1$s è disponibile per il download.</string>
+    <string name="update_downloading_body">Download di SpaceMusic %1$s in corso…</string>
+    <string name="update_ready_body">SpaceMusic %1$s è pronto da installare.</string>
+    <string name="update_failed_body">Impossibile scaricare SpaceMusic %1$s.</string>
+    <string name="download_now">Scarica ora</string>
+    <string name="install_now">Installa ora</string>
+    <string name="remind_me_later">Ricordamelo più tardi</string>
+    <string name="open_releases_page">Apri la pagina delle release</string>
 </resources>

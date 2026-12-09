@@ -1488,4 +1488,14 @@
     <string name="replay_year_summary_minutes">再生時間（分）</string>
     <string name="replay_year_mute">ストーリーをミュート</string>
     <string name="replay_year_unmute">ストーリーのミュートを解除</string>
+    <string name="update_available">アップデートが利用可能です：v%1$s</string>
+    <string name="software_update">ソフトウェアアップデート</string>
+    <string name="update_available_body">SpaceMusic %1$s がダウンロード可能です。</string>
+    <string name="update_downloading_body">SpaceMusic %1$s をダウンロード中…</string>
+    <string name="update_ready_body">SpaceMusic %1$s のインストール準備ができました。</string>
+    <string name="update_failed_body">SpaceMusic %1$s をダウンロードできませんでした。</string>
+    <string name="download_now">今すぐダウンロード</string>
+    <string name="install_now">今すぐインストール</string>
+    <string name="remind_me_later">後で通知する</string>
+    <string name="open_releases_page">リリースページを開く</string>
 </resources>

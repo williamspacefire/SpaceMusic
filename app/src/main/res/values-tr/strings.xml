@@ -1473,4 +1473,14 @@
     <string name="replay_year_summary_minutes">Dinlenen dakika</string>
     <string name="replay_year_mute">Hikâyenin sesini kapat</string>
     <string name="replay_year_unmute">Hikâyenin sesini aç</string>
+    <string name="update_available">Güncelleme mevcut: v%1$s</string>
+    <string name="software_update">Yazılım Güncellemesi</string>
+    <string name="update_available_body">SpaceMusic %1$s indirilmeye hazır.</string>
+    <string name="update_downloading_body">SpaceMusic %1$s indiriliyor…</string>
+    <string name="update_ready_body">SpaceMusic %1$s yüklenmeye hazır.</string>
+    <string name="update_failed_body">SpaceMusic %1$s indirilemedi.</string>
+    <string name="download_now">Şimdi İndir</string>
+    <string name="install_now">Şimdi Yükle</string>
+    <string name="remind_me_later">Sonra Hatırlat</string>
+    <string name="open_releases_page">Sürümler Sayfasını Aç</string>
 </resources>

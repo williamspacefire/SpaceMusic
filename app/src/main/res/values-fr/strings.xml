@@ -1522,4 +1522,14 @@
     <string name="replay_year_summary_minutes">Minutes écoutées</string>
     <string name="replay_year_mute">Couper le son de la story</string>
     <string name="replay_year_unmute">Réactiver le son de la story</string>
+    <string name="update_available">Mise à jour disponible : v%1$s</string>
+    <string name="software_update">Mise à jour logicielle</string>
+    <string name="update_available_body">BitChord %1$s est disponible au téléchargement.</string>
+    <string name="update_downloading_body">Téléchargement de BitChord %1$s…</string>
+    <string name="update_ready_body">BitChord %1$s est prêt à être installé.</string>
+    <string name="update_failed_body">Impossible de télécharger BitChord %1$s.</string>
+    <string name="download_now">Télécharger maintenant</string>
+    <string name="install_now">Installer maintenant</string>
+    <string name="remind_me_later">Me le rappeler plus tard</string>
+    <string name="open_releases_page">Ouvrir la page des versions</string>
 </resources>

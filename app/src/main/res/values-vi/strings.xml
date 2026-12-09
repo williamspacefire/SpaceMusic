@@ -1427,4 +1427,14 @@
     <string name="replay_year_summary_minutes">Số phút đã nghe</string>
     <string name="replay_year_mute">Tắt tiếng câu chuyện</string>
     <string name="replay_year_unmute">Bật tiếng câu chuyện</string>
+    <string name="update_available">Có bản cập nhật mới: v%1$s</string>
+    <string name="software_update">Cập nhật phần mềm</string>
+    <string name="update_available_body">BitChord %1$s đã sẵn sàng để tải xuống.</string>
+    <string name="update_downloading_body">Đang tải xuống BitChord %1$s…</string>
+    <string name="update_ready_body">BitChord %1$s đã sẵn sàng để cài đặt.</string>
+    <string name="update_failed_body">Không thể tải xuống BitChord %1$s.</string>
+    <string name="download_now">Tải ngay</string>
+    <string name="install_now">Cài đặt ngay</string>
+    <string name="remind_me_later">Nhắc tôi sau</string>
+    <string name="open_releases_page">Mở trang Bản phát hành</string>
 </resources>

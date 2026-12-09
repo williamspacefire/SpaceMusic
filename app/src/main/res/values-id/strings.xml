@@ -1487,4 +1487,14 @@
     <string name="replay_year_summary_minutes">Menit didengarkan</string>
     <string name="replay_year_mute">Bisukan cerita</string>
     <string name="replay_year_unmute">Bunyikan cerita</string>
+    <string name="update_available">Pembaruan tersedia: v%1$s</string>
+    <string name="software_update">Pembaruan Perangkat Lunak</string>
+    <string name="update_available_body">SpaceMusic %1$s tersedia untuk diunduh.</string>
+    <string name="update_downloading_body">Mengunduh SpaceMusic %1$s…</string>
+    <string name="update_ready_body">SpaceMusic %1$s siap dipasang.</string>
+    <string name="update_failed_body">Gagal mengunduh SpaceMusic %1$s.</string>
+    <string name="download_now">Unduh Sekarang</string>
+    <string name="install_now">Pasang Sekarang</string>
+    <string name="remind_me_later">Ingatkan Nanti</string>
+    <string name="open_releases_page">Buka Halaman Rilis</string>
 </resources>

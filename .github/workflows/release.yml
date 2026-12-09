@@ -1,0 +1,114 @@
+name: Release
+
+# Cutting a release: bump spacemusicVersionName (and spacemusicVersionCode)
+# in the root build.gradle.kts, commit, then push a tag named after the
+# version ("v1.1"). The workflow refuses to run when the tag and the version
+# disagree — that mismatch is exactly what would make the in-app updater
+# offer a "newer" build that reports the old number.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: gradle
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # Only non-empty secrets become lines: an empty LASTFM_SECRET would
+      # override the env fallbacks in app/build.gradle.kts with "" rather
+      # than leaving them alone. UPDATE_REPO comes from the repo itself, so
+      # the in-app updater points here no matter what the repo is named.
+      - name: Write local.properties
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
+          LISTEN_TOGETHER_SERVER: ${{ secrets.LISTEN_TOGETHER_SERVER }}
+        run: |
+          {
+            [ -n "$LASTFM_API_KEY" ] && echo "LASTFM_API_KEY=$LASTFM_API_KEY"
+            [ -n "$LASTFM_SECRET" ] && echo "LASTFM_SECRET=$LASTFM_SECRET"
+            [ -n "$LISTEN_TOGETHER_SERVER" ] && echo "LISTEN_TOGETHER_SERVER=$LISTEN_TOGETHER_SERVER"
+            echo "UPDATE_REPO=${{ github.repository }}"
+            true
+          } > local.properties
+
+      - name: Check the tag matches the app version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          expected="v$(grep -oP 'spacemusicVersionName"\]\s*=\s*"\K[^"]+' build.gradle.kts)"
+          if [ "$TAG" != "$expected" ]; then
+            echo "::error::tag $TAG but build.gradle.kts says $expected — bump spacemusicVersionName (and spacemusicVersionCode), commit, and tag that commit"
+            exit 1
+          fi
+
+      # Both halves are gitignored on purpose (see keystore.properties.example);
+      # CI reconstructs them from secrets. Without the keystore the release
+      # would come out unsigned and could never install over an existing copy —
+      # so a missing secret fails the build instead.
+      - name: Restore the release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::KEYSTORE_BASE64 is not set — see keystore.properties.example for how to make the key"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > spacemusic-release.jks
+          {
+            echo "storeFile=spacemusic-release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > keystore.properties
+
+      - run: chmod +x gradlew
+
+      - name: Build the signed release APKs
+        run: ./gradlew assembleProdRelease
+
+      # Release assets carry the tag in their name; that is the convention the
+      # in-app updater matches on (see AppUpdateChecker.selectUpdateApk):
+      # "SpaceMusic-v1.0.apk" is the universal build, "SpaceMusic-v1.0_arm64-v8a.apk"
+      # an ABI split.
+      - name: Name the APKs for the release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir release-apks
+          for f in app/build/outputs/apk/prod/release/*.apk; do
+            base=$(basename "$f")                # app-prod-arm64-v8a-release.apk
+            variant=${base#app-prod-}            # arm64-v8a-release.apk | universal-release.apk
+            variant=${variant%-release.apk}      # arm64-v8a | universal
+            if [ "$variant" = universal ]; then
+              cp "$f" "release-apks/SpaceMusic-$TAG.apk"
+            else
+              cp "$f" "release-apks/SpaceMusic-${TAG}_${variant}.apk"
+            fi
+          done
+          ls -la release-apks
+
+      - name: Publish the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-apks/*.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true

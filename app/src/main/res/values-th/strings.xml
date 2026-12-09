@@ -1493,4 +1493,14 @@
     <string name="replay_year_summary_minutes">จำนวนนาทีที่ฟัง</string>
     <string name="replay_year_mute">ปิดเสียงสตอรี่</string>
     <string name="replay_year_unmute">เปิดเสียงสตอรี่</string>
+    <string name="update_available">มีอัปเดต: v%1$s</string>
+    <string name="software_update">การอัปเดตซอฟต์แวร์</string>
+    <string name="update_available_body">SpaceMusic %1$s พร้อมให้ดาวน์โหลดแล้ว</string>
+    <string name="update_downloading_body">กำลังดาวน์โหลด SpaceMusic %1$s…</string>
+    <string name="update_ready_body">SpaceMusic %1$s พร้อมติดตั้งแล้ว</string>
+    <string name="update_failed_body">ดาวน์โหลด SpaceMusic %1$s ไม่สำเร็จ</string>
+    <string name="download_now">ดาวน์โหลดตอนนี้</string>
+    <string name="install_now">ติดตั้งตอนนี้</string>
+    <string name="remind_me_later">เตือนฉันภายหลัง</string>
+    <string name="open_releases_page">เปิดหน้าเวอร์ชันที่เผยแพร่</string>
 </resources>
