@@ -86,6 +86,12 @@ fun MixesScreen(
     modifier: Modifier = Modifier,
     /** Holding a card: the playlist menu, as on Home. */
     onItemLongPress: ((ShelfItem) -> Unit)? = null,
+    /**
+     * Slotted above the mixes while AudioMuse is connected: the AI playlist
+     * creator's cards. A slot because the creator lives above this module —
+     * the page only needs somewhere under its title to put them.
+     */
+    creatorRow: (@Composable () -> Unit)? = null,
 ) {
     val sections = remember(state) { (state as? UiState.Success)?.data?.let(::groupMixes) }
     PullToRefresh(
@@ -115,6 +121,9 @@ fun MixesScreen(
                         ),
                     )
                 }
+            }
+            creatorRow?.let { row ->
+                item(key = "creator") { row() }
             }
             when (state) {
                 is UiState.Loading -> feedSkeleton()

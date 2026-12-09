@@ -46,6 +46,21 @@ sealed interface AppRoute {
     /** Find Your Mood's Show all: every mood and activity, as a grid. */
     data object Moods : AppRoute
 
+    /**
+     * The AI playlist creator, in one of its three modes — Song Path, a
+     * playlist from a prompt, the Sonic Fingerprint. [startSongId] and
+     * [startSongTitle] prefill the path's start from a song's menu, where
+     * the walk begins from the track it was opened on.
+     */
+    data class AiPlaylist(
+        val mode: AiPlaylistMode,
+        val startSongId: String? = null,
+        val startSongTitle: String? = null,
+    ) : AppRoute
+
+    /** The creator's modes — one AudioMuse feature each. */
+    enum class AiPlaylistMode { SONG_PATH, PROMPT, FINGERPRINT }
+
     /** One category of Settings, opened from its row on the main Settings page. */
     data class SettingsSection(val category: SettingsCategory) : AppRoute
 

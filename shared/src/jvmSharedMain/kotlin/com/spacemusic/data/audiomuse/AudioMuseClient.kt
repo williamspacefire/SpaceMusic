@@ -135,6 +135,56 @@ class AudioMuseClient(
         )
 
     /**
+     * Song Path: an ordered playlist that walks from one track to another
+     * through the sonically closest steps, so the two endpoints meet without
+     * a jump. Both ids are the media server's own, start and end. The length
+     * is asked for exactly (`path_fix_size=true`) — without it the server
+     * may answer a shorter walk, and a "25-track path" that arrives with 6
+     * reads to the listener as a broken queue.
+     */
+    suspend fun findPath(
+        startSongId: String,
+        endSongId: String,
+        maxSteps: Int = 25,
+    ): List<AudioMuseTrack> = decode<AudioMusePathResponse>(
+        get(
+            "api/find_path",
+            listOf(
+                "start_song_id" to startSongId,
+                "end_song_id" to endSongId,
+                "max_steps" to maxSteps.toString(),
+                "path_fix_size" to "true",
+            ),
+        ),
+    ).path
+
+    /**
+     * Sonic Fingerprint: the tracks closest to the centroid of what the
+     * configured media-server user plays most. The server holds the
+     * credentials and reads the play counts itself — there is nothing to
+     * pass but the size.
+     */
+    suspend fun sonicFingerprint(n: Int = 50): List<AudioMuseTrack> =
+        decode(get("api/sonic_fingerprint/generate", listOf("n" to n.toString())))
+
+    /**
+     * Artist similarity from one seed artist. [seedArtistId] is the media
+     * server's own artist id. The rows are track credits, not normalized
+     * artist pages — the caller collapses "X feat. Y" to X, drops the seed's
+     * own credits and matches the survivors against the library's artists.
+     */
+    suspend fun similarArtists(seedArtistId: String, limit: Int = 100): List<AudioMuseSimilarArtist> =
+        decode(
+            get(
+                "api/similar_artists",
+                listOf(
+                    "artist_id" to seedArtistId,
+                    "n" to limit.toString(),
+                ),
+            ),
+        )
+
+    /**
      * CLAP text-to-audio search: a natural-language description as a track
      * list from the user's own library. This is the one AudioMuse feature no
      * amount of metadata can stand in for.

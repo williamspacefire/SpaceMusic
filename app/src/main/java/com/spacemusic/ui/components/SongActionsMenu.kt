@@ -106,6 +106,12 @@ fun SongActionsMenu(
     onPlayNext: () -> Unit,
     onAddToQueue: () -> Unit,
     onStartRadio: () -> Unit,
+    /**
+     * Opens the AI playlist creator on this track — the Song Path's start.
+     * Null hides the row: the caller passes one only while AudioMuse is
+     * configured and the row is one of the server's own.
+     */
+    onSongPath: (() -> Unit)? = null,
     onDownload: () -> Unit,
     /**
      * Copies this track to the WebDAV server. Null hides the row — the caller
@@ -235,6 +241,14 @@ fun SongActionsMenu(
             accent = palette.accent,
             onClick = onStartRadio,
         )
+        onSongPath?.let {
+            ActionRow(
+                icon = SfIcons.AutoAwesome,
+                label = stringResource(R.string.song_path),
+                accent = palette.accent,
+                onClick = it,
+            )
+        }
         if (!fromQueue) {
             ActionRow(
                 icon = SfIcons.PlayNext,

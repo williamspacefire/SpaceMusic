@@ -42,12 +42,37 @@ data class AudioMuseTrack(
 /** /api/similar_tracks and friends answer a bare JSON array of these. */
 typealias AudioMuseTrackList = List<AudioMuseTrack>
 
+/**
+ * /api/similar_artists row: an artist the server's tracks place near the
+ * seed. `artist` is a raw track credit ("X feat. Y") — the app collapses
+ * credits to their primary artist before showing anything — and `artistId`
+ * is null unless the credit exactly matches an indexed artist.
+ */
+@Serializable
+data class AudioMuseSimilarArtist(
+    val artist: String = "",
+    @SerialName("artist_id") val artistId: String? = null,
+    /** Sonic distance from the seed; lower is closer. */
+    val divergence: Double = Double.MAX_VALUE,
+    @SerialName("track_count") val trackCount: Int = 0,
+)
+
 /** /api/clap/search's envelope: the query echoed with its results. */
 @Serializable
 data class AudioMuseSearchResponse(
     val count: Int = 0,
     val query: String = "",
     val results: List<AudioMuseTrack> = emptyList(),
+)
+
+/**
+ * /api/find_path's answer: the ordered tracks of the walk from the start
+ * song to the end one, with how far the whole path reaches sonically.
+ */
+@Serializable
+data class AudioMusePathResponse(
+    val path: List<AudioMuseTrack> = emptyList(),
+    @SerialName("total_distance") val totalDistance: Double? = null,
 )
 
 /** /api/alchemy's row: the track plus its centroid, for saving as an anchor. */

@@ -189,6 +189,10 @@ object SubsonicSync {
                 }
 
                 runCatching { subsonic.starred() }.getOrNull()?.let { SubsonicLibraryCache.storeStarred(it) }
+                // The starred artists ride along — the Library page's Favorite
+                // artists shelf, which the offline page would otherwise drop.
+                runCatching { subsonic.starredArtists() }.getOrNull()
+                    ?.let { SubsonicLibraryCache.storeStarredArtists(it) }
                 val lists = runCatching { subsonic.playlists() }.getOrNull().orEmpty()
                 SubsonicLibraryCache.storePlaylists(lists)
                 _state.value = State.Running("Playlists", 0, lists.size)

@@ -1,5 +1,7 @@
 package com.spacemusic.data.model
 
+import kotlinx.serialization.Serializable
+
 /** Tier of an item in the playback queue. */
 enum class QueueTier {
     /** Explicitly queued by user ("Play Next", "Add to Queue", or preserved user queue). */
@@ -470,6 +472,7 @@ enum class SearchFilter(
 }
 
 /** A card in a home-feed carousel: either a track (videoId) or an album/playlist (browseId). */
+@Serializable
 data class ShelfItem(
     val title: String,
     val subtitle: String,
@@ -488,6 +491,7 @@ data class ShelfItem(
  * of mix it is whatever language [item] is shown in — see
  * [com.spacemusic.data.YtMusicRepository.mixedForYouKeyed].
  */
+@Serializable
 data class KeyedMix(val item: ShelfItem, val englishTitle: String)
 
 /** How a shelf's items are laid out — the web player's `ShelfLayout`, by the same rules. */
@@ -604,12 +608,14 @@ data class HomeFeed(
 )
 
 /** One server-defined group of the buttons shown on Explore. */
+@Serializable
 data class MoodGenreSection(
     val title: String,
     val items: List<MoodGenre>,
 )
 
 /** A mood or genre button and the exact browse request that it represents. */
+@Serializable
 data class MoodGenre(
     val title: String,
     val browseId: String,
@@ -664,6 +670,13 @@ data class DetailPage(
     val continuation: String? = null,
     /** Albums / singles carousels, populated for artist pages. */
     val sections: List<HomeShelf> = emptyList(),
+    /**
+     * The artist's latest release, as its own card above the top songs. Set
+     * by the backend that knows the order — a Subsonic page sorts by year —
+     * while the shelves below carry the rest. Null lets the screen fall back
+     * to picking a YouTube `MPRE…` card out of [sections] the old way.
+     */
+    val topRelease: ShelfItem? = null,
     /**
      * Tracks YouTube offers to round out a playlist but that were never
      * added — see [com.spacemusic.data.innertube.InnertubeParser.parsePlaylistShelf].

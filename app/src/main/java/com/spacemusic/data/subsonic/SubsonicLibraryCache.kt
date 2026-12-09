@@ -2,6 +2,8 @@ package com.spacemusic.data.subsonic
 
 import android.content.Context
 import com.spacemusic.data.TrackLog
+import com.spacemusic.data.model.KeyedMix
+import com.spacemusic.data.model.MoodGenreSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,23 +49,38 @@ object SubsonicLibraryCache {
     // mid-sync.
     private val songsByAlbum = java.util.concurrent.ConcurrentHashMap<String, List<SubsonicSong>>()
     @Volatile private var starred: List<SubsonicSong> = emptyList()
+    @Volatile private var starredArtists: List<SubsonicArtist> = emptyList()
+    // The same two lists as plain id sets, for the reads that only ask "is
+    // this one starred?" — the media notification's favorite button asks on
+    // every repaint, off the main thread, and must not scan.
+    @Volatile private var starredIds: Set<String> = emptySet()
+    @Volatile private var starredArtistIds: Set<String> = emptySet()
     @Volatile private var playlists: List<SubsonicPlaylist> = emptyList()
     private val songsByPlaylist = java.util.concurrent.ConcurrentHashMap<String, List<SubsonicSong>>()
     @Volatile private var genres: List<String> = emptyList()
     @Volatile private var topPicks: List<TopPick> = emptyList()
     private val ytArtists = java.util.concurrent.ConcurrentHashMap<String, YtArtistMeta>()
     @Volatile private var aiPlaylists: List<AiPlaylist> = emptyList()
+    @Volatile private var generatedPlaylists: List<GeneratedPlaylist> = emptyList()
+    @Volatile private var mixesPages: List<MixesPage> = emptyList()
+    @Volatile private var explorePages: List<ExplorePage> = emptyList()
+    @Volatile private var mixAnswers: List<MixAnswer> = emptyList()
     @Volatile private var loaded = false
     @Volatile private var songsLoaded = false
 
     private val albumsFile get() = File(folder, "albums.json")
     private val artistsFile get() = File(folder, "artists.json")
     private val starredFile get() = File(folder, "starred.json")
+    private val starredArtistsFile get() = File(folder, "starred-artists.json")
     private val playlistsFile get() = File(folder, "playlists.json")
     private val genresFile get() = File(folder, "genres.json")
     private val topPicksFile get() = File(folder, "top-picks.json")
     private val ytArtistsFile get() = File(folder, "yt-artists.json")
     private val aiPlaylistsFile get() = File(folder, "ai-playlists.json")
+    private val generatedPlaylistsFile get() = File(folder, "generated-playlists.json")
+    private val mixesPageFile get() = File(folder, "mixes-page.json")
+    private val explorePageFile get() = File(folder, "explore-page.json")
+    private val mixAnswersFile get() = File(folder, "mix-answers.json")
     private val songsFolder get() = File(folder, "songs")
 
     /** When the cache was last filled, in epoch millis — 0 for never. */
@@ -104,6 +121,11 @@ object SubsonicLibraryCache {
                 }
                 if (starredFile.exists()) {
                     starred = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), starredFile.readText())
+                    starredIds = starred.map { it.id }.toSet()
+                }
+                if (starredArtistsFile.exists()) {
+                    starredArtists = json.decodeFromString(ListSerializer(SubsonicArtist.serializer()), starredArtistsFile.readText())
+                    starredArtistIds = starredArtists.map { it.id }.toSet()
                 }
                 if (playlistsFile.exists()) {
                     playlists = json.decodeFromString(ListSerializer(SubsonicPlaylist.serializer()), playlistsFile.readText())
@@ -122,6 +144,20 @@ object SubsonicLibraryCache {
                 }
                 if (aiPlaylistsFile.exists()) {
                     aiPlaylists = json.decodeFromString(ListSerializer(AiPlaylist.serializer()), aiPlaylistsFile.readText())
+                }
+                if (generatedPlaylistsFile.exists()) {
+                    generatedPlaylists = json.decodeFromString(
+                        ListSerializer(GeneratedPlaylist.serializer()), generatedPlaylistsFile.readText(),
+                    )
+                }
+                if (mixesPageFile.exists()) {
+                    mixesPages = json.decodeFromString(ListSerializer(MixesPage.serializer()), mixesPageFile.readText())
+                }
+                if (explorePageFile.exists()) {
+                    explorePages = json.decodeFromString(ListSerializer(ExplorePage.serializer()), explorePageFile.readText())
+                }
+                if (mixAnswersFile.exists()) {
+                    mixAnswers = json.decodeFromString(ListSerializer(MixAnswer.serializer()), mixAnswersFile.readText())
                 }
                 File(folder, "playlists-songs").listFiles().orEmpty().forEach { file ->
                     runCatching {
@@ -207,9 +243,62 @@ object SubsonicLibraryCache {
     suspend fun storeStarred(rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
         lock.withLock {
             starred = rows
+            starredIds = rows.map { it.id }.toSet()
             write(starredFile, encode(rows, SubsonicSong.serializer()))
         }
     }
+
+    /** The server's starred artists — the Library page's Favorite artists shelf, offline too. */
+    suspend fun storeStarredArtists(rows: List<SubsonicArtist>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            starredArtists = rows
+            starredArtistIds = rows.map { it.id }.toSet()
+            write(starredArtistsFile, encode(rows, SubsonicArtist.serializer()))
+        }
+    }
+
+    /**
+     * Splices one starred track in or out in place, after a toggle the server
+     * accepted — so the notification's read, the Library's Liked page and the
+     * shelves agree immediately instead of waiting for the next sync to
+     * converge them. [row] is the track's own row when star is adding it and
+     * the cache holds one (a starred shelf needs a whole row); a null row on
+     * star leaves the write to the next sync rather than store a stub.
+     */
+    suspend fun spliceStarredTrack(starredNow: Boolean, trackId: String, row: SubsonicSong?) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val next = if (starredNow) {
+                val toAdd = row ?: return@withLock
+                listOf(toAdd) + starred.filterNot { it.id == trackId }
+            } else {
+                starred.filterNot { it.id == trackId }
+            }
+            starred = next
+            starredIds = next.map { it.id }.toSet()
+            write(starredFile, encode(next, SubsonicSong.serializer()))
+        }
+    }
+
+    /** The artist-sized twin of [spliceStarredTrack], same contract. */
+    suspend fun spliceStarredArtist(starredNow: Boolean, artistId: String, row: SubsonicArtist?) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val next = if (starredNow) {
+                val toAdd = row ?: return@withLock
+                listOf(toAdd) + starredArtists.filterNot { it.id == artistId }
+            } else {
+                starredArtists.filterNot { it.id == artistId }
+            }
+            starredArtists = next
+            starredArtistIds = next.map { it.id }.toSet()
+            write(starredArtistsFile, encode(next, SubsonicArtist.serializer()))
+        }
+    }
+
+    /** Whether one of the cache's server's tracks is starred, by its raw track id. */
+    fun isTrackStarred(trackId: String): Boolean = trackId in starredIds
+
+    /** Whether one of the cache's server's artists is starred, by its raw artist id. */
+    fun isArtistStarred(artistId: String): Boolean = artistId in starredArtistIds
 
     suspend fun storePlaylists(rows: List<SubsonicPlaylist>) = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -312,6 +401,107 @@ object SubsonicLibraryCache {
         return days.lastOrNull()?.let { d -> aiPlaylists.filter { it.day == d } }
     }
 
+    /** How many on-demand generations the cache keeps before the oldest falls off. */
+    private const val GENERATED_KEEP = 20
+
+    /**
+     * One playlist a creation flow produced on demand — the prompt playlist
+     * is the one, and the only, generation too slow to re-run on a page
+     * open. Stored whole, so its page opens (and its + saves) without
+     * re-asking the LLM pipeline, whose answer would not be the same
+     * playlist twice anyway.
+     */
+    @Serializable
+    data class GeneratedPlaylist(
+        val id: String,
+        val title: String,
+        val createdAt: Long = 0L,
+        val songs: List<SubsonicSong> = emptyList(),
+    )
+
+    suspend fun storeGeneratedPlaylist(playlist: GeneratedPlaylist) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            generatedPlaylists = (listOf(playlist) + generatedPlaylists.filterNot { it.id == playlist.id })
+                .take(GENERATED_KEEP)
+            write(generatedPlaylistsFile, encode(generatedPlaylists, GeneratedPlaylist.serializer()))
+        }
+    }
+
+    fun generatedPlaylistOf(id: String): GeneratedPlaylist? =
+        generatedPlaylists.firstOrNull { it.id == id }
+
+    /** How many days of built pages stay on disk. */
+    private const val PAGE_DAYS_KEEP = 3
+
+    /** How many mix answers stay on disk before the oldest falls off. */
+    private const val MIX_ANSWERS_KEEP = 40
+
+    /**
+     * The Radio page as it was last built, keyed by the day its rotation seed
+     * built it — the page opens from here and the network refreshes over it,
+     * so the tab never draws a skeleton where its last self stood. The mixes
+     * rotate daily by design, so a page from another day is the previous
+     * day's turn, shown until today's lands.
+     */
+    @Serializable
+    data class MixesPage(val day: Long, val rows: List<KeyedMix> = emptyList())
+
+    suspend fun storeMixesPage(page: MixesPage) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            mixesPages = (listOf(page) + mixesPages.filterNot { it.day == page.day })
+                .sortedByDescending { it.day }
+                .take(PAGE_DAYS_KEEP)
+            write(mixesPageFile, encode(mixesPages, MixesPage.serializer()))
+        }
+    }
+
+    fun mixesPageOf(day: Long): MixesPage? = mixesPages.firstOrNull { it.day == day }
+
+    /** The newest stored page up to [before] — yesterday's turn, when today's never landed. */
+    fun latestMixesPage(before: Long): MixesPage? =
+        mixesPages.filter { it.day <= before }.maxByOrNull { it.day }
+
+    /** The Explore page's snapshot, keyed and read exactly like [MixesPage]. */
+    @Serializable
+    data class ExplorePage(val day: Long, val rows: List<MoodGenreSection> = emptyList())
+
+    suspend fun storeExplorePage(page: ExplorePage) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            explorePages = (listOf(page) + explorePages.filterNot { it.day == page.day })
+                .sortedByDescending { it.day }
+                .take(PAGE_DAYS_KEEP)
+            write(explorePageFile, encode(explorePages, ExplorePage.serializer()))
+        }
+    }
+
+    fun explorePageOf(day: Long): ExplorePage? = explorePages.firstOrNull { it.day == day }
+
+    fun latestExplorePage(before: Long): ExplorePage? =
+        explorePages.filter { it.day <= before }.maxByOrNull { it.day }
+
+    /**
+     * One mix's tracks, as resolved on the day they were asked for — the
+     * answer a spec gave today. CLAP and the genre windows are deterministic
+     * within a day (the rotation seed *is* the day), so the stored answer is
+     * the same cast the live read would return, minus the seconds of search
+     * and per-track lookups. Stored as library rows, so the page maps them
+     * locally with no network at all.
+     */
+    @Serializable
+    data class MixAnswer(val spec: String, val day: Long, val songs: List<SubsonicSong> = emptyList())
+
+    suspend fun storeMixAnswer(answer: MixAnswer) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            mixAnswers = (listOf(answer) + mixAnswers.filterNot { it.spec == answer.spec })
+                .filter { it.day >= answer.day - PAGE_DAYS_KEEP }
+                .take(MIX_ANSWERS_KEEP)
+            write(mixAnswersFile, encode(mixAnswers, MixAnswer.serializer()))
+        }
+    }
+
+    fun mixAnswerOf(spec: String, day: Long): MixAnswer? =
+        mixAnswers.firstOrNull { it.spec == spec && it.day == day }
+
     suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
         lock.withLock {
             lastSyncAt = at
@@ -329,12 +519,21 @@ object SubsonicLibraryCache {
     fun cachedArtists(): List<SubsonicArtist> = artists
     fun cachedGenres(): List<String> = genres
     fun cachedStarred(): List<SubsonicSong> = starred
+    fun cachedStarredArtists(): List<SubsonicArtist> = starredArtists
     fun cachedPlaylists(): List<SubsonicPlaylist> = playlists
     fun albumById(id: String): SubsonicAlbum? = albums.firstOrNull { it.id == id }
     fun artistById(id: String): SubsonicArtist? = artists.firstOrNull { it.id == id }
     fun albumsOfArtist(artistId: String): List<SubsonicAlbum> = albums.filter { it.artistId == artistId }
     fun songsOfAlbum(albumId: String): List<SubsonicSong> = songsByAlbum[albumId].orEmpty()
     fun songsOfPlaylist(playlistId: String): List<SubsonicSong> = songsByPlaylist[playlistId].orEmpty()
+
+    /** One track's row by the server's own id — the library the cache synced. */
+    fun songById(id: String): SubsonicSong? {
+        for (rows in songsByAlbum.values) {
+            for (row in rows) if (row.id == id) return row
+        }
+        return null
+    }
 
     /** Every track the cache holds — the songs list of each album it synced. */
     fun cachedSongs(): List<SubsonicSong> = songsByAlbum.values.flatten()

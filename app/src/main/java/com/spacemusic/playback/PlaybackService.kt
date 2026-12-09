@@ -1675,7 +1675,13 @@ class PlaybackService : MediaLibraryService() {
         return if (song.localUri != null) {
             OfflinePlaylists.isLiked(song)
         } else {
-            LikeState.overrides.value[song.videoId] == LikeStatus.LIKE
+            // Overrides first — they are the optimistic paint a toggle left
+            // while its server write ran. Below them sits the library cache's
+            // starred list: LikeState only knows ratings this process has
+            // seen, so a song starred in an earlier session would otherwise
+            // paint an empty star until something toggled it here.
+            LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
+                ?: SubsonicRepository.isTrackStarred(song.videoId)
         }
     }
 
@@ -4425,12 +4431,17 @@ class PlaybackService : MediaLibraryService() {
         }
         // LikeState only knows ratings this process has seen: a fresh service
         // started from the widget or a restart has none until something seeds
-        // it. Unknown is not "not liked", so keep what was last published for
-        // this same track rather than emptying a heart that was right.
-        val liked = (if (song.localUri != null) OfflinePlaylists.isLiked(song) else null)
-            ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
-            ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
-            ?: false
+        // it. The cache's starred list is the standing answer below the
+        // overrides, so a song starred in an earlier session no longer reads
+        // as unknown — and with every likeable track (a local file or one of
+        // the library's own) covered by one of the two records, there is no
+        // third copy to fall back to.
+        val liked = if (song.localUri != null) {
+            OfflinePlaylists.isLiked(song)
+        } else {
+            LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
+                ?: SubsonicRepository.isTrackStarred(song.videoId)
+        }
         val reported: Player = mediaSession?.player ?: exoPlayer
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,

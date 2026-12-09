@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.spacemusic.R
 import com.spacemusic.data.LocalMediaRepository
+import com.spacemusic.data.AppUpdateChecker
 import com.spacemusic.data.LikeState
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRecents
@@ -12,6 +13,7 @@ import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.subsonic.SubsonicSync
 import com.spacemusic.data.model.TopPick
 import kotlinx.coroutines.flow.first
+import java.time.LocalDate
 import kotlin.coroutines.cancellation.CancellationException
 import com.spacemusic.data.model.SPOTIFY_MISSING_PREFIX
 import com.spacemusic.data.model.SPOTIFY_PENDING_PREFIX
@@ -514,6 +516,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         clearDetails = ::clearDetail,
     )
 
+    /** Set once per launch if GitHub has a release newer than this build. */
+    val updateAvailable: StateFlow<AppUpdateChecker.UpdateInfo?> = AppUpdateChecker.available
+
     // ---- Ratings, library and playlists -------------------------------------
 
     /**
@@ -598,6 +603,63 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (likeStatusOf(videoId) == LikeStatus.LIKE) LikeStatus.INDIFFERENT else LikeStatus.LIKE,
     )
 
+    // ── Artists' stars ───────────────────────────────────────────────────
+
+    /**
+     * The server's starred artists, as the cache holds them — the artist
+     * page's heart and the Library page's Favorite artists shelf read this.
+     * Seeded from the cache so it is right from the first frame, spliced in
+     * place by [toggleArtistStar] when a write lands, and refilled by the
+     * library fetch (which asks the server the same list) whenever the page
+     * refreshes.
+     */
+    private val _starredArtists = MutableStateFlow(SubsonicLibraryCache.cachedStarredArtists())
+
+    /** The starred artists' raw server ids — the membership test the hearts ask. */
+    val starredArtistIds: StateFlow<Set<String>> =
+        _starredArtists.map { rows -> rows.map { it.id }.toSet() }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, _starredArtists.value.map { it.id }.toSet())
+
+    fun artistStarred(artistId: String): Boolean = artistId in starredArtistIds.value
+
+    /**
+     * Stars or unstars one artist: optimistic paint, server write, cache and
+     * shelf spliced by the repository when it lands, rollback if the server
+     * refuses. The same shape as [setLike] — a star is a one-tap, low-stakes
+     * action, and waiting on a round trip before the heart fills reads as the
+     * tap not having registered.
+     */
+    /**
+     * Stars or unstars one artist. [nameForPaint] names the optimistic row
+     * when the cache has never met the artist — the write still goes out.
+     */
+    fun toggleArtistStar(artistId: String, nameForPaint: String = "") {
+        val previousList = _starredArtists.value
+        val target = previousList.none { it.id == artistId }
+        _starredArtists.value = if (target) {
+            // The optimistic row: the cache's own when it has one — name and
+            // picture for the Favorite artists shelf — else a stub carrying
+            // the id and the page's own name, until the next fetch places the
+            // server's row.
+            val row = SubsonicLibraryCache.artistById(artistId)
+                ?: com.spacemusic.data.subsonic.SubsonicArtist(id = artistId, name = nameForPaint)
+            listOf(row) + previousList.filterNot { it.id == artistId }
+        } else {
+            previousList.filterNot { it.id == artistId }
+        }
+        libraryStale = true
+        viewModelScope.launch {
+            if (!SubsonicRepository.toggleArtistStar(artistId, target)) {
+                _starredArtists.value = previousList
+            }
+        }
+    }
+
+    /** Re-reads the starred artists the last server answer left in the cache. */
+    private fun refillStarredArtists() {
+        _starredArtists.value = SubsonicLibraryCache.cachedStarredArtists()
+    }
+
     /**
      * Writes one of the day's AI playlists to the listener's server, and
      * marks its page saved when the server takes it — the header's + is the
@@ -636,11 +698,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _playlistsLoading = MutableStateFlow(false)
     val playlistsLoading: StateFlow<Boolean> = _playlistsLoading.asStateFlow()
 
-    /** Re-fetched rather than cached for the session: playlists are edited here. */
+    /**
+     * Re-fetched rather than cached for the session: playlists are edited here.
+     * The sync's copy of the server's list paints first, so the picker never
+     * opens empty while the round trip runs.
+     */
     fun loadPlaylists() {
         if (_playlistsLoading.value) return
         _playlistsLoading.value = true
         viewModelScope.launch {
+            if (_playlists.value.isEmpty()) {
+                val cached = SubsonicRepository.serverPlaylistsCached()
+                if (cached.isNotEmpty()) _playlists.value = cached
+            }
             val server = SubsonicRepository.serverPlaylists()
             _playlists.value = server
             _playlistsLoading.value = false
@@ -1044,6 +1114,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .collect { reloadRemoteDetail(com.spacemusic.data.smb.SmbConfig.BROWSE_ID) }
         }
         viewModelScope.launch {
+            // A leftover APK only means "Install Now" for the session that
+            // downloaded it — see AppUpdateChecker.clearCache. The check is a
+            // no-op in builds without a release channel (UPDATE_REPO blank).
+            AppUpdateChecker.clearCache(getApplication())
+            AppUpdateChecker.check()
+        }
+        viewModelScope.launch {
             // The whole browsable surface follows the Subsonic sources it can
             // draw on — a source enabled or disabled on the sources screen is
             // a different library asking to be shown. [drop(1)] skips the
@@ -1115,30 +1192,62 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun loadExplore() {
         exploreRequested = true
-        _explore.value = UiState.Loading
-        viewModelScope.launch { fetchExplore() }
+        viewModelScope.launch {
+            // The page as last built opens first — today's snapshot, or the
+            // newest day kept — and the live read replaces it when it lands.
+            // Loading only when nothing is stored: a built page never draws
+            // a skeleton over itself.
+            val snapshot = SubsonicRepository.exploreCached()
+            if (_explore.value !is UiState.Success) {
+                _explore.value = snapshot?.let { UiState.Success(it) } ?: UiState.Loading
+            }
+            fetchExplore()
+        }
     }
 
     private var exploreRequested = false
 
-    /** Call when the Explore tab becomes visible; loads it the first time. */
+    /** The day the on-screen explore page was built — 0 for none. */
+    private var exploreDay = 0L
+
+    /** Call when the Explore tab becomes visible; loads it, refreshing on a new day. */
     fun onExploreShown() {
-        if (!exploreRequested) loadExplore()
+        if (!libraryCatalogue()) return
+        if (exploreRequested) {
+            // The page turns with the day: one opened on yesterday's
+            // snapshot refreshes in the background, over the content.
+            if (exploreDay != LocalDate.now().toEpochDay()) refresh(Feed.EXPLORE)
+        } else {
+            loadExplore()
+        }
     }
 
     /** Whether the mixes page has been asked for; loaded the first time only. */
     private var mixesRequested = false
 
+    /** The day the on-screen mixes page was built — 0 for none. */
+    private var mixesDay = 0L
+
     fun loadMixes() {
         mixesRequested = true
-        _mixes.value = UiState.Loading
-        viewModelScope.launch { fetchMixes() }
+        viewModelScope.launch {
+            // Same first paint as Explore: the stored page, then the read.
+            val snapshot = SubsonicRepository.mixesCached()
+            if (_mixes.value !is UiState.Success) {
+                _mixes.value = snapshot?.let { UiState.Success(it) } ?: UiState.Loading
+            }
+            fetchMixes()
+        }
     }
 
-    /** Call when the mixes page becomes visible; loads only the first time. */
+    /** Call when the mixes page becomes visible; refreshes on a new day. */
     fun onMixesShown() {
         if (!libraryCatalogue()) return
-        if (!mixesRequested) loadMixes()
+        if (mixesRequested) {
+            if (mixesDay != LocalDate.now().toEpochDay()) refresh(Feed.MIXES)
+        } else {
+            loadMixes()
+        }
     }
 
     /** Whether the browsable screens are drawing on the user's own server. */
@@ -1152,7 +1261,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // added, and what AudioMuse hears in it. There is no other catalogue
         // to ask — without a server the page says so, with the welcome on
         // screen offering the way to fix it.
-        _mixes.value = if (libraryCatalogue()) {
+        val next = if (libraryCatalogue()) {
             SubsonicRepository.mixes()
                 .takeIf { it.isNotEmpty() }
                 ?.let { UiState.Success(it) }
@@ -1160,13 +1269,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             UiState.Error(text(R.string.nothing_to_explore))
         }
+        if (next is UiState.Error && _mixes.value is UiState.Success) {
+            // A failed refresh never blanks the page for an error: the last
+            // good read stands.
+            return
+        }
+        if (next is UiState.Success) mixesDay = LocalDate.now().toEpochDay()
+        _mixes.value = next
     }
 
     private suspend fun fetchExplore() {
         // The explore page is the library's own genres — and, when AudioMuse
         // is configured, its mood clusters, which say more about *this*
         // collection than any public genre list can.
-        _explore.value = if (!libraryCatalogue()) {
+        val next = if (!libraryCatalogue()) {
             // Without a server there is nothing to explore; the onboarding is
             // the way to fix that.
             UiState.Error(text(R.string.nothing_to_explore))
@@ -1179,6 +1295,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 onFailure = { UiState.Error(it.friendly()) },
             )
         }
+        if (next is UiState.Error && _explore.value is UiState.Success) {
+            // The last good page stands a failed refresh out.
+            return
+        }
+        if (next is UiState.Success) exploreDay = LocalDate.now().toEpochDay()
+        _explore.value = next
     }
 
     fun openMoodGenre(item: MoodGenre) {
@@ -1337,7 +1459,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The library page: the server's own — starred tracks, playlists, artists. */
     private suspend fun fetchLibrary() {
-        _library.value = UiState.Loading
+        // The page the cache can build paints first, and the server's answer
+        // replaces it. Only a first load with nothing stored draws a skeleton
+        // — a refresh that dropped the page back to one would be worse than
+        // the staleness it fixes.
+        if (_library.value !is UiState.Success) {
+            SubsonicRepository.libraryCached()?.let { page ->
+                if (!page.isEmpty) _library.value = UiState.Success(page)
+            }
+            if (_library.value !is UiState.Success) _library.value = UiState.Loading
+        }
         val next = SubsonicRepository.library().fold(
             onSuccess = { page ->
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
@@ -1345,20 +1476,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             },
             onFailure = { UiState.Error(it.friendly()) },
         )
+        if (next is UiState.Error && _library.value is UiState.Success) {
+            // The last good page stands a failed refresh out.
+            return
+        }
         _library.value = next
+        // The server's starred-artist answer reached the cache on the way —
+        // the hearts read the painted list, so bring it along.
+        refillStarredArtists()
     }
 
     /**
-     * The listening record: what this device's player heard, newest first —
-     * the server's read-back of its own plays.
+     * The listening record: what this device's player heard, newest first.
      *
-     * Loaded on each visit rather than cached: it is a page whose whole subject
-     * is what happened most recently, and one that opened showing the state it
-     * was in last time would be answering a different question.
+     * Re-read on every visit — the page's whole subject is what happened most
+     * recently — but the previous reading stays on screen while it does, and
+     * the reads themselves answer mostly from the sync's copy of the library.
      */
     fun loadHistory() {
-        _history.value = UiState.Loading
         viewModelScope.launch {
+            if (_history.value !is UiState.Success) _history.value = UiState.Loading
             val next = SubsonicRepository.listeningHistory().fold(
                 onSuccess = { songs ->
                     if (songs.isEmpty()) UiState.Error(text(R.string.history_empty))
@@ -1366,6 +1503,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onFailure = { UiState.Error(it.friendly()) },
             )
+            if (next is UiState.Error && _history.value is UiState.Success) return@launch
             _history.value = next
         }
     }
@@ -1975,6 +2113,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         existing.copy(
                             songs = cached.songs,
                             sections = cached.sections,
+                            // The cache's latest-release card rides along with
+                            // the shelves it was pulled out of.
+                            topRelease = cached.topRelease ?: existing.topRelease,
                             thumbnailUrl = cached.thumbnailUrl ?: existing.thumbnailUrl,
                             title = cached.title.ifBlank { existing.title },
                             subtitle = cached.subtitle.ifBlank { existing.subtitle },
@@ -2004,6 +2145,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     existing.copy(
                         songs = page.songs,
                         sections = page.sections,
+                        // The server answer's latest-release card replaces the
+                        // cache's, as its shelves just did.
+                        topRelease = page.topRelease ?: existing.topRelease,
                         thumbnailUrl = page.thumbnailUrl ?: existing.thumbnailUrl,
                         title = page.title.ifBlank { existing.title },
                         subtitle = page.subtitle.ifBlank { existing.subtitle },

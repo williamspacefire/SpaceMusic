@@ -60,8 +60,6 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -346,6 +344,18 @@ fun DetailScreen(
      * [LocalFolder].
      */
     folder: LocalFolder? = null,
+    /**
+     * Whether the page's own heart is filled — only an artist page offers
+     * one, and it is the server's star for this artist, kept honest by the
+     * caller's state.
+     */
+    isStarred: Boolean = false,
+    /**
+     * Flips [isStarred]. Null on every page without a heart of its own —
+     * the row keeps its shape either way, so a page whose catalogue cannot
+     * star an artist draws the same header as one that can.
+     */
+    onToggleStarred: (() -> Unit)? = null,
 ) {
     val rawSongs = (page.songs as? UiState.Success)?.data.orEmpty()
     // A folder keeps its own sort — the one its top bar menu sets — rather
@@ -600,12 +610,19 @@ fun DetailScreen(
                         onShuffle = { onShuffle(songs) },
                         bottomSpace = 22.dp,
                         playColor = appleArt?.keyColor?.let { Color(it) },
+                        starred = isStarred,
+                        onToggleStarred = onToggleStarred,
+                        accent = palette.accent,
                     )
                 }
             }
 
-            // The first release on the shelves below, pulled out as a card of its own.
-            val topRelease = if (isArtist) page.sections.topRelease() else null
+            // The latest release pulled out as its own card above the top
+            // songs. The backend that orders the releases names it directly
+            // (the Subsonic page sorts by year); pages nobody answered for
+            // fall back to picking a YouTube MPRE card out of the shelves.
+            val topRelease = page.topRelease
+                ?: (if (isArtist) page.sections.topRelease() else null)
             if (topRelease != null) {
                 item(key = "top-release") {
                     TopReleaseCard(
@@ -1545,6 +1562,11 @@ private fun ActionRow(
     bottomSpace: Dp = 22.dp,
     /** Apple's fill for the Play circle; null leaves it white. */
     playColor: Color? = null,
+    /** The page's own heart: filled or not, flipped by [onToggleStarred]. */
+    starred: Boolean = false,
+    onToggleStarred: (() -> Unit)? = null,
+    /** The fill a starred heart wears, off the page's own artwork. */
+    accent: Color? = null,
 ) {
     Row(
         modifier = Modifier
@@ -1567,6 +1589,22 @@ private fun ActionRow(
             iconScale = ARTIST_PLAY_ICON_SCALE,
             containerColor = playColor ?: Color.White,
         )
+
+        // The artist's star, the same shape the shelves' pages wear: outline
+        // while empty, filled in the page's accent once the server holds it.
+        // Null callback, no button — the album pages never had one here.
+        if (onToggleStarred != null) {
+            CircleIconButton(
+                icon = if (starred) SpaceMusicIcons.StarFilled else SpaceMusicIcons.Star,
+                contentDescription = stringResource(
+                    if (starred) R.string.unstar_artist else R.string.star_artist,
+                ),
+                onClick = onToggleStarred,
+                haptic = Haptic.Resume,
+                size = ARTIST_SIDE_BUTTON,
+                iconTint = if (starred && accent != null) accent else null,
+            )
+        }
     }
     Spacer(Modifier.height(bottomSpace))
 }
@@ -1698,6 +1736,8 @@ private fun CircleIconButton(
      * Dimmed rather than dropped, so the row keeps its shape.
      */
     enabled: Boolean = true,
+    /** A fill other than the default ink — a starred heart's accent. */
+    iconTint: Color? = null,
 ) {
     val haptics = rememberHaptics()
     Box(
@@ -1719,7 +1759,7 @@ private fun CircleIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = iconTint ?: MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(size * 0.44f),
         )
     }

@@ -64,6 +64,18 @@ val addonAuthServer: String = (
         ?: "https://bitchord-auth.kushagrasingh.in"
     ).trim().trimEnd('/')
 
+/*
+ * The GitHub repository this build checks for updates, as "owner/name". Empty
+ * disables the in-app update channel entirely — the state every private build
+ * is in. Release CI writes it from its own repo context, so it stays correct
+ * across a rename without being edited here. See AppUpdateChecker.
+ */
+val updateRepo: String = (
+    localProps.getProperty("UPDATE_REPO")
+        ?: System.getenv("UPDATE_REPO")
+        ?: ""
+    ).trim()
+
 // See the root build.gradle.kts, where the version lives.
 val betaSuffix = rootProject.extra["spacemusicBetaSuffix"] as String
 
@@ -104,6 +116,15 @@ android {
             "ADDON_AUTH_URL",
             "\"${addonAuthServer.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
+        buildConfigField(
+            "String",
+            "UPDATE_REPO",
+            "\"${updateRepo.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        // Which release assets are this app's, told apart by file name in the
+        // GitHub release. See AppUpdateChecker.selectUpdateApk — release CI
+        // must name the APKs "<prefix><tag>.apk" (plus "_<abi>" for splits).
+        buildConfigField("String", "UPDATE_APK_PREFIX", "\"SpaceMusic-\"")
     }
 
     splits {

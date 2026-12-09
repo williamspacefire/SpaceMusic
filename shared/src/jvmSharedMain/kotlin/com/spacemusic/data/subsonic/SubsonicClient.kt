@@ -294,6 +294,16 @@ class SubsonicClient(
     suspend fun unstar(ids: List<String>) = call("unstar.view", ids.map { "id" to it })
 
     /**
+     * Stars artists — by the `artistId` parameter, not `id`: the API names the
+     * entity kind for everything that is not a track, and a bare `id` carrying
+     * an artist's key is the kind of near-miss that answers ok and stores
+     * nothing (see `updatePlaylist`'s `songId`).
+     */
+    suspend fun starArtists(ids: List<String>) = call("star.view", ids.map { "artistId" to it })
+
+    suspend fun unstarArtists(ids: List<String>) = call("unstar.view", ids.map { "artistId" to it })
+
+    /**
      * Registers a play — the server's own "now playing" and play-count
      * record.
      *

@@ -76,6 +76,7 @@ import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Upgrade
 import com.spacemusic.data.listentogether.ServerConnectionState
 import com.spacemusic.ui.haptics.Haptic
 import com.spacemusic.ui.haptics.rememberHaptics
@@ -130,6 +131,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.spacemusic.auth.DiscordLoginScreen
 import com.spacemusic.auth.SpotifyLoginScreen
+import com.spacemusic.data.AppUpdateChecker
 import com.spacemusic.data.LocalMediaRepository
 import com.spacemusic.data.listentogether.JamInviteLink
 import com.spacemusic.data.listentogether.ListenTogether
@@ -295,6 +297,7 @@ import com.spacemusic.ui.components.AppLanguageDialog
 import com.spacemusic.ui.components.TranslationLanguageDialog
 import com.spacemusic.ui.components.LyricsSourcesDialog
 import com.spacemusic.ui.components.ServerEditorHost
+import com.spacemusic.ui.components.UpdateAvailableDialog
 import com.spacemusic.ui.components.WebDavConflictAlert
 import com.spacemusic.ui.components.FieldConfig
 import com.spacemusic.ui.icons.SfIcons
@@ -348,6 +351,8 @@ import com.spacemusic.data.toGroup
 import com.spacemusic.data.settings.LibraryViewType
 import com.spacemusic.data.settings.LocalMusicSort
 import com.spacemusic.ui.screens.HomeScreen
+import com.spacemusic.ui.screens.AiCreatorCards
+import com.spacemusic.ui.screens.AiPlaylistCreatorScreen
 import com.spacemusic.ui.screens.MixesScreen
 import com.spacemusic.ui.screens.LibraryGridPage
 import com.spacemusic.ui.screens.LibraryScreen
@@ -849,6 +854,26 @@ private fun SpaceMusicApp(
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
 
+    // The top bar's icon is the quiet, always-there nudge; this is the
+    // once-per-launch popup version of the same news. `updateDialogShown`
+    // rides out configuration changes on rememberSaveable so a rotation
+    // doesn't bring it back — only a fresh launch does.
+    var updateDialogShown by rememberSaveable { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    val updateNotice by viewModel.updateAvailable.collectAsStateWithLifecycle()
+
+    /**
+     * The single gate both surfaces read, so the icon can't announce the update
+     * a beat before the popup does — they're one piece of news, and staggering
+     * them made the top bar look like it had caught something the app hadn't.
+     */
+    LaunchedEffect(updateNotice) {
+        if (updateNotice != null && !updateDialogShown) {
+            updateDialogShown = true
+            showUpdateDialog = true
+        }
+    }
+
     val query by viewModel.query.collectAsStateWithLifecycle()
     val results by viewModel.results.collectAsStateWithLifecycle()
     val exploreState by viewModel.explore.collectAsStateWithLifecycle()
@@ -932,6 +957,9 @@ private fun SpaceMusicApp(
     // it, and reset with the page so a filter never follows you to the next one.
     var detailSearching by rememberSaveable(topDetail?.browseId) { mutableStateOf(false) }
     val likeStatuses by viewModel.likeStatuses.collectAsStateWithLifecycle()
+    // The artists the server holds as starred — the artist page's heart asks
+    // this, the same list the Library page's Favorite artists shelf paints.
+    val starredArtistIds by viewModel.starredArtistIds.collectAsStateWithLifecycle()
     // A library track the server cannot reach, and that the device holds no
     // copy of, is not playable: the rows grey out, and flip back the moment
     // the server answers anything again.
@@ -2609,6 +2637,7 @@ private fun SpaceMusicApp(
         val replayDrawable = replay.summary?.isEmpty == false
         BackHandler(enabled = replayDrawable && replayStory != null && !showReplayShare) { replayStory = null }
         BackHandler(enabled = replayDrawable && showReplayShare) { showReplayShare = false }
+        BackHandler(enabled = showUpdateDialog) { showUpdateDialog = false }
         BackHandler(enabled = showListenBrainzLogin) { showListenBrainzLogin = false }
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
@@ -2766,6 +2795,16 @@ private fun SpaceMusicApp(
                             MoodGridPage(
                                 gridState = moodsGridState,
                                 onClick = playMood,
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute is AppRoute.AiPlaylist) {
+                            AiPlaylistCreatorScreen(
+                                mode = pageRoute.mode,
+                                startSongId = pageRoute.startSongId,
+                                startSongTitle = pageRoute.startSongTitle,
+                                onOpenPlaylist = { browseId, title ->
+                                    viewModel.openDetail(browseId = browseId, title = title)
+                                },
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.Replay) {
@@ -3045,6 +3084,22 @@ private fun SpaceMusicApp(
                                 page = page,
                                 currentSong = player.song,
                                 isPlaying = player.isPlaying,
+                                // The artist page's heart: the server's star,
+                                // read from the painted starred list, flipped
+                                // optimistically by the same tap.
+                                isStarred = page.type == BrowseType.ARTIST &&
+                                    SubsonicRepository.entityOf(page.browseId)?.let { it in starredArtistIds } == true,
+                                onToggleStarred = if (page.type == BrowseType.ARTIST &&
+                                    SubsonicRepository.isSubsonicBrowseId(page.browseId)
+                                ) {
+                                    {
+                                        SubsonicRepository.entityOf(page.browseId)?.let {
+                                            viewModel.toggleArtistStar(it, page.title)
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
                                 listState = pageDetailListState,
                                 activeShelf = detailActiveShelf,
                                 onActiveShelfChange = { shelf ->
@@ -3405,6 +3460,14 @@ private fun SpaceMusicApp(
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.MIXES) },
                                 pullState = mixesPull,
                                 contentPadding = listPadding,
+                                // The AI creator's cards above the mixes — AudioMuse's
+                                // three ways to have a playlist made. The cards gate
+                                // themselves on the connection, so nothing here asks.
+                                creatorRow = {
+                                    AiCreatorCards(onOpen = { mode ->
+                                        navigator.push(AppRoute.AiPlaylist(mode))
+                                    })
+                                },
                             )
                             else -> LibraryScreen(
                                 state = libraryState,
@@ -3532,6 +3595,7 @@ private fun SpaceMusicApp(
                         is AppRoute.LibraryShowAll -> route.shelf.title
                         is AppRoute.ArtistShelf -> route.shelf.title
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
+                        is AppRoute.AiPlaylist -> stringResource(R.string.ai_playlists)
                         AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                         AppRoute.Sources -> stringResource(R.string.sources)
                         AppRoute.ListenTogether -> stringResource(R.string.listen_together)
@@ -3669,6 +3733,24 @@ private fun SpaceMusicApp(
                                             maxLines = 1,
                                         )
                                     }
+                                }
+                            }
+                        }
+                        // Only worth surfacing where there's room for it and it won't
+                        // be mistaken for a per-page action — Home, at rest.
+                        if (route == null && detail == null && selectedTab == TAB_HOME) {
+                            updateNotice?.let { update ->
+                                IconButton(onClick = { showUpdateDialog = true }) {
+                                    Icon(
+                                        // An arrow rising out of a bar, not the
+                                        // little phone-with-an-arrow: at 24dp the
+                                        // handset outline is mush, and the glyph
+                                        // has to read as "newer version" rather
+                                        // than as "something about your device".
+                                        Icons.Rounded.Upgrade,
+                                        contentDescription = stringResource(R.string.update_available, update.version),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
                                 }
                             }
                         }
@@ -4068,6 +4150,7 @@ private fun SpaceMusicApp(
             // once the track has gone.
             val automixOn by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
             val cacheVersion by AudioCache.contentsChanged.collectAsStateWithLifecycle()
+            val audiomuseUrl by AppSettings.audiomuseUrl.collectAsStateWithLifecycle()
             val inCache by produceState(false, song.videoId, cacheVersion) {
                 value = song.localUri == null &&
                     withContext(Dispatchers.IO) { AudioCache.holds(song.videoId) }
@@ -4079,6 +4162,19 @@ private fun SpaceMusicApp(
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
                 onStartRadio = { startRadio(song); songActions = null },
+                // The AI creator opens on this track as the Song Path's start —
+                // offered only while AudioMuse is connected and only for one of
+                // the server's own tracks, the only kind AudioMuse can seed from.
+                onSongPath = SubsonicSongs.parsePackedId(song.videoId)
+                    ?.takeIf { audiomuseUrl.isNotBlank() }
+                    ?.let { (_, trackId) ->
+                        {
+                            songActions = null
+                            navigator.push(
+                                AppRoute.AiPlaylist(AppRoute.AiPlaylistMode.SONG_PATH, trackId, song.title),
+                            )
+                        }
+                    },
                 // Stays open: the row it replaces itself with is the
                 // progress, and closing the sheet would hide the only
                 // answer to "did that work?".
@@ -5116,6 +5212,34 @@ private fun SpaceMusicApp(
                 onSkip = { answer(com.spacemusic.data.webdav.WebDavUploads.Choice.SKIP) },
                 onDismiss = { answer(com.spacemusic.data.webdav.WebDavUploads.Choice.SKIP) },
             )
+        }
+
+        // The update popup, once the check has come back and either the
+        // launch gate or the top-bar icon has asked for it. Sits beside the
+        // app's other frosted alerts so the scrim covers the tab bar and mini
+        // player the same way. The install hand-off and the browser fallback
+        // both read the checker directly; nothing here survives the process.
+        if (showUpdateDialog) {
+            updateNotice?.let { update ->
+                UpdateAvailableDialog(
+                    version = update.version,
+                    notes = update.notes,
+                    hazeState = hazeState,
+                    onDismiss = { showUpdateDialog = false },
+                    onDownload = { scope.launch { AppUpdateChecker.downloadApk(context) } },
+                    onCancelDownload = { AppUpdateChecker.cancelDownload() },
+                    onInstall = {
+                        (AppUpdateChecker.download.value as? AppUpdateChecker.DownloadState.Ready)
+                            ?.let { AppUpdateChecker.installApk(context, it.file) }
+                    },
+                    onOpenReleasePage = {
+                        showUpdateDialog = false
+                        context.startActivity(
+                            Intent(Intent.ACTION_VIEW, Uri.parse(AppUpdateChecker.releasesUrl)),
+                        )
+                    },
+                )
+            }
         }
 
         // ---- Discord sign-in (full screen WebView) ----
