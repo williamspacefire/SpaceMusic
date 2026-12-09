@@ -246,8 +246,9 @@ fun AccountAndScrobblingScreen(
                         // The subtitle names the choice: on, this app reports
                         // plays itself; off, the server is left to — which is
                         // what a listener whose Navidrome already scrobbles
-                        // wants, or every play counts twice.
-                        subtitle = if (SourceRegistry.hasLibrary()) {
+                        // wants, or every play counts twice. The flow, not a
+                        // snapshot — the row follows a library added live.
+                        subtitle = if (SourceRegistry.libraryConfigured.collectAsStateWithLifecycle().value) {
                             stringResource(R.string.scrobble_tracks_own_server_subtitle)
                         } else {
                             stringResource(R.string.scrobble_tracks_subtitle)

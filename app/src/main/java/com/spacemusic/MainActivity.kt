@@ -5508,7 +5508,11 @@ private val OnboardingDismissEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) {
     val audioMuseSkipped by AppSettings.audiomuseOnboardingSkipped.collectAsStateWithLifecycle()
     val audioMuseConfigured = AppSettings.audiomuseUrl.collectAsStateWithLifecycle().value.isNotBlank()
-    val serverConfigured = SourceRegistry.hasLibrary()
+    // The flow, not a hasLibrary() snapshot: this overlay has to move the
+    // moment the server editor publishes a source — reading the list here
+    // would keep the server step up until something else recomposed it,
+    // which is what made adding a server look like it had done nothing.
+    val serverConfigured by SourceRegistry.libraryConfigured.collectAsStateWithLifecycle()
     val showServerStep = !serverConfigured
     val showAudioMuseStep = serverConfigured && !audioMuseConfigured && !audioMuseSkipped
     AnimatedVisibility(
