@@ -106,9 +106,24 @@ jobs:
           done
           ls -la release-apks
 
+      # The annotated tag's message is the release body ("what's new" in the
+      # in-app dialog reads exactly this), with GitHub's generated notes
+      # appended under it.
+      - name: Read the tag message as the release notes
+        id: notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          {
+            echo "body<<NOTES_EOF"
+            git tag -l --format='%(contents)' "$TAG"
+            echo "NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Publish the GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          body: ${{ steps.notes.outputs.body }}
           files: release-apks/*.apk
           generate_release_notes: true
           fail_on_unmatched_files: true
