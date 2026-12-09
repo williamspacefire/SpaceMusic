@@ -222,14 +222,16 @@ object AppSettings {
      * [preferServerOnWifi] re-asks the server: unmetered bytes are not
      * rationed, so the freshest version is worth a stream there.
      */
-    val preferServerAudio = MutableStateFlow(true)
+    val preferServerAudio = MutableStateFlow(false)
     val preferServerOnWifi = MutableStateFlow(true)
 
     /** The optional AudioMuse welcome step, skipped by choice, stays skipped. */
     val audiomuseOnboardingSkipped = MutableStateFlow(false)
 
     val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
-    val audioQualityCellular = MutableStateFlow(AudioQuality.LOSSLESS)
+    // Mobile data is rationed, and Medium is the compromise the default
+    // build makes for it: best available without the lossless spend.
+    val audioQualityCellular = MutableStateFlow(AudioQuality.MEDIUM)
 
     /** Allowed duration difference when replacing a playing stream with one from a source. */
     val upgradeLengthSlackSeconds = MutableStateFlow(DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS)
@@ -300,9 +302,10 @@ object AppSettings {
      * for data. A cover fetched small over mobile data stays small until it
      * is displayed again on Wi-Fi — the size rides in the image URL, so the
      * larger copy is a fresh fetch at its next showing rather than a sweep
-     * over everything already on the device.
+     * over everything already on the device. On by default: unmetered bytes
+     * are the one place the covers are worth their full weight.
      */
-    val artworkHighQualityWifi = MutableStateFlow(false)
+    val artworkHighQualityWifi = MutableStateFlow(true)
 
     /**
      * What the cover URLs should be asked for right now: null (full
@@ -1085,11 +1088,11 @@ object AppSettings {
         subsonicSyncPeriodicity.value = SyncPeriodicity.entries.firstOrNull {
             it.name == prefs.getString(KEY_SUBSONIC_SYNC_PERIODICITY, null)
         } ?: SyncPeriodicity.DAILY
-        preferServerAudio.value = prefs.getBoolean(KEY_PREFER_SERVER_AUDIO, true)
+        preferServerAudio.value = prefs.getBoolean(KEY_PREFER_SERVER_AUDIO, false)
         preferServerOnWifi.value = prefs.getBoolean(KEY_PREFER_SERVER_ON_WIFI, true)
         audiomuseOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_AUDIOMUSE_SKIPPED, false)
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
-        audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
+        audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR, AudioQuality.MEDIUM)
         upgradeLengthSlackSeconds.value = prefs.getInt(
             KEY_UPGRADE_LENGTH_SLACK_SECONDS,
             DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS,
@@ -1098,7 +1101,7 @@ object AppSettings {
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         artworkHighQuality.value = prefs.getBoolean(KEY_ARTWORK_HIGH_QUALITY, false)
-        artworkHighQualityWifi.value = prefs.getBoolean(KEY_ARTWORK_HIGH_QUALITY_WIFI, false)
+        artworkHighQualityWifi.value = prefs.getBoolean(KEY_ARTWORK_HIGH_QUALITY_WIFI, true)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
@@ -1318,9 +1321,9 @@ object AppSettings {
             .apply()
     }
 
-    private fun readQuality(key: String): AudioQuality {
-        val stored = prefs.getString(key, null) ?: return AudioQuality.LOSSLESS
-        return runCatching { AudioQuality.valueOf(stored) }.getOrDefault(AudioQuality.LOSSLESS)
+    private fun readQuality(key: String, default: AudioQuality = AudioQuality.LOSSLESS): AudioQuality {
+        val stored = prefs.getString(key, null) ?: return default
+        return runCatching { AudioQuality.valueOf(stored) }.getOrDefault(default)
     }
 
     /**
