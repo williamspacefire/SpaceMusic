@@ -41,6 +41,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import java.time.Instant
 import java.time.LocalTime
 import java.time.LocalDate
 import java.util.UUID
@@ -522,10 +523,11 @@ object SubsonicRepository {
 
     /**
      * "Recents": the tracks played most lately, one row per play — what the
-     * player itself heard, newest first, as read back from the server. Until
-     * it has heard any, the server's own idea of recent stands in: its most
-     * recently played albums, one track each, so no single album fills the
-     * shelf. See [SubsonicRecents].
+     * player itself heard, newest first, as read back from the server. Behind
+     * them, the server's own per-track accounting — each recently played
+     * album's rows carry the account's `played` timestamps, so plays made in
+     * another player on the same account take their real order here instead
+     * of being unknown to this app. See [serverRecentTracks].
      */
     private suspend fun recents(
         subsonic: SubsonicClient,
@@ -563,23 +565,39 @@ object SubsonicRepository {
             .map { id -> async { track(id) } }
             .awaitAll()
             .filterNotNull()
-        // The album list below is for a server that has never heard this
-        // listener play anything. A listener whose plays are remembered gets
-        // no shelf when the read-backs fail — an album's own first track is
-        // not what they played, and putting it up is how "Skin" (track one
-        // of the compilation the last single lives on) headlined Recents.
-        val songs = when {
-            played.isNotEmpty() -> played
-            stored.isEmpty() -> recent.take(RECENT_ROWS).map { album ->
-                async {
-                    runCatching { subsonic.album(album.id)?.song?.firstOrNull()?.id }
-                        .getOrNull()
-                        ?.let { track(it) }
-                }
-            }.awaitAll().filterNotNull()
-            else -> emptyList()
-        }
-        songShelf(RECENTS_TITLE, songs, ShelfLayout.LIST)
+        // What this device never saw: the same account's plays on other
+        // players, as the server remembers them. Nothing here when the feed
+        // is cache-only — the cache's play accounting is stale by design.
+        val elsewhere = if (recent.isEmpty()) emptyList() else serverRecentTracks(subsonic, key, recent)
+            .filterNot { row -> row.videoId in played.map { it.videoId }.toSet() }
+        songShelf(RECENTS_TITLE, (played + elsewhere).take(RECENT_ROWS), ShelfLayout.LIST)
+    }
+
+    /**
+     * The server's recently played albums, walked in the list's own
+     * most-recent-first order, each album's tracks carrying the account's
+     * `played` timestamp — so a track played in another app surfaces here at
+     * its true recency, one row per track. No timestamp on a row (a server
+     * that doesn't keep one, or a track never played) leaves it out: putting
+     * an unplayed track up is how "Skin" — track one of the compilation the
+     * last single lives on — once headlined Recents.
+     */
+    private suspend fun serverRecentTracks(
+        subsonic: SubsonicClient,
+        key: String,
+        recent: List<SubsonicAlbum>,
+    ): List<Song> = coroutineScope {
+        val rows = recent.take(SERVER_RECENT_ALBUMS)
+            .map { album -> async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) } }
+            .awaitAll()
+            .flatten()
+            .filter { it.played != null }
+            .distinctBy { it.id }
+            .sortedByDescending { row ->
+                runCatching { Instant.parse(row.played) }.getOrNull() ?: Instant.EPOCH
+            }
+            .take(RECENT_ROWS)
+        rows.mapNotNull { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }
 
     /**
@@ -783,6 +801,8 @@ object SubsonicRepository {
     /** The home screen's own name for its lead list, which it lays out in two columns. */
     const val RECENTS_TITLE = "Recents"
     private const val RECENT_ROWS = 12
+    /** How many of the server's recently played albums [serverRecentTracks] walks. */
+    private const val SERVER_RECENT_ALBUMS = 6
     private const val QUICK_PICK_ALBUMS = 8
     private const val QUICK_PICK_ROWS = 12
     private const val ARTIST_CARDS = 10

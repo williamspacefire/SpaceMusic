@@ -273,8 +273,10 @@ import com.spacemusic.ui.components.backdrop.backdrops.snapshotBackdropSource
 import com.spacemusic.ui.components.isGlassSupported
 import com.spacemusic.data.sources.SourceConfig
 import com.spacemusic.data.sources.SourceKind
+import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.subsonic.SubsonicSongs
+import com.spacemusic.data.subsonic.SubsonicSync
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.download.Downloads
 import com.spacemusic.ui.components.LibraryAvailability
@@ -982,7 +984,13 @@ private fun SpaceMusicApp(
         val uri = song.localUri
         when {
             uri != null -> if (uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
-            else -> likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
+            // The library map, then the cache set — the same store the
+            // notification's heart reads — then nothing. Without the second
+            // read a fresh install showed every server star as unliked until
+            // the Library page had fetched.
+            else -> likeStatuses[song.videoId]
+                ?: LikeStatus.LIKE.takeIf { SubsonicRepository.isTrackStarred(song.videoId) }
+                ?: LikeStatus.INDIFFERENT
         }
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
@@ -5501,8 +5509,11 @@ private val OnboardingDismissEasing = CubicBezierEasing(0.32f, 0.72f, 0f, 1f)
 
 /** The first-run welcome, raised over everything. The server step is the
  * app's whole reason to exist answering — it cannot be skipped, and it
- * stays up until a server answers. Only the optional AudioMuse step can
- * be skipped.
+ * stays up until a server answers. The optional AudioMuse step can be
+ * skipped. And between that and the app stands the first sync: a library
+ * that has never finished one holds the welcome up, phase and counts on
+ * screen, until the whole catalogue is on the device — entering an app
+ * whose shelves are all skeletons is not entering it at all.
  */
 @Composable
 private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) {
@@ -5513,10 +5524,28 @@ private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) 
     // would keep the server step up until something else recomposed it,
     // which is what made adding a server look like it had done nothing.
     val serverConfigured by SourceRegistry.libraryConfigured.collectAsStateWithLifecycle()
+    val audioMuseResolved = audioMuseConfigured || audioMuseSkipped
+    // The sync gate: a library that has never completed a sync keeps the
+    // welcome up while the first one runs. Anything that has synced before
+    // — an update over a working install, a re-open mid-life — walks
+    // straight through, and the volatile lastSyncAt is read per
+    // recomposition, so the completion write ends the step without a flow
+    // of its own.
+    val everSynced = SubsonicLibraryCache.lastSyncAt > 0L
+    val syncState by SubsonicSync.state.collectAsStateWithLifecycle()
+    val showSyncStep = serverConfigured && audioMuseResolved &&
+        !everSynced && syncState !is SubsonicSync.State.Succeeded
+    val context = LocalContext.current
+    // Started here rather than at the editor's save: the walk is
+    // incremental, so a kill mid-sync resumes from where it stopped, and
+    // start() answers immediately while deduplicating against itself.
+    LaunchedEffect(showSyncStep) {
+        if (showSyncStep) SubsonicSync.start(context)
+    }
     val showServerStep = !serverConfigured
-    val showAudioMuseStep = serverConfigured && !audioMuseConfigured && !audioMuseSkipped
+    val showAudioMuseStep = serverConfigured && !audioMuseResolved
     AnimatedVisibility(
-        visible = showServerStep || showAudioMuseStep,
+        visible = showServerStep || showAudioMuseStep || showSyncStep,
         enter = EnterTransition.None,
         exit = slideOutVertically(
             tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
@@ -5525,11 +5554,17 @@ private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) 
         LibraryOnboardingScreen(
             showServerStep = showServerStep,
             showAudioMuseStep = showAudioMuseStep,
+            showSyncStep = showSyncStep,
+            syncDone = (syncState as? SubsonicSync.State.Running)?.done ?: 0,
+            syncTotal = (syncState as? SubsonicSync.State.Running)?.total ?: 0,
+            syncFailed = syncState is SubsonicSync.State.Failed,
             onAddServer = onAddServer,
             onAddAudioMuse = onAddAudioMuse,
+            onRetrySync = { SubsonicSync.start(context) },
             onSkip = {
                 // Only ever reached on the AudioMuse step: the server step
-                // has no skip to press.
+                // has no skip to press, and the sync step has nothing to
+                // skip — it is the app filling itself in.
                 AppSettings.skipAudiomuseOnboarding()
             },
         )

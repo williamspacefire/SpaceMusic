@@ -531,9 +531,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * them ([likeStatuses]) means a tap shows immediately without the library
      * having to be re-fetched, and a later refresh can't undo it.
      */
-    /** Every rating known for this account: the library's, then this session's. */
+    /** Every rating known for this account: the library's, then this session's.
+     *
+     * The cache's starred-changed counter rides along as a third source so a
+     * sync (or the disk load) that moves the starred set repains the hearts
+     * even where the library page itself never fetched — the state the
+     * notification already trusted, now reaching the screens too.
+     */
     val likeStatuses: StateFlow<Map<String, LikeStatus>> =
-        combine(_library, LikeState.overrides) { library, overrides ->
+        combine(_library, LikeState.overrides, SubsonicLibraryCache.starredChanged) { library, overrides, _ ->
             val liked = (library as? UiState.Success)?.data?.likedSongs
                 ?.associate { it.videoId to LikeStatus.LIKE }
                 .orEmpty()
@@ -541,7 +547,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     fun likeStatusOf(videoId: String): LikeStatus =
-        likeStatuses.value[videoId] ?: LikeStatus.INDIFFERENT
+        likeStatuses.value[videoId]
+            // The cache set, when the library page has no answer: a fresh
+            // install whose sync has run knows its stars long before the
+            // Library page has a Success to read.
+            ?: LikeStatus.LIKE.takeIf { SubsonicRepository.isTrackStarred(videoId) }
+            ?: LikeStatus.INDIFFERENT
 
     /**
      * Sets (or clears) the thumbs rating on [videoId].
@@ -1050,9 +1061,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private var libraryStale = false
 
+    /** Whether the library page has been asked for; loaded the first time only. */
+    private var libraryRequested = false
+
     /** Call when the library tab becomes visible. */
     fun onLibraryShown() {
         loadPlaylists()
+        if (!libraryRequested) {
+            // The one feed with no first-show load of its own: the configs
+            // collector that runs at the server step was its only trigger,
+            // and missing that left this page a skeleton forever — Loading
+            // has no retry, and pull-to-refresh is refused until a page
+            // exists. Ask for it once, like Explore and Mixes do.
+            libraryRequested = true
+            loadLibrary()
+            return
+        }
         if (!libraryStale) return
         libraryStale = false
         if (_library.value is UiState.Success) refresh(Feed.LIBRARY)
@@ -1075,6 +1099,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // same swap-in when Home is next opened.
         viewModelScope.launch {
             SubsonicRecents.changed.drop(1).collect { homeStale = true }
+        }
+        viewModelScope.launch {
+            // The painted list mirrors the cache's starred artists, and the
+            // cache moves under it — the disk load lands after construction
+            // on a cold start, and the sync refills it unannounced. Bumps on
+            // the cache's counter are what repaint these hearts; without
+            // this the artist page showed a star it had, unfavorited, until
+            // a library fetch happened to run.
+            SubsonicLibraryCache.starredArtistsChanged.collect {
+                _starredArtists.value = SubsonicLibraryCache.cachedStarredArtists()
+            }
         }
         viewModelScope.launch {
             BoundedContextRequests.snapshot.collect { snapshot ->

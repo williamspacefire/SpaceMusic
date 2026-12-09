@@ -182,6 +182,13 @@ data class SubsonicSong(
      * response the first time a starred track came back in one.
      */
     val starred: String? = null,
+    /**
+     * When this listener last played the track, as the API's ISO 8601
+     * timestamp — the server's own per-user accounting. Absent until the
+     * account has played it, and on servers that don't keep it. This is what
+     * lets Recents carry plays made in another player on the same account.
+     */
+    val played: String? = null,
 )
 
 @Serializable

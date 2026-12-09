@@ -38,6 +38,10 @@
     <string name="library_sync_never">Never</string>
     <string name="onboarding_server_title">Connect your music server</string>
     <string name="onboarding_server_detail">SpaceMusic plays your own library. Add your Navidrome or Subsonic server — albums, artists, playlists and radio all come from it.</string>
+    <string name="onboarding_sync_title">Syncing your library</string>
+    <string name="onboarding_sync_detail">Bringing your whole library onto this device — albums, artists and playlists. This runs once; from here on, everything is offline-ready.</string>
+    <string name="onboarding_sync_progress">%1$d of %2$d tracks</string>
+    <string name="onboarding_sync_failed">The sync couldn’t finish — check the server and try again.</string>
     <string name="onboarding_add_server">Add Navidrome / Subsonic</string>
     <string name="onboarding_audiomuse_title">Better recommendations</string>
     <string name="onboarding_audiomuse_detail">AudioMuse-AI listens to your library and powers the mixes, moods and radio with what it hears. Optional — your server alone already does everything.</string>

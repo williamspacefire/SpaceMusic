@@ -1591,4 +1591,8 @@
     <string name="song_path">Caminho entre músicas</string>
     <string name="star_artist">Favoritar artista</string>
     <string name="unstar_artist">Remover dos artistas favoritos</string>
+    <string name="onboarding_sync_title">Sincronizando sua biblioteca</string>
+    <string name="onboarding_sync_detail">Trazendo a biblioteca inteira para o aparelho — álbuns, artistas e playlists. Acontece uma vez; daqui em diante, tudo fica pronto para o modo offline.</string>
+    <string name="onboarding_sync_progress">%1$d de %2$d faixas</string>
+    <string name="onboarding_sync_failed">A sincronização não terminou — confira o servidor e tente de novo.</string>
 </resources>

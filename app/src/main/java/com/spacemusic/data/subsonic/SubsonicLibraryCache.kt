@@ -5,6 +5,7 @@ import com.spacemusic.data.TrackLog
 import com.spacemusic.data.model.KeyedMix
 import com.spacemusic.data.model.MoodGenreSection
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,6 +56,17 @@ object SubsonicLibraryCache {
     // every repaint, off the main thread, and must not scan.
     @Volatile private var starredIds: Set<String> = emptySet()
     @Volatile private var starredArtistIds: Set<String> = emptySet()
+    /**
+     * Bumped whenever the starred stores change — the disk load, the sync's
+     * fill, a splice after a toggle. The sets above are volatile fields a
+     * composable cannot subscribe to, which is exactly how the player's heart
+     * and the artist page once went stale while the notification (which
+     * reads the set on every repaint) showed the star: the sync filled the
+     * cache and told nobody. Every surface that paints stars collects one of
+     * these to know the store it reads has moved.
+     */
+    val starredChanged = MutableStateFlow(0)
+    val starredArtistsChanged = MutableStateFlow(0)
     @Volatile private var playlists: List<SubsonicPlaylist> = emptyList()
     private val songsByPlaylist = java.util.concurrent.ConcurrentHashMap<String, List<SubsonicSong>>()
     @Volatile private var genres: List<String> = emptyList()
@@ -122,10 +134,12 @@ object SubsonicLibraryCache {
                 if (starredFile.exists()) {
                     starred = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), starredFile.readText())
                     starredIds = starred.map { it.id }.toSet()
+                    starredChanged.value += 1
                 }
                 if (starredArtistsFile.exists()) {
                     starredArtists = json.decodeFromString(ListSerializer(SubsonicArtist.serializer()), starredArtistsFile.readText())
                     starredArtistIds = starredArtists.map { it.id }.toSet()
+                    starredArtistsChanged.value += 1
                 }
                 if (playlistsFile.exists()) {
                     playlists = json.decodeFromString(ListSerializer(SubsonicPlaylist.serializer()), playlistsFile.readText())
@@ -245,6 +259,7 @@ object SubsonicLibraryCache {
             starred = rows
             starredIds = rows.map { it.id }.toSet()
             write(starredFile, encode(rows, SubsonicSong.serializer()))
+            starredChanged.value += 1
         }
     }
 
@@ -254,6 +269,7 @@ object SubsonicLibraryCache {
             starredArtists = rows
             starredArtistIds = rows.map { it.id }.toSet()
             write(starredArtistsFile, encode(rows, SubsonicArtist.serializer()))
+            starredArtistsChanged.value += 1
         }
     }
 
@@ -276,6 +292,7 @@ object SubsonicLibraryCache {
             starred = next
             starredIds = next.map { it.id }.toSet()
             write(starredFile, encode(next, SubsonicSong.serializer()))
+            starredChanged.value += 1
         }
     }
 
@@ -291,6 +308,7 @@ object SubsonicLibraryCache {
             starredArtists = next
             starredArtistIds = next.map { it.id }.toSet()
             write(starredArtistsFile, encode(next, SubsonicArtist.serializer()))
+            starredArtistsChanged.value += 1
         }
     }
 
