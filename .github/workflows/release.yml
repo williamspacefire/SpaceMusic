@@ -18,12 +18,7 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      # Full history, not the default shallow clone: the release body is read
-      # from the annotated tag's own message, and a shallow checkout doesn't
-      # fetch tag objects.
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -113,17 +108,25 @@ jobs:
 
       # The annotated tag's message is the release body ("what's new" in the
       # in-app dialog reads exactly this), with GitHub's generated notes
-      # appended under it.
+      # appended under it. Read through the API rather than from git: a
+      # default checkout doesn't carry the tag object, and an empty body here
+      # makes the create-release call fall back to the commit's message.
       - name: Read the tag message as the release notes
         id: notes
         env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          {
-            echo "body<<NOTES_EOF"
-            git tag -l --format='%(contents)' "$TAG"
-            echo "NOTES_EOF"
-          } >> "$GITHUB_OUTPUT"
+          type=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.type)
+          if [ "$type" = "tag" ]; then
+            sha=$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)
+            {
+              echo "body<<NOTES_EOF"
+              gh api "repos/$REPO/git/tags/$sha" --jq .message
+              echo "NOTES_EOF"
+            } >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish the GitHub release
         uses: softprops/action-gh-release@v2
