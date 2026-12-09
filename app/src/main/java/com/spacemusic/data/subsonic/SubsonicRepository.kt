@@ -7,6 +7,7 @@ import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.model.ArtistPage
 import com.spacemusic.data.YtMusicRepository
+import com.spacemusic.data.scrobbling.LastFM
 import com.spacemusic.data.model.BrowseItem
 import com.spacemusic.data.subsonic.SubsonicAlbum
 import com.spacemusic.data.subsonic.SubsonicGenre
@@ -154,7 +155,7 @@ object SubsonicRepository {
             .map { playlist ->
                 ShelfItem(
                     title = playlist.title,
-                    subtitle = "AudioMuse · ${playlist.songs.size} songs",
+                    subtitle = if (playlist.local) "${playlist.songs.size} songs" else "AudioMuse · ${playlist.songs.size} songs",
                     thumbnailUrl = playlist.songs.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it) },
                     videoId = null,
                     browseId = SubsonicSongs.mixBrowseId(playlist.title, "ai:${playlist.day}:${playlist.index}"),
@@ -252,7 +253,7 @@ object SubsonicRepository {
     suspend fun homeWithAudiomuse(seed: Long = 0): List<HomeShelf> {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
-        val muse = audiomuse() ?: return emptyList()
+        val muse = audiomuse()
         // Asked once; a walk already running is left to finish.
         if (!aiGenerating) {
             aiGenerating = true
@@ -268,14 +269,18 @@ object SubsonicRepository {
                 val made = async {
                     // The day's AI playlists lead the shelf — new names every
                     // day, generated once and stored — and the mood mixes'
-                    // rotation follows the day with them.
+                    // rotation follows the day with them. Without AudioMuse
+                    // the playlists are the library's own accounting (see
+                    // [generateAiPlaylists]) and there are no mood mixes;
+                    // the shelf is the playlists alone.
                     val ai = aiMixes()
-                    val shelf = moodMixes(muse, subsonic, key, day)
+                    val shelf = muse
+                        ?.let { moodMixes(it, subsonic, key, day) }
                         ?.let { base -> base.copy(items = ai.map { it.item } + base.items) }
                         ?: HomeShelf(title = "Made for you", items = ai.map { it.item })
                     shelf.takeIf { it.items.isNotEmpty() }
                 }
-                val sounds = async { soundsLike(muse, subsonic, key) }
+                val sounds = async { muse?.let { soundsLike(it, subsonic, key) } }
                 listOfNotNull(made.await(), sounds.await())
             }
         }.getOrDefault(emptyList())
@@ -298,7 +303,7 @@ object SubsonicRepository {
             KeyedMix(
                 ShelfItem(
                     title = playlist.title,
-                    subtitle = "AudioMuse · ${playlist.songs.size} songs",
+                    subtitle = if (playlist.local) "${playlist.songs.size} songs" else "AudioMuse · ${playlist.songs.size} songs",
                     thumbnailUrl = playlist.songs.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it) },
                     videoId = null,
                     browseId = SubsonicSongs.mixBrowseId(playlist.title, "ai:${playlist.day}:${playlist.index}"),
@@ -309,14 +314,18 @@ object SubsonicRepository {
     }
 
     /**
-     * The day's generation. AudioMuse's own LLM invents the day's playlist
-     * names, then gathers a playlist per name; the results are stored whole,
-     * so the day pays the generation once and every open after reads the
-     * cache. Names the model answers in any other shape are dropped, and a
-     * name whose gathering came up empty is left out.
+     * The day's generation. With AudioMuse: its own LLM invents the day's
+     * playlist names, then gathers a playlist per name; the results are
+     * stored whole, so the day pays the generation once and every open after
+     * reads the cache. Names the model answers in any other shape are
+     * dropped, and a name whose gathering came up empty is left out.
+     *
+     * Without AudioMuse the same names are filled from the server's own
+     * accounting — see [localAiPlaylists]. Not sonic analysis, but the
+     * listener's library answering for itself.
      */
     private suspend fun generateAiPlaylists(day: Long, subsonic: SubsonicClient, key: String): List<SubsonicLibraryCache.AiPlaylist> {
-        val muse = audiomuse() ?: return emptyList()
+        val muse = audiomuse() ?: return localAiPlaylists(day, subsonic)
         // The day's names are drawn here, from a deck wide enough that a day
         // never repeats the last. AudioMuse's own agent — the pipeline that
         // grounds a title in the listener's library and orders the result —
@@ -367,6 +376,86 @@ object SubsonicRepository {
         }
         if (playlists.isNotEmpty()) SubsonicLibraryCache.storeAiPlaylists(day, playlists)
         return playlists
+    }
+
+    /**
+     * The day's generation without AudioMuse: the same deck of names, filled
+     * from the server's own accounting instead of sonic analysis — what this
+     * account plays most, what it played lately (on this device or any other
+     * signed in to the same server), what it starred, what it added lately,
+     * a genre of the day, and a discovery pull. Each reads a pool wider than
+     * the playlist shows and takes the day's window, so the six turn daily
+     * the way the AudioMuse ones do. Stored exactly like them, so every
+     * reader — the shelf, the cache feed, the mix page — is unchanged.
+     */
+    private suspend fun localAiPlaylists(day: Long, subsonic: SubsonicClient): List<SubsonicLibraryCache.AiPlaylist> {
+        SubsonicLibraryCache.ensureSongsLoaded()
+        val scenes = AI_SCENES
+        val flavors = AI_FLAVORS
+        val names = (0 until AI_PLAYLISTS).map { i ->
+            val scene = scenes[((day + i * 7) % scenes.size).toInt()]
+            val flavor = flavors[((day + i * 3) % flavors.size).toInt()]
+            ("$scene $flavor").replaceFirstChar { it.uppercase() }
+        }
+        val genres = SubsonicLibraryCache.cachedGenres().filter { it.isNotBlank() }
+        val playlists = coroutineScope {
+            names.mapIndexed { index, title ->
+                async {
+                    val pool = localAiPool(index, day, subsonic, genres)
+                    // The day's window over the pool — the rotation the CLAP
+                    // mixes use: the same pool, a different quarter of it
+                    // tomorrow, the pool's own ranking kept within the day.
+                    val window = (pool.size - AI_TRACKS).coerceAtLeast(0)
+                    val off = if (window == 0) 0 else ((day + index) % (window + 1)).toInt()
+                    val songs = pool.drop(off).take(AI_TRACKS).distinctBy { it.id }
+                    SubsonicLibraryCache.AiPlaylist(
+                        day = day,
+                        index = index,
+                        title = title,
+                        songs = songs,
+                        local = true,
+                    )
+                }
+            }.awaitAll().filter { it.songs.isNotEmpty() }
+        }
+        if (playlists.isNotEmpty()) SubsonicLibraryCache.storeAiPlaylists(day, playlists)
+        TrackLog.d(TAG, "local ai playlists: ${playlists.sumOf { it.songs.size }} songs across ${playlists.size} lists")
+        return playlists
+    }
+
+    /** The pool behind one of the local playlists — see [localAiPlaylists]. */
+    private suspend fun localAiPool(index: Int, day: Long, subsonic: SubsonicClient, genres: List<String>): List<SubsonicSong> {
+        val cached = SubsonicLibraryCache.cachedSongs()
+        return when (index % AI_PLAYLISTS) {
+            // Most played, the server's own count.
+            0 -> cached.filter { (it.playCount ?: 0L) > 0 }.sortedByDescending { it.playCount ?: 0L }
+            // Lately played — the same `played` timestamps the Recents shelf
+            // reads, so plays made in other players land here too.
+            1 -> cached.filter { it.played != null }
+                .sortedByDescending { runCatching { Instant.parse(it.played) }.getOrNull() ?: Instant.EPOCH }
+            // Starred, or whatever the cache holds when nothing is.
+            2 -> SubsonicLibraryCache.cachedStarred().ifEmpty { cached.shuffled() }
+            // Lately added: the newest albums' tracks, cache answering when
+            // the server doesn't.
+            3 -> {
+                val albums = runCatching { subsonic.albums("newest", 24) }.getOrDefault(emptyList())
+                    .ifEmpty { SubsonicLibraryCache.albumsAsListed("newest", 24) }
+                coroutineScope {
+                    albums.map { album ->
+                        async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) }
+                    }.awaitAll().flatten()
+                }.ifEmpty { cached.shuffled() }
+            }
+            // A genre of the day, read wide and windowed.
+            4 -> {
+                val genre = genres.getOrNull((day % genres.size).toInt()) ?: return cached.shuffled()
+                runCatching { subsonic.songsByGenre(genre, 150) }.getOrDefault(emptyList())
+                    .ifEmpty { SubsonicLibraryCache.songsByGenre(genre, 150) }
+            }
+            // Discovery: the server's random draw.
+            else -> runCatching { subsonic.randomSongs(80) }.getOrDefault(emptyList())
+                .ifEmpty { SubsonicLibraryCache.randomSongs(80) }
+        }
     }
 
     /**
@@ -1147,13 +1236,16 @@ object SubsonicRepository {
      * library's artists, since only those lead anywhere. Ties keep the
      * closest answer per artist; the ranking is divergence, the sonic
      * distance the server measured.
+     *
+     * Without AudioMuse, Last.fm's tags answer the same question — see
+     * [lastfmSimilarArtistShelf].
      */
     private suspend fun similarArtistShelf(subsonic: SubsonicClient, seed: SubsonicArtist): HomeShelf? {
-        val muse = audiomuse() ?: return null
+        val muse = audiomuse() ?: return lastfmSimilarArtistShelf(subsonic, seed)
         val rows = runCatching { muse.similarArtists(seed.id, limit = SIMILAR_ARTISTS_ASK) }
             .getOrNull()
             .takeIf { !it.isNullOrEmpty() }
-            ?: return null
+            ?: return lastfmSimilarArtistShelf(subsonic, seed)
         val seedName = seed.name.trim().lowercase()
         val byName = SubsonicLibraryCache.cachedArtists().associateBy { it.name.trim().lowercase() }
         val best = LinkedHashMap<String, Pair<SubsonicArtist, Double>>()
@@ -1182,6 +1274,47 @@ object SubsonicRepository {
             }
         if (items.isEmpty()) return null
         return HomeShelf(title = "Fans might also like", items = items)
+    }
+
+    /** One read per artist per session: a page re-open must not re-ask. */
+    private val lastfmSimilarCache = java.util.concurrent.ConcurrentHashMap<String, List<ShelfItem>>()
+
+    /**
+     * The shelf without AudioMuse: Last.fm's tags answer who sounds alike —
+     * not a measurement of these tracks, but the same question, asked of the
+     * same names. Only artists the library can open survive, by the same
+     * primary-credit match the AudioMuse path uses; the answers arrive
+     * ranked by Last.fm and keep that order.
+     */
+    private suspend fun lastfmSimilarArtistShelf(subsonic: SubsonicClient, seed: SubsonicArtist): HomeShelf? {
+        lastfmSimilarCache[seed.id]?.let { stored ->
+            return stored.takeIf { it.isNotEmpty() }?.let { HomeShelf(title = "Fans might also like", items = it) }
+        }
+        val names = LastFM.similarArtists(seed.name, limit = SIMILAR_ARTISTS_ASK)
+        val seedName = seed.name.trim().lowercase()
+        val byName = SubsonicLibraryCache.cachedArtists().associateBy { it.name.trim().lowercase() }
+        val seen = LinkedHashMap<String, SubsonicArtist>()
+        for (name in names) {
+            val credit = name.trim()
+            if (credit.isEmpty() || credit.lowercase().startsWith(seedName)) continue
+            val match = byName[credit.lowercase()]
+                ?: byName[creditSplit.split(credit).first().trim().lowercase()]
+                ?: continue
+            if (match.id == seed.id) continue
+            seen.putIfAbsent(match.id, match)
+        }
+        val items = seen.values.take(SIMILAR_ARTISTS_KEEP).map { artist ->
+            ShelfItem(
+                title = artist.name,
+                subtitle = "${artist.albumCount} albums",
+                thumbnailUrl = artist.artistImageUrl
+                    ?: artist.coverArt?.let { subsonic.coverArtUrl(it) },
+                videoId = null,
+                browseId = artistBrowseId(artist.id),
+            )
+        }
+        lastfmSimilarCache[seed.id] = items
+        return items.takeIf { it.isNotEmpty() }?.let { HomeShelf(title = "Fans might also like", items = it) }
     }
 
     /** A mix card's page: the mix's tracks, as a page — see [mixSongs]. */
@@ -1796,14 +1929,44 @@ object SubsonicRepository {
     }
 
     /**
+     * Songs matching the words — CLAP-asked where AudioMuse stands, the
+     * server's own word search otherwise. The candidate pool for anything
+     * that matches titles to rows: what searchByText's null means (the
+     * feature isn't there) stays its own answer; this one always tries.
+     */
+    suspend fun searchCandidates(query: String, limit: Int = 30): List<Song> {
+        searchByText(query, limit)?.let { return it }
+        val subsonic = client() ?: return emptyList()
+        val key = serverKey(subsonic)
+        val rows = runCatching { subsonic.search(query, songCount = limit, artistCount = 0, albumCount = 0).song }
+            .getOrDefault(emptyList())
+        return rows.map { SubsonicSongs.songOf(it, key, subsonic) }
+    }
+
+    /**
      * The moods Explore offers, as its buttons — the library's own mixes by
-     * mood, each opening as a mix page. Null when AudioMuse isn't
-     * configured, and the server's genres answer then.
+     * mood, each opening as a mix page. With AudioMuse, CLAP's reading of
+     * each mood; without it, the mood's genre stand-in ([genreForMood]) —
+     * a mood the library has no tag for drops out.
      */
     suspend fun audiomuseMoods(): List<MoodGenre>? {
         val subsonic = client() ?: return null
         val key = serverKey(subsonic)
-        val muse = audiomuse() ?: return null
+        val muse = audiomuse()
+        if (muse == null) {
+            SubsonicLibraryCache.ensureLoaded()
+            return LIBRARY_MOODS.mapNotNull { mood ->
+                val genre = genreForMood(mood.name) ?: return@mapNotNull null
+                val label = "${mood.name} Supermix"
+                MoodGenre(
+                    title = mood.name,
+                    browseId = SubsonicSongs.mixBrowseId(label, "genre:$genre"),
+                    params = null,
+                    thumbnailUrl = SubsonicLibraryCache.songsByGenre(genre, 1).firstOrNull()
+                        ?.coverArt?.let { subsonic.coverArtUrl(it) },
+                )
+            }
+        }
         return runCatching {
             val day = LocalDate.now().toEpochDay()
             coroutineScope {
@@ -1981,6 +2144,56 @@ object SubsonicRepository {
     }
 
     /**
+     * The genre stand-ins for the library's moods, best first — the server's
+     * own tags answering for a mood when no AudioMuse is connected to mean
+     * it. A mood whose tags the library has none of simply is not drawn.
+     */
+    private val MOOD_GENRES = mapOf(
+        "Energy" to listOf("Rock", "Metal", "Alternative", "Punk", "Hard Rock"),
+        "Relax" to listOf("Chill", "Acoustic", "Jazz", "Ambient", "Lounge", "Easy Listening"),
+        "Feel Good" to listOf("Pop", "Soul", "Funk", "Reggae", "R&B"),
+        "Party" to listOf("Dance", "Disco", "Electro", "House", "EDM", "Techno"),
+        "Feeling Blue" to listOf("Blues", "Indie", "Sad", "Singer/Songwriter", "Country"),
+        "Focus" to listOf("Ambient", "Classical", "Instrumental", "New Age", "Soundtrack"),
+    )
+
+    /** The first of a mood's genre stand-ins the library actually has, or none. */
+    private fun genreForMood(moodName: String): String? {
+        val candidates = MOOD_GENRES[moodName].orEmpty()
+        val known = SubsonicLibraryCache.cachedGenres()
+        return candidates.firstOrNull { candidate -> known.any { it.equals(candidate, ignoreCase = true) } }
+            ?: known.firstOrNull { genre -> candidates.any { genre.contains(it, ignoreCase = true) } }
+    }
+
+    /** The library mood a TopPickMood tile falls under — the same six the moods carry. */
+    private fun moodGenreName(mood: TopPickMood): String = when (mood) {
+        TopPickMood.ENERGY -> "Energy"
+        TopPickMood.RELAX, TopPickMood.CHILL, TopPickMood.ALONE_TIME, TopPickMood.HOME,
+        TopPickMood.EVENING, TopPickMood.SLEEP, TopPickMood.WELLBEING -> "Relax"
+        TopPickMood.FEEL_GOOD, TopPickMood.MORNING, TopPickMood.SUMMERTIME,
+        TopPickMood.HOLIDAY, TopPickMood.LOVE -> "Feel Good"
+        TopPickMood.PARTY, TopPickMood.SOCIAL, TopPickMood.WEEKEND -> "Party"
+        TopPickMood.FEELING_BLUE, TopPickMood.HEARTBREAK -> "Feeling Blue"
+        TopPickMood.FOCUS, TopPickMood.WORK -> "Focus"
+        TopPickMood.FITNESS, TopPickMood.SPORTS, TopPickMood.MOTIVATION,
+        TopPickMood.GAMING, TopPickMood.OUTDOORS, TopPickMood.COMMUTING -> "Energy"
+        TopPickMood.AFTER_HOURS, TopPickMood.EATING_COOKING -> "Relax"
+    }
+
+    /**
+     * The spec behind a mood's mix. With AudioMuse, CLAP's text search of the
+     * listener's tracks; without it, the mood's genre stand-in — approximate,
+     * but the library's own tags answering. Null when neither can say it:
+     * no AudioMuse and no matching genre, and a mood nothing can fill is
+     * not drawn at all.
+     */
+    fun moodSpec(mood: TopPickMood, seed: Long): String? {
+        if (audiomuse() != null) return "clap:${moodQuery(mood)}@${(mood.ordinal + seed).mod(97)}"
+        val genre = genreForMood(moodGenreName(mood)) ?: return null
+        return "genre:$genre"
+    }
+
+    /**
      * The tracks behind a mix, in the order the mix was asked for.
      *
      * A mix names its tracks by a spec rather than holding them, so a card
@@ -2116,6 +2329,14 @@ object SubsonicRepository {
                     val ids = spec.removePrefix("artists:").split(',').filter { it.isNotBlank() }
                     when {
                         ids.isEmpty() -> runCatching { subsonic.starred().map(row) }.getOrDefault(emptyList())
+                        // No AudioMuse: the artists' own most played stand in,
+                        // as the cache holds them.
+                        audiomuse() == null -> SubsonicLibraryCache.cachedSongs()
+                            .filter { it.artistId in ids }
+                            .sortedByDescending { it.playCount ?: 0L }
+                            .shuffled()
+                            .take(MIX_ROWS)
+                            .map(row)
                         else -> muse { alchemy(addArtistIds = ids, n = MIX_ROWS) }
                     }
                 }
@@ -2248,7 +2469,7 @@ object SubsonicRepository {
                 val supermix = supermixSpec(artists)
 
                 buildList {
-                    add(mix("My Supermix", "Your artists, blended by AudioMuse", cover(artists.firstOrNull()), "My Supermix", supermix))
+                    add(mix("My Supermix", if (audiomuse() != null) "Your artists, blended by AudioMuse" else "Your artists, most played", cover(artists.firstOrNull()), "My Supermix", supermix))
                     add(mix("Discover Mix", "The rest of your library", songCover(random.await().firstOrNull()), "Discover Mix", "random"))
                     add(mix("New Release Mix", "Added to your library lately", cover(newest.await().firstOrNull()), "New Release Mix", "albums:newest"))
                     add(mix("Replay Mix", "What you have been playing", cover(recent.await().firstOrNull()), "Replay Mix", "albums:recent"))
@@ -2290,36 +2511,60 @@ object SubsonicRepository {
      * The mood mixes, three per mood: its flagship and the two behind it.
      * Named as the Radio page already reads them ("<Mood> Supermix",
      * "<Mood> Mix 1"), so they land in a row of their own under their mood.
+     *
+     * Without AudioMuse there is one card per mood — its genre stand-in,
+     * one mix per mood is what a genre fairly supports — and no card at
+     * all for a mood the library has no tag for.
      */
     private suspend fun moodMixCards(subsonic: SubsonicClient, key: String, seed: Long = 0): List<KeyedMix> =
         runCatching {
             coroutineScope {
-                LIBRARY_MOODS.flatMapIndexed { moodIndex, mood ->
-                    mood.queries.mapIndexed { index, _ ->
-                        async {
-                            val label = if (index == 0) "${mood.name} Supermix" else "${mood.name} Mix $index"
-                            // The variant each card reads rotates with [seed]
-                            // — a pull turns the shelf without renaming it —
-                            // and the rotation rides the spec, so the mix
-                            // page turns the same way when it is opened.
-                            val variant = (moodIndex + index + seed).mod(mood.queries.size)
-                            val query = mood.queries[variant]
-                            val spec = "clap:$query@${(seed + index).mod(97)}"
-                            val cover = audiomuse()
-                                ?.searchByText(query, limit = 1)
-                                ?.firstOrNull()
-                                ?.rowAsSong(subsonic, key)
-                                ?.thumbnailUrl
+                val muse = audiomuse()
+                if (muse == null) {
+                    SubsonicLibraryCache.ensureLoaded()
+                    LIBRARY_MOODS.mapNotNull { mood ->
+                        val genre = genreForMood(mood.name) ?: return@mapNotNull null
+                        val label = "${mood.name} Supermix"
+                        KeyedMix(
                             ShelfItem(
                                 title = label,
-                                subtitle = "AudioMuse",
-                                thumbnailUrl = cover,
+                                subtitle = genre,
+                                thumbnailUrl = SubsonicLibraryCache.songsByGenre(genre, 1).firstOrNull()
+                                    ?.coverArt?.let { subsonic.coverArtUrl(it) },
                                 videoId = null,
-                                browseId = SubsonicSongs.mixBrowseId(label, spec),
-                            ) to label
-                        }
+                                browseId = SubsonicSongs.mixBrowseId(label, "genre:$genre"),
+                            ),
+                            label,
+                        )
                     }
-                }.awaitAll().map { KeyedMix(it.first, it.second) }
+                } else {
+                    LIBRARY_MOODS.flatMapIndexed { moodIndex, mood ->
+                        mood.queries.mapIndexed { index, _ ->
+                            async {
+                                val label = if (index == 0) "${mood.name} Supermix" else "${mood.name} Mix $index"
+                                // The variant each card reads rotates with [seed]
+                                // — a pull turns the shelf without renaming it —
+                                // and the rotation rides the spec, so the mix
+                                // page turns the same way when it is opened.
+                                val variant = (moodIndex + index + seed).mod(mood.queries.size)
+                                val query = mood.queries[variant]
+                                val spec = "clap:$query@${(seed + index).mod(97)}"
+                                val cover = muse
+                                    .searchByText(query, limit = 1)
+                                    ?.firstOrNull()
+                                    ?.rowAsSong(subsonic, key)
+                                    ?.thumbnailUrl
+                                ShelfItem(
+                                    title = label,
+                                    subtitle = "AudioMuse",
+                                    thumbnailUrl = cover,
+                                    videoId = null,
+                                    browseId = SubsonicSongs.mixBrowseId(label, spec),
+                                ) to label
+                            }
+                        }
+                    }.awaitAll().map { KeyedMix(it.first, it.second) }
+                }
             }
         }.getOrDefault(emptyList())
 
@@ -2404,11 +2649,14 @@ object SubsonicRepository {
                 val stations = artists.take(ARTIST_STATIONS).map(::artistStation)
                 val byHour = moodForHour(LocalTime.now().hour)
                 val moods = (listOf(byHour) + TOP_PICK_MOODS.filter { it != byHour }.shuffled(roll))
-                    .map { mood ->
+                    // A mood nothing can fill — no AudioMuse and no genre tag
+                    // for it — drops out rather than drawing a dead tile.
+                    .mapNotNull { mood ->
+                        val spec = moodSpec(mood, seed) ?: return@mapNotNull null
                         TopPick(
                             kind = TopPickKind.MOOD,
                             mood = mood,
-                            browseId = mix(mood.name.lowercase().replace('_', ' '), "clap:${moodQuery(mood)}"),
+                            browseId = mix(mood.name.lowercase().replace('_', ' '), spec),
                         )
                     }
                 val liked = starred.await()

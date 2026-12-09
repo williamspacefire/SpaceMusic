@@ -1604,19 +1604,20 @@ private fun SpaceMusicApp(
      */
     val playMood: (TopPickMood, String) -> Unit = { mood, title ->
         // The library answers a mood with AudioMuse's own reading of it, asked
-        // of the listener's tracks. The day rotates the mood's reading, as the
-        // Radio page's mood mixes rotate: same tile, different songs each day.
-        val day = java.time.LocalDate.now().toEpochDay()
-        val query = SubsonicRepository.moodQuery(mood) +
-            "@${(mood.ordinal + day).mod(97)}"
-        openTopPick(
-            TopPick(
-                kind = TopPickKind.MOOD,
-                mood = mood,
-                browseId = SubsonicSongs.mixBrowseId(title, "clap:$query"),
-            ),
-            title,
-        )
+        // of the listener's tracks — or, without AudioMuse, with the mood's
+        // genre stand-in. The day rotates the mood's reading, as the Radio
+        // page's mood mixes rotate: same tile, different songs each day. A
+        // mood nothing can fill — no AudioMuse, no genre tag — plays nothing.
+        SubsonicRepository.moodSpec(mood, java.time.LocalDate.now().toEpochDay())?.let { spec ->
+            openTopPick(
+                TopPick(
+                    kind = TopPickKind.MOOD,
+                    mood = mood,
+                    browseId = SubsonicSongs.mixBrowseId(title, spec),
+                ),
+                title,
+            )
+        }
     }
     val addToQueue: (Song) -> Unit = { song ->
         scope.launch {

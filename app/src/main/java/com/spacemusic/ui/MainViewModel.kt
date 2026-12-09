@@ -1453,7 +1453,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         // AudioMuse's shelves are asked beside the wait rather than inside
         // it: the page shows without them, and they slot in when they land.
-        if (!withAudiomuse) return
+        // Without AudioMuse this still runs — the "Made for you" playlists
+        // are the library's own accounting then — see
+        // [SubsonicRepository.homeWithAudiomuse].
         viewModelScope.launch {
             try {
                 val extra = SubsonicRepository.homeWithAudiomuse(seed)
@@ -2280,12 +2282,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * The library row a Spotify track's own metadata points at: search the
      * server's words, pick the best candidate by title, artist, length and
-     * album, and fail that the search's first hit.
+     * album, and fail that the search's first hit. The search is AudioMuse's
+     * CLAP read where there is one — it hears past spelling — and the
+     * server's word search otherwise.
      */
     private suspend fun matchSpotifyTrack(track: SpotifyTrack): Song? {
         val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        val candidates = SubsonicRepository.searchByText(query)
-            .orEmpty()
+        val candidates = SubsonicRepository.searchCandidates(query)
         return TrackMatcher.best(
             candidates,
             TrackMatcher.Target(

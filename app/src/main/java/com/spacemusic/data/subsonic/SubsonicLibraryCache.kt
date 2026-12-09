@@ -390,6 +390,8 @@ object SubsonicLibraryCache {
         val index: Int,
         val title: String,
         val songs: List<SubsonicSong> = emptyList(),
+        /** Built from the server's own accounting — no AudioMuse made it, and nothing names it as such. */
+        val local: Boolean = false,
     )
 
     /**
