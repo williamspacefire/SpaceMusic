@@ -962,6 +962,8 @@ private fun SpaceMusicApp(
     // The artists the server holds as starred — the artist page's heart asks
     // this, the same list the Library page's Favorite artists shelf paints.
     val starredArtistIds by viewModel.starredArtistIds.collectAsStateWithLifecycle()
+    val starredAlbumIds by viewModel.starredAlbumIds.collectAsStateWithLifecycle()
+    val favoritePlaylistIds by AppSettings.favoritePlaylistIds.collectAsStateWithLifecycle()
     // A library track the server cannot reach, and that the device holds no
     // copy of, is not playable: the rows grey out, and flip back the moment
     // the server answers anything again.
@@ -3095,19 +3097,50 @@ private fun SpaceMusicApp(
                                 isPlaying = player.isPlaying,
                                 // The artist page's heart: the server's star,
                                 // read from the painted starred list, flipped
-                                // optimistically by the same tap.
-                                isStarred = page.type == BrowseType.ARTIST &&
-                                    SubsonicRepository.entityOf(page.browseId)?.let { it in starredArtistIds } == true,
-                                onToggleStarred = if (page.type == BrowseType.ARTIST &&
-                                    SubsonicRepository.isSubsonicBrowseId(page.browseId)
-                                ) {
-                                    {
-                                        SubsonicRepository.entityOf(page.browseId)?.let {
-                                            viewModel.toggleArtistStar(it, page.title)
+                                // optimistically by the same tap. The album
+                                // page's is the same store, by the albumId
+                                // parameter; a playlist's favorite is a
+                                // device-side mark — the server accepts a
+                                // star on a playlist and nothing reads it
+                                // back, so it never leaves this phone.
+                                isStarred = when (page.type) {
+                                    BrowseType.ARTIST ->
+                                        SubsonicRepository.entityOf(page.browseId)?.let { it in starredArtistIds } == true
+                                    BrowseType.ALBUM ->
+                                        SubsonicRepository.entityOf(page.browseId)?.let { it in starredAlbumIds } == true
+                                    BrowseType.PLAYLIST ->
+                                        SubsonicRepository.entityOf(page.browseId)?.let { it in favoritePlaylistIds } == true
+                                    else -> false
+                                },
+                                onToggleStarred = when (page.type) {
+                                    BrowseType.ARTIST -> if (SubsonicRepository.isSubsonicBrowseId(page.browseId)) {
+                                        {
+                                            SubsonicRepository.entityOf(page.browseId)?.let {
+                                                viewModel.toggleArtistStar(it, page.title)
+                                            }
                                         }
+                                    } else {
+                                        null
                                     }
-                                } else {
-                                    null
+                                    BrowseType.ALBUM -> if (SubsonicRepository.isSubsonicBrowseId(page.browseId)) {
+                                        {
+                                            SubsonicRepository.entityOf(page.browseId)?.let {
+                                                viewModel.toggleAlbumStar(it, page.title)
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                    BrowseType.PLAYLIST -> if (SubsonicRepository.isSubsonicBrowseId(page.browseId)) {
+                                        {
+                                            SubsonicRepository.entityOf(page.browseId)?.let {
+                                                AppSettings.toggleFavoritePlaylist(it)
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                    else -> null
                                 },
                                 listState = pageDetailListState,
                                 activeShelf = detailActiveShelf,

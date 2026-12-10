@@ -286,6 +286,9 @@ class SubsonicClient(
     /** The starred tracks, as the library's "Starred on Navidrome" row reads them. */
     suspend fun starred(): List<SubsonicSong> = call("getStarred2.view").starred2?.song.orEmpty()
 
+    /** The albums the listener starred — the Library page's favourite-albums row. */
+    suspend fun starredAlbums(): List<SubsonicAlbum> = call("getStarred2.view").starred2?.album.orEmpty()
+
     /** The artists the listener starred — the Library page's favourites row. */
     suspend fun starredArtists(): List<SubsonicArtist> = call("getStarred2.view").starred2?.artist.orEmpty()
 
@@ -302,6 +305,11 @@ class SubsonicClient(
     suspend fun starArtists(ids: List<String>) = call("star.view", ids.map { "artistId" to it })
 
     suspend fun unstarArtists(ids: List<String>) = call("unstar.view", ids.map { "artistId" to it })
+
+    /** Albums star by their own parameter, exactly as artists do — see [starArtists]. */
+    suspend fun starAlbums(ids: List<String>) = call("star.view", ids.map { "albumId" to it })
+
+    suspend fun unstarAlbums(ids: List<String>) = call("unstar.view", ids.map { "albumId" to it })
 
     /**
      * Registers a play — the server's own "now playing" and play-count

@@ -228,6 +228,21 @@ object AppSettings {
     /** The optional AudioMuse welcome step, skipped by choice, stays skipped. */
     val audiomuseOnboardingSkipped = MutableStateFlow(false)
 
+    /**
+     * The playlists this device favorited, by server id. A local mark, not a
+     * server star: the Subsonic API accepts a star on a playlist and nothing
+     * reads it back, so there is no server-side truth to ask for — the
+     * favorite lives here, on the phone that made it.
+     */
+    val favoritePlaylistIds = MutableStateFlow<Set<String>>(emptySet())
+
+    fun toggleFavoritePlaylist(playlistId: String) {
+        val next = favoritePlaylistIds.value.toMutableSet()
+        if (!next.add(playlistId)) next.remove(playlistId)
+        favoritePlaylistIds.value = next
+        prefs.edit().putStringSet(KEY_FAVORITE_PLAYLISTS, next).apply()
+    }
+
     val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
     // Mobile data is rationed, and Medium is the compromise the default
     // build makes for it: best available without the lossless spend.
@@ -1091,6 +1106,7 @@ object AppSettings {
         preferServerAudio.value = prefs.getBoolean(KEY_PREFER_SERVER_AUDIO, false)
         preferServerOnWifi.value = prefs.getBoolean(KEY_PREFER_SERVER_ON_WIFI, true)
         audiomuseOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_AUDIOMUSE_SKIPPED, false)
+        favoritePlaylistIds.value = prefs.getStringSet(KEY_FAVORITE_PLAYLISTS, emptySet()).orEmpty()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR, AudioQuality.MEDIUM)
         upgradeLengthSlackSeconds.value = prefs.getInt(
@@ -2502,6 +2518,7 @@ object AppSettings {
     private const val KEY_PREFER_SERVER_AUDIO = "prefer_server_audio"
     private const val KEY_PREFER_SERVER_ON_WIFI = "prefer_server_on_wifi"
     private const val KEY_ONBOARDING_AUDIOMUSE_SKIPPED = "onboarding_audiomuse_skipped"
+    private const val KEY_FAVORITE_PLAYLISTS = "favorite_playlists"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"

@@ -374,6 +374,10 @@ fun DetailScreen(
         rawSongs.withIndex().associate { (i, s) -> s.videoId to ((if (byTag) s.trackNumber else null) ?: (i + 1)) }
     }
     val isArtist = page.type == BrowseType.ARTIST
+    // The heart-bearing pages: the artist's own star, the album's server
+    // star, and the playlist's device-side favorite all live in the same
+    // ActionRow under the header.
+    val canStar = page.type != BrowseType.OTHER
     // Apple Music's hero photo and title logo for this artist, found by name and
     // confirmed by a shared title in both catalogues — so it waits for the
     // page's songs. Null until (and unless) it arrives; the YouTube header
@@ -603,7 +607,7 @@ fun DetailScreen(
 
             val description = page.description
 
-            if (songs.isNotEmpty() && isArtist) {
+            if (songs.isNotEmpty() && (isArtist || canStar)) {
                 item(key = "actions") {
                     ActionRow(
                         onPlay = { onPlay(songs) },

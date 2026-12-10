@@ -1118,6 +1118,24 @@ object SubsonicRepository {
      * tracks. Everything but the cover-art URLs comes from the cache, so
      * the offline page carries the same shelves the live one does.
      */
+    /** The release kinds the app tells apart, and the sizes they are told apart by.
+     *
+     * The API has no release kind, so a track count stands in — the usual
+     * sizes. The same reading names the latest-release card's caption and
+     * splits the artist page's discography.
+     */
+    private enum class ReleaseKind {
+        SINGLE, EP, ALBUM;
+
+        val label: String get() = name.lowercase().replaceFirstChar { it.uppercase() }
+    }
+
+    private fun SubsonicAlbum.releaseKind(): ReleaseKind = when {
+        songCount <= 2 -> ReleaseKind.SINGLE
+        songCount <= 6 -> ReleaseKind.EP
+        else -> ReleaseKind.ALBUM
+    }
+
     private fun artistReleaseShelves(
         subsonic: SubsonicClient,
         artistId: String,
@@ -1138,26 +1156,41 @@ object SubsonicRepository {
         val latest = sorted.firstOrNull()
         // The card's own line names the kind as well as the year — "Single ·
         // 2025" — which is also what the card's Recent Single/EP/Album caption
-        // reads (DetailScreen.recentLabel). The API has no release kind, so a
-        // track count stands in: the usual sizes.
+        // reads (DetailScreen.recentLabel).
         val topRelease = latest?.let { album ->
-            val kind = when {
-                album.songCount <= 2 -> "Single"
-                album.songCount <= 6 -> "EP"
-                else -> "Album"
-            }
-            albumItem(album, listOfNotNull(kind, album.year?.toString()).joinToString(" · "))
+            albumItem(album, listOfNotNull(album.releaseKind().label, album.year?.toString()).joinToString(" · "))
         }
+        // The discography splits at the kind: full albums first, then the
+        // singles and EPs on their own shelf — the way the original app's
+        // artist pages read, and what the one mixed "Albums" shelf buried.
+        val albumReleases = sorted.filter { it.releaseKind() == ReleaseKind.ALBUM }
+        val shortReleases = sorted.filter { it.releaseKind() != ReleaseKind.ALBUM }
         val shelves = buildList {
-            if (sorted.isNotEmpty()) {
+            if (albumReleases.isNotEmpty()) {
                 add(
                     HomeShelf(
                         title = "Albums",
-                        items = sorted.map { album ->
+                        items = albumReleases.map { album ->
                             albumItem(
                                 album,
                                 listOfNotNull(
                                     "${album.songCount} songs".takeIf { album.songCount > 0 },
+                                    album.year?.toString(),
+                                ).joinToString(" · "),
+                            )
+                        },
+                    ),
+                )
+            }
+            if (shortReleases.isNotEmpty()) {
+                add(
+                    HomeShelf(
+                        title = "Singles & EPs",
+                        items = shortReleases.map { album ->
+                            albumItem(
+                                album,
+                                listOfNotNull(
+                                    album.releaseKind().label.takeIf { album.songCount > 0 },
                                     album.year?.toString(),
                                 ).joinToString(" · "),
                             )
@@ -1647,6 +1680,48 @@ object SubsonicRepository {
      * sync now keeps so the offline page keeps its Favorite artists shelf.
      * Null when nothing is synced.
      */
+    /** The starred albums as a Library shelf — the remote and cached pages alike. */
+    private fun favoriteAlbumsShelf(albums: List<SubsonicAlbum>, subsonic: SubsonicClient): HomeShelf? =
+        albums.takeIf { it.isNotEmpty() }?.let { favourites ->
+            HomeShelf(
+                title = "Favorite albums",
+                items = favourites.map { album ->
+                    ShelfItem(
+                        title = album.name,
+                        subtitle = album.artist.takeIf { it.isNotBlank() } ?: "${album.songCount} songs",
+                        thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
+                        videoId = null,
+                        browseId = albumBrowseId(album.id),
+                    )
+                },
+            )
+        }
+
+    /**
+     * The playlists this device favorited, as a Library shelf. A local mark —
+     * the Subsonic API accepts a star on a playlist and nothing reads it
+     * back, so the only truth there is lives in AppSettings.
+     */
+    private fun favoritePlaylistsShelf(subsonic: SubsonicClient, playlists: List<SubsonicPlaylist>): HomeShelf? =
+        AppSettings.favoritePlaylistIds.value
+            .takeIf { it.isNotEmpty() }
+            ?.let { ids -> playlists.filter { it.id in ids } }
+            ?.takeIf { it.isNotEmpty() }
+            ?.let { favourites ->
+                HomeShelf(
+                    title = "Favorite playlists",
+                    items = favourites.map { playlist ->
+                        ShelfItem(
+                            title = playlist.name,
+                            subtitle = playlistSubtitle(playlist),
+                            thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
+                            videoId = null,
+                            browseId = playlistBrowseId(playlist.id),
+                        )
+                    },
+                )
+            }
+
     suspend fun libraryCached(): LibraryPage? {
         SubsonicLibraryCache.ensureLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
@@ -1682,6 +1757,8 @@ object SubsonicRepository {
                     },
                 )
             },
+            favoriteAlbumsShelf(SubsonicLibraryCache.cachedStarredAlbums(), subsonic),
+            favoritePlaylistsShelf(subsonic, SubsonicLibraryCache.cachedPlaylists()),
         )
         return LibraryPage(
             likedSongs = SubsonicLibraryCache.cachedStarred()
@@ -1698,9 +1775,10 @@ object SubsonicRepository {
         coroutineScope {
             val playlists = async<List<SubsonicPlaylist>> { runCatching { subsonic.playlists() }.getOrDefault(emptyList()) }
             val starred = async<List<SubsonicSong>> { runCatching { subsonic.starred() }.getOrDefault(emptyList()) }
+            val starredAlbums = async<List<SubsonicAlbum>> { runCatching { subsonic.starredAlbums() }.getOrDefault(emptyList()) }
             val starredArtists = async<List<SubsonicArtist>> { runCatching { subsonic.starredArtists() }.getOrDefault(emptyList()) }
             val artists = async<List<SubsonicArtistIndex>> { runCatching { subsonic.artists() }.getOrDefault(emptyList()) }
-            awaitAll(playlists, starred, starredArtists, artists)
+            awaitAll(playlists, starred, starredAlbums, starredArtists, artists)
             // The starred lists the server just answered go to the cache too,
             // not only onto this page — the artist page's heart and the
             // notification's favorite button read the cache, and a star
@@ -1708,6 +1786,7 @@ object SubsonicRepository {
             // reach them at the next library fetch, not at the next full sync.
             runCatching { SubsonicLibraryCache.storeStarred(starred.await()) }
             runCatching { SubsonicLibraryCache.storeStarredArtists(starredArtists.await()) }
+            runCatching { SubsonicLibraryCache.storeStarredAlbums(starredAlbums.await()) }
             TrackLog.d(
                 TAG,
                 "library page: playlists=${playlists.await().size} starred=${starred.await().size} " +
@@ -1750,6 +1829,8 @@ object SubsonicRepository {
                             ),
                         )
                     }
+                favoriteAlbumsShelf(starredAlbums.await(), subsonic)?.let(::add)
+                favoritePlaylistsShelf(subsonic, playlists.await())?.let(::add)
                 artists.await()
                     .flatMap { index -> index.artist }
                     .takeIf { it.isNotEmpty() }
@@ -2858,6 +2939,26 @@ object SubsonicRepository {
 
     /** Whether an artist is on the cache's starred-artist list, by its raw artist id. */
     fun isArtistStarred(artistId: String): Boolean = SubsonicLibraryCache.isArtistStarred(artistId)
+
+    /**
+     * Stars or unstars one album — the artist star's album twin, by the
+     * albumId parameter: the server answers ok either way, and only the
+     * right parameter actually stores the star. The cache is spliced as the
+     * write lands, so the page's heart, the notification's read and the
+     * Library's Favorite albums shelf agree immediately.
+     */
+    suspend fun toggleAlbumStar(albumId: String, likedNow: Boolean): Boolean {
+        val subsonic = client() ?: return false
+        val ok = runCatching {
+            if (likedNow) subsonic.starAlbums(listOf(albumId)) else subsonic.unstarAlbums(listOf(albumId))
+        }.isSuccess
+        if (!ok) return false
+        val row = SubsonicLibraryCache.albumById(albumId) ?: runCatching { subsonic.album(albumId) }.getOrNull()
+        SubsonicLibraryCache.spliceStarredAlbum(likedNow, albumId, row)
+        return true
+    }
+
+    fun isAlbumStarred(albumId: String): Boolean = SubsonicLibraryCache.isAlbumStarred(albumId)
 
     /**
      * The library's own facts about one track: play count, release year,

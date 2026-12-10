@@ -50,11 +50,13 @@ object SubsonicLibraryCache {
     // mid-sync.
     private val songsByAlbum = java.util.concurrent.ConcurrentHashMap<String, List<SubsonicSong>>()
     @Volatile private var starred: List<SubsonicSong> = emptyList()
+    @Volatile private var starredAlbums: List<SubsonicAlbum> = emptyList()
     @Volatile private var starredArtists: List<SubsonicArtist> = emptyList()
-    // The same two lists as plain id sets, for the reads that only ask "is
+    // The same lists as plain id sets, for the reads that only ask "is
     // this one starred?" — the media notification's favorite button asks on
     // every repaint, off the main thread, and must not scan.
     @Volatile private var starredIds: Set<String> = emptySet()
+    @Volatile private var starredAlbumIds: Set<String> = emptySet()
     @Volatile private var starredArtistIds: Set<String> = emptySet()
     /**
      * Bumped whenever the starred stores change — the disk load, the sync's
@@ -84,6 +86,7 @@ object SubsonicLibraryCache {
     private val artistsFile get() = File(folder, "artists.json")
     private val starredFile get() = File(folder, "starred.json")
     private val starredArtistsFile get() = File(folder, "starred-artists.json")
+    private val starredAlbumsFile get() = File(folder, "starred-albums.json")
     private val playlistsFile get() = File(folder, "playlists.json")
     private val genresFile get() = File(folder, "genres.json")
     private val topPicksFile get() = File(folder, "top-picks.json")
@@ -140,6 +143,11 @@ object SubsonicLibraryCache {
                     starredArtists = json.decodeFromString(ListSerializer(SubsonicArtist.serializer()), starredArtistsFile.readText())
                     starredArtistIds = starredArtists.map { it.id }.toSet()
                     starredArtistsChanged.value += 1
+                }
+                if (starredAlbumsFile.exists()) {
+                    starredAlbums = json.decodeFromString(ListSerializer(SubsonicAlbum.serializer()), starredAlbumsFile.readText())
+                    starredAlbumIds = starredAlbums.map { it.id }.toSet()
+                    starredChanged.value += 1
                 }
                 if (playlistsFile.exists()) {
                     playlists = json.decodeFromString(ListSerializer(SubsonicPlaylist.serializer()), playlistsFile.readText())
@@ -273,6 +281,37 @@ object SubsonicLibraryCache {
         }
     }
 
+    /** The server's starred albums — the Library page's Favorite albums shelf, offline too. */
+    suspend fun storeStarredAlbums(rows: List<SubsonicAlbum>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            starredAlbums = rows
+            starredAlbumIds = rows.map { it.id }.toSet()
+            write(starredAlbumsFile, encode(rows, SubsonicAlbum.serializer()))
+            starredChanged.value += 1
+        }
+    }
+
+    /**
+     * Splices one starred album in or out in place, after a toggle the server
+     * accepted — the artist-sized twin of [spliceStarredTrack]. [row] is the
+     * album's own row when star is adding it; a null row on star leaves the
+     * write to the next sync rather than store a stub.
+     */
+    suspend fun spliceStarredAlbum(starredNow: Boolean, albumId: String, row: SubsonicAlbum?) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val next = if (starredNow) {
+                val toAdd = row ?: return@withLock
+                listOf(toAdd) + starredAlbums.filterNot { it.id == albumId }
+            } else {
+                starredAlbums.filterNot { it.id == albumId }
+            }
+            starredAlbums = next
+            starredAlbumIds = next.map { it.id }.toSet()
+            write(starredAlbumsFile, encode(next, SubsonicAlbum.serializer()))
+            starredChanged.value += 1
+        }
+    }
+
     /**
      * Splices one starred track in or out in place, after a toggle the server
      * accepted — so the notification's read, the Library's Liked page and the
@@ -317,6 +356,9 @@ object SubsonicLibraryCache {
 
     /** Whether one of the cache's server's artists is starred, by its raw artist id. */
     fun isArtistStarred(artistId: String): Boolean = artistId in starredArtistIds
+
+    /** Whether one of the cache's server's albums is starred, by its raw album id. */
+    fun isAlbumStarred(albumId: String): Boolean = albumId in starredAlbumIds
 
     suspend fun storePlaylists(rows: List<SubsonicPlaylist>) = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -540,6 +582,7 @@ object SubsonicLibraryCache {
     fun cachedGenres(): List<String> = genres
     fun cachedStarred(): List<SubsonicSong> = starred
     fun cachedStarredArtists(): List<SubsonicArtist> = starredArtists
+    fun cachedStarredAlbums(): List<SubsonicAlbum> = starredAlbums
     fun cachedPlaylists(): List<SubsonicPlaylist> = playlists
     fun albumById(id: String): SubsonicAlbum? = albums.firstOrNull { it.id == id }
     fun artistById(id: String): SubsonicArtist? = artists.firstOrNull { it.id == id }

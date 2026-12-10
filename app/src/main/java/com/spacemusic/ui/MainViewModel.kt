@@ -631,6 +631,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _starredArtists.map { rows -> rows.map { it.id }.toSet() }
             .stateIn(viewModelScope, SharingStarted.Eagerly, _starredArtists.value.map { it.id }.toSet())
 
+    /** The server's starred albums, painted as the cache holds them — the album page's heart. */
+    private val _starredAlbums = MutableStateFlow(SubsonicLibraryCache.cachedStarredAlbums())
+
+    val starredAlbumIds: StateFlow<Set<String>> =
+        _starredAlbums.map { rows -> rows.map { it.id }.toSet() }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, _starredAlbums.value.map { it.id }.toSet())
+
     fun artistStarred(artistId: String): Boolean = artistId in starredArtistIds.value
 
     /**
@@ -669,6 +676,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Re-reads the starred artists the last server answer left in the cache. */
     private fun refillStarredArtists() {
         _starredArtists.value = SubsonicLibraryCache.cachedStarredArtists()
+    }
+
+    /**
+     * Stars or unstars one album: optimistic paint, server write, cache
+     * spliced by the repository when it lands, rollback if the server
+     * refuses. The same shape as [toggleArtistStar]. [nameForPaint] names
+     * the optimistic row when the cache has never met the album.
+     */
+    fun toggleAlbumStar(albumId: String, nameForPaint: String = "") {
+        val previousList = _starredAlbums.value
+        val target = previousList.none { it.id == albumId }
+        _starredAlbums.value = if (target) {
+            val row = SubsonicLibraryCache.albumById(albumId)
+                ?: com.spacemusic.data.subsonic.SubsonicAlbum(id = albumId, name = nameForPaint)
+            listOf(row) + previousList.filterNot { it.id == albumId }
+        } else {
+            previousList.filterNot { it.id == albumId }
+        }
+        libraryStale = true
+        viewModelScope.launch {
+            if (!SubsonicRepository.toggleAlbumStar(albumId, target)) {
+                _starredAlbums.value = previousList
+            }
+        }
     }
 
     /**
@@ -1109,6 +1140,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // a library fetch happened to run.
             SubsonicLibraryCache.starredArtistsChanged.collect {
                 _starredArtists.value = SubsonicLibraryCache.cachedStarredArtists()
+            }
+        }
+        viewModelScope.launch {
+            // The albums' hearts ride the same announcement: the starred store
+            // moved — sync, disk load, or a splice — so repaint from it.
+            SubsonicLibraryCache.starredChanged.collect {
+                _starredAlbums.value = SubsonicLibraryCache.cachedStarredAlbums()
             }
         }
         viewModelScope.launch {
