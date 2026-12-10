@@ -147,36 +147,6 @@ object LastFM {
         override val message: String,
     ) : Exception(message)
 
-    @Serializable
-    data class SimilarArtistName(val name: String)
-
-    @Serializable
-    data class SimilarArtistsBody(val artist: List<SimilarArtistName> = emptyList())
-
-    @Serializable
-    data class SimilarArtistsResponse(val similarartists: SimilarArtistsBody? = null)
-
-    /**
-     * artist.getSimilar — the metadata API, not the scrobbling one: the names
-     * Last.fm's tags hold as sounding alike, ranked by its own measure. The
-     * baked API key answers this; no account is spent on it. Empty on any
-     * failure — the shelf without suggestions simply is not drawn.
-     */
-    suspend fun similarArtists(artist: String, limit: Int = 30): List<String> {
-        if (runtimeConfig.apiKey.isBlank()) return emptyList()
-        return runCatching {
-            postAndDecode<SimilarArtistsResponse>(
-                method = "artist.getsimilar",
-                extra =
-                    buildMap {
-                        put("artist", artist)
-                        put("limit", limit.toString())
-                        put("autocorrect", "1")
-                    },
-            ).similarartists?.artist.orEmpty().map { it.name }
-        }.getOrDefault(emptyList())
-    }
-
     /**
      * One page of a user's listening history — the raw JSON, handed to
      * [ScrobbleHistoryImporter] to read. Read, not written: it needs the

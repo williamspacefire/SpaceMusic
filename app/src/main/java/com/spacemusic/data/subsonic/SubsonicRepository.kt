@@ -7,7 +7,6 @@ import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.model.ArtistPage
 import com.spacemusic.data.YtMusicRepository
-import com.spacemusic.data.scrobbling.LastFM
 import com.spacemusic.data.model.BrowseItem
 import com.spacemusic.data.subsonic.SubsonicAlbum
 import com.spacemusic.data.subsonic.SubsonicGenre
@@ -1299,15 +1298,15 @@ object SubsonicRepository {
      * closest answer per artist; the ranking is divergence, the sonic
      * distance the server measured.
      *
-     * Without AudioMuse, Last.fm's tags answer the same question — see
-     * [lastfmSimilarArtistShelf].
+     * Without AudioMuse, the library's own genres answer the same question —
+     * see [genreSimilarArtistShelf].
      */
     private suspend fun similarArtistShelf(subsonic: SubsonicClient, seed: SubsonicArtist): HomeShelf? {
-        val muse = audiomuse() ?: return lastfmSimilarArtistShelf(subsonic, seed)
+        val muse = audiomuse() ?: return genreSimilarArtistShelf(subsonic, seed)
         val rows = runCatching { muse.similarArtists(seed.id, limit = SIMILAR_ARTISTS_ASK) }
             .getOrNull()
             .takeIf { !it.isNullOrEmpty() }
-            ?: return lastfmSimilarArtistShelf(subsonic, seed)
+            ?: return genreSimilarArtistShelf(subsonic, seed)
         val seedName = seed.name.trim().lowercase()
         val byName = SubsonicLibraryCache.cachedArtists().associateBy { it.name.trim().lowercase() }
         val best = LinkedHashMap<String, Pair<SubsonicArtist, Double>>()
@@ -1338,44 +1337,55 @@ object SubsonicRepository {
         return HomeShelf(title = "Fans might also like", items = items)
     }
 
-    /** One read per artist per session: a page re-open must not re-ask. */
-    private val lastfmSimilarCache = java.util.concurrent.ConcurrentHashMap<String, List<ShelfItem>>()
-
     /**
-     * The shelf without AudioMuse: Last.fm's tags answer who sounds alike —
-     * not a measurement of these tracks, but the same question, asked of the
-     * same names. Only artists the library can open survive, by the same
-     * primary-credit match the AudioMuse path uses; the answers arrive
-     * ranked by Last.fm and keep that order.
+     * The shelf without AudioMuse: artists of the same genres. The seed's
+     * genres are read off its own tracks — albums standing in when it has
+     * none — and the library's artists rank by how much of those genres
+     * they carry, the tag neighbourhood in place of a measurement of sound.
+     * Exact and offline; an artist the library cannot open is not drawn.
      */
-    private suspend fun lastfmSimilarArtistShelf(subsonic: SubsonicClient, seed: SubsonicArtist): HomeShelf? {
-        lastfmSimilarCache[seed.id]?.let { stored ->
-            return stored.takeIf { it.isNotEmpty() }?.let { HomeShelf(title = "Fans might also like", items = it) }
+    private fun genreSimilarArtistShelf(subsonic: SubsonicClient, seed: SubsonicArtist): HomeShelf? {
+        fun genreOf(raw: String?): String? =
+            raw?.trim()?.takeIf { it.isNotBlank() }?.lowercase()
+
+        val seedGenres = SubsonicLibraryCache.cachedSongs()
+            .asSequence()
+            .filter { it.artistId == seed.id }
+            .mapNotNull { genreOf(it.genre) }
+            .toSet()
+            .ifEmpty {
+                SubsonicLibraryCache.cachedAlbums()
+                    .asSequence()
+                    .filter { it.artistId == seed.id }
+                    .mapNotNull { genreOf(it.genre) }
+                    .toSet()
+            }
+            .ifEmpty { return null }
+
+        // Every library artist's tracks sitting in one of the seed's
+        // genres, counted: presence in the neighbourhood is the ranking.
+        val scores = HashMap<String, Int>()
+        for (song in SubsonicLibraryCache.cachedSongs()) {
+            val genre = genreOf(song.genre) ?: continue
+            if (genre !in seedGenres) continue
+            val artistId = song.artistId ?: continue
+            if (artistId == seed.id) continue
+            scores.merge(artistId, 1, Int::plus)
         }
-        val names = LastFM.similarArtists(seed.name, limit = SIMILAR_ARTISTS_ASK)
-        val seedName = seed.name.trim().lowercase()
-        val byName = SubsonicLibraryCache.cachedArtists().associateBy { it.name.trim().lowercase() }
-        val seen = LinkedHashMap<String, SubsonicArtist>()
-        for (name in names) {
-            val credit = name.trim()
-            if (credit.isEmpty() || credit.lowercase().startsWith(seedName)) continue
-            val match = byName[credit.lowercase()]
-                ?: byName[creditSplit.split(credit).first().trim().lowercase()]
-                ?: continue
-            if (match.id == seed.id) continue
-            seen.putIfAbsent(match.id, match)
-        }
-        val items = seen.values.take(SIMILAR_ARTISTS_KEEP).map { artist ->
-            ShelfItem(
-                title = artist.name,
-                subtitle = "${artist.albumCount} albums",
-                thumbnailUrl = artist.artistImageUrl
-                    ?: artist.coverArt?.let { subsonic.coverArtUrl(it) },
-                videoId = null,
-                browseId = artistBrowseId(artist.id),
-            )
-        }
-        lastfmSimilarCache[seed.id] = items
+        val items = scores.entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+            .mapNotNull { SubsonicLibraryCache.artistById(it.key) }
+            .take(SIMILAR_ARTISTS_KEEP)
+            .map { artist ->
+                ShelfItem(
+                    title = artist.name,
+                    subtitle = "${artist.albumCount} albums",
+                    thumbnailUrl = artist.artistImageUrl
+                        ?: artist.coverArt?.let { subsonic.coverArtUrl(it) },
+                    videoId = null,
+                    browseId = artistBrowseId(artist.id),
+                )
+            }
         return items.takeIf { it.isNotEmpty() }?.let { HomeShelf(title = "Fans might also like", items = it) }
     }
 
