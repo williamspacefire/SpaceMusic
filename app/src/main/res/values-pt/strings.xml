@@ -1595,4 +1595,6 @@
     <string name="onboarding_sync_detail">Trazendo a biblioteca inteira para o aparelho — álbuns, artistas e playlists. Acontece uma vez; daqui em diante, tudo fica pronto para o modo offline.</string>
     <string name="onboarding_sync_progress">%1$d de %2$d faixas</string>
     <string name="onboarding_sync_failed">A sincronização não terminou — confira o servidor e tente de novo.</string>
+    <string name="favorite_add">Favoritar</string>
+    <string name="favorite_remove">Remover dos favoritos</string>
 </resources>

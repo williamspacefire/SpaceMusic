@@ -374,10 +374,6 @@ fun DetailScreen(
         rawSongs.withIndex().associate { (i, s) -> s.videoId to ((if (byTag) s.trackNumber else null) ?: (i + 1)) }
     }
     val isArtist = page.type == BrowseType.ARTIST
-    // The heart-bearing pages: the artist's own star, the album's server
-    // star, and the playlist's device-side favorite all live in the same
-    // ActionRow under the header.
-    val canStar = page.type != BrowseType.OTHER
     // Apple Music's hero photo and title logo for this artist, found by name and
     // confirmed by a shared title in both catalogues — so it waits for the
     // page's songs. Null until (and unless) it arrives; the YouTube header
@@ -587,6 +583,11 @@ fun DetailScreen(
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
                         onDownloadAll = folder?.onDownload?.let { download -> { download(songs) } },
+                        // The release pages' own actions row already stands
+                        // beside the Play pill — the star joins it there
+                        // rather than drawing the artist row a second time.
+                        starred = isStarred,
+                        onToggleStarred = onToggleStarred,
                     )
                 }
             }
@@ -607,7 +608,7 @@ fun DetailScreen(
 
             val description = page.description
 
-            if (songs.isNotEmpty() && (isArtist || canStar)) {
+            if (songs.isNotEmpty() && isArtist) {
                 item(key = "actions") {
                     ActionRow(
                         onPlay = { onPlay(songs) },
@@ -887,6 +888,9 @@ private fun ReleaseHeader(
     onToggleLibrary: (() -> Unit)?,
     /** The Cached songs folder's: saves every track on it to Downloads. Null hides it. */
     onDownloadAll: (() -> Unit)? = null,
+    /** The server star (albums) or the device-side favorite (playlists). Null callback, no heart. */
+    starred: Boolean = false,
+    onToggleStarred: (() -> Unit)? = null,
 ) {
     val (credit, meta) = page.headerLines(songs.size, songs.playtime())
     // Every row on a release carries the same credit — see [pageCredit] — so
@@ -1136,6 +1140,21 @@ private fun ReleaseHeader(
                         onClick = {},
                         size = RELEASE_SIDE_BUTTON,
                         enabled = false,
+                    )
+                }
+                // The heart rides the same row as the release's own actions —
+                // the artist page's, one row over: the server's star on an
+                // album, the device-side favorite on a playlist. Null
+                // callback, no button, as everywhere else it is drawn.
+                if (onToggleStarred != null) {
+                    CircleIconButton(
+                        icon = if (starred) SpaceMusicIcons.StarFilled else SpaceMusicIcons.Star,
+                        contentDescription = stringResource(
+                            if (starred) R.string.favorite_remove else R.string.favorite_add,
+                        ),
+                        onClick = onToggleStarred,
+                        haptic = if (starred) Haptic.ToggleOff else Haptic.ToggleOn,
+                        size = RELEASE_SIDE_BUTTON,
                     )
                 }
             }

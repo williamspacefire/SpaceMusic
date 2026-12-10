@@ -1496,4 +1496,6 @@
     <string name="onboarding_sync_detail">Bringing your whole library onto this device — albums, artists and playlists. This runs once; from here on, everything is offline-ready.</string>
     <string name="onboarding_sync_progress">%1$d of %2$d tracks</string>
     <string name="onboarding_sync_failed">The sync couldn’t finish — check the server and try again.</string>
+    <string name="favorite_add">Favorite</string>
+    <string name="favorite_remove">Remove from favorites</string>
 </resources>
