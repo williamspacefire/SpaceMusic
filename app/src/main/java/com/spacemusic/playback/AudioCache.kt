@@ -1465,15 +1465,19 @@ object AudioCache {
     }
 
     /**
-     * Bytes of [uri]'s entry cached within [position, position + length) —
-     * the network handover's readiness probe, whose warm starts at the
-     * playing position rather than the head [cachedPrefixBytes] measures.
+     * Bytes cached *contiguously* from [position] onward — the handover's
+     * real readiness: the player reads forward, so what matters is not how
+     * much of the range landed but whether the next stretch from where the
+     * listener is is there without a hole.
      */
-    fun cachedRangeBytes(uri: Uri, position: Long, length: Long): Long {
+    fun cachedContiguousFrom(uri: Uri, position: Long): Long {
         if (!::cache.isInitialized) return 0L
         val key = keyFactory.buildCacheKey(DataSpec(uri))
-        return cache.getCachedBytes(key, position, length)
+        return cache.getCachedLength(key, position, HANDOVER_PROBE_SPAN).coerceAtLeast(0L)
     }
+
+    /** How far [cachedContiguousFrom] looks before declaring the rest unmeasured. */
+    private const val HANDOVER_PROBE_SPAN = 4L * 1024 * 1024
 
     /**
      * One rendition of a recording, as Automix's analyzer sees it.

@@ -3519,9 +3519,14 @@ class PlaybackService : MediaLibraryService() {
         val originalUri: Uri,
         /** The playing URI carrying the new rendition's parameter — what the swap opens. */
         val handoverUri: Uri,
+        /** The track's own duration, for mapping playback positions into rendition bytes. */
+        val durationMs: Long,
     ) {
         /** The byte offset the warm started from; set once the new stream is measured. */
         @Volatile var warmFrom: Long = 0L
+
+        /** The rendition's measured total bytes; 0 while unmeasured. */
+        @Volatile var measuredLength: Long = 0L
     }
 
     /**
@@ -3568,7 +3573,7 @@ class PlaybackService : MediaLibraryService() {
         val handoverUri = uri.buildUpon()
             .appendQueryParameter(SourceResolver.RENDITION_PARAM, targetKbps.toString())
             .build()
-        val flip = Handover(mediaId, uri, handoverUri)
+        val flip = Handover(mediaId, uri, handoverUri, duration)
         handover = flip
         TrackLog.d("SpaceMusic", "network flip: warming ${targetKbps}kbps for $mediaId from ${position}ms", about = mediaId)
         scope.launch(TrackLog.about(mediaId)) {
@@ -3577,31 +3582,32 @@ class PlaybackService : MediaLibraryService() {
                 if (handover === flip) handover = null
                 return@launch                                     // the recovery path answers instead
             }
+            flip.measuredLength = runCatching { StreamLengthProbe.bytesOf(resolved) }.getOrNull() ?: 0L
             // The splice point in the new rendition's own bytes: the
             // server's transcodes run at a fixed rate, so the playing
             // position's share of the duration is its share of the file.
             // Unmeasured, the warm starts from the head — more bytes than
             // strictly needed, the same entry either way.
-            val length = runCatching { StreamLengthProbe.bytesOf(resolved) }.getOrNull() ?: 0L
-            val from = if (length > 0 && duration > 0) {
-                (length * position / duration).coerceIn(0L, (length - 1).coerceAtLeast(0L))
+            flip.warmFrom = if (flip.measuredLength > 0 && flip.durationMs > 0) {
+                (flip.measuredLength * position / flip.durationMs).coerceIn(0L, flip.measuredLength - 1)
             } else 0L
-            flip.warmFrom = from
-            val remaining = if (length > from) length - from
-                else ((duration - position).coerceAtLeast(5_000L) / 1_000L) * targetKbps * 125L
-            AudioCache.warmRange(handoverUri, from, remaining)
-            // The warm returning means the range is in — swap now. A warm
-            // that failed leaves the poller's timeout to hand the flip back
-            // to the ordinary recovery path.
+            val remaining = if (flip.measuredLength > flip.warmFrom) flip.measuredLength - flip.warmFrom
+                else (((flip.durationMs - position).coerceAtLeast(5_000L) / 1_000L) * targetKbps * 125L)
+            AudioCache.warmRange(handoverUri, flip.warmFrom, remaining)
+            // The warm returning means its whole range is in — swap now. A
+            // warm that failed leaves the poller's timeout to hand the flip
+            // back to the ordinary recovery path.
             if (handover === flip) performHandoverSwap(flip)
         }
         scope.launch(TrackLog.about(mediaId)) {
-            // The swap wants a slice ahead of the listener's bytes, which
-            // the warm fills in order — poll for it, so the move happens at
-            // the first ready moment rather than at the end of the warm.
+            // The swap must not outrun the warm: readiness is measured from
+            // where the listener is *right now*, walking forward with them —
+            // so the player only ever lands on bytes that are already there,
+            // whatever pace the new network warms at. Until then the old
+            // buffer keeps playing; nothing stops for the handover itself.
             var waited = 0L
             while (handover === flip && waited < HANDOVER_SWAP_WAIT_MS) {
-                if (AudioCache.cachedRangeBytes(handoverUri, flip.warmFrom, HANDOVER_READY_BYTES) >= HANDOVER_READY_BYTES) {
+                if (handoverReadyFor(flip)) {
                     performHandoverSwap(flip)
                     return@launch
                 }
@@ -3611,7 +3617,33 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** Moves the playing track onto a handover's warmed rendition, in place and at the position. */
+    /**
+     * Whether the warmed rendition now covers the listener's forward read:
+     * contiguous bytes from the playing position's own offset, with a
+     * margin. The offset walks with the playhead — a warm trailing behind it
+     * is not readiness, it is the stop the handover exists to prevent.
+     */
+    private fun handoverReadyFor(flip: Handover): Boolean {
+        val live = player ?: return false
+        val position = live.currentPosition.coerceAtLeast(0L)
+        val offset = handoverByteOffset(flip, position)
+        if (offset < flip.warmFrom) return false                 // not yet into the warmed span
+        return AudioCache.cachedContiguousFrom(flip.handoverUri, offset) >= HANDOVER_READY_BYTES
+    }
+
+    /** A playback position in [flip]'s rendition bytes, proportionally. */
+    private fun handoverByteOffset(flip: Handover, positionMs: Long): Long {
+        if (flip.measuredLength <= 0 || flip.durationMs <= 0) return flip.warmFrom
+        return (flip.measuredLength * positionMs / flip.durationMs).coerceIn(0L, flip.measuredLength - 1)
+    }
+
+    /**
+     * Moves the playing track onto a handover's warmed rendition, in place.
+     * The position is read before the replacement and re-asserted after
+     * prepare — a replacement during active playback may otherwise land the
+     * new source at its own default position, which reads exactly like the
+     * track starting over.
+     */
     private fun performHandoverSwap(flip: Handover) {
         if (handover !== flip) return
         scope.launch {
@@ -3619,6 +3651,7 @@ class PlaybackService : MediaLibraryService() {
             val live = player ?: return@launch
             if (live.currentMediaItem?.mediaId != flip.mediaId) return@launch
             val rendition = flip.handoverUri.getQueryParameter(SourceResolver.RENDITION_PARAM) ?: return@launch
+            val index = live.currentMediaItemIndex
             val position = live.currentPosition.coerceAtLeast(0L)
             TrackLog.d(
                 "SpaceMusic",
@@ -3631,10 +3664,23 @@ class PlaybackService : MediaLibraryService() {
             val declared = (live.currentMediaItem ?: return@launch).buildUpon()
                 .setUri(swapped)
                 .build()
-            live.replaceMediaItem(live.currentMediaItemIndex, declared)
-            live.seekTo(live.currentMediaItemIndex, position)
+            live.replaceMediaItem(index, declared)
+            live.seekTo(index, position)
             live.prepare()
             handover = null
+            scope.launch {
+                delay(600L)
+                val after = player ?: return@launch
+                if (after.currentMediaItem?.mediaId != flip.mediaId) return@launch
+                if (after.currentPosition < position - 2_000L) {
+                    TrackLog.w(
+                        "SpaceMusic",
+                        "handover reset ${flip.mediaId} to ${after.currentPosition}ms; re-seeking ${position}ms",
+                        about = flip.mediaId,
+                    )
+                    after.seekTo(position)
+                }
+            }
         }
     }
 
@@ -3731,9 +3777,14 @@ class PlaybackService : MediaLibraryService() {
             if (networkFault) {
                 val flip = handover?.takeIf { it.mediaId == mediaId }
                 if (flip != null) {
+                    // The player is not playing here — readiness is measured
+                    // from the failure position instead of a live one.
                     var waited = 0L
                     while (handover === flip && waited < HANDOVER_SWAP_WAIT_MS) {
-                        if (AudioCache.cachedRangeBytes(flip.handoverUri, flip.warmFrom, HANDOVER_READY_BYTES) >= HANDOVER_READY_BYTES) {
+                        val offset = handoverByteOffset(flip, position)
+                        if (offset >= flip.warmFrom &&
+                            AudioCache.cachedContiguousFrom(flip.handoverUri, offset) >= HANDOVER_READY_BYTES
+                        ) {
                             performHandoverSwap(flip)
                             return@launch
                         }
