@@ -1103,16 +1103,20 @@ object SubsonicRepository {
         // and every track on the page is the server's — see [artistMetadata].
         val metadata = artistMetadata(artist, subsonic, key)
         val songs = metadata?.popular.orEmpty()
-            // With no ranking to show, the first album's tracks in release
-            // order are the page's song rows — the API has no per-artist
-            // song list beyond the albums.
+            // With no ranking to show, the stand-in is the artist's whole
+            // catalogue as the sync holds it — the listener's most played
+            // leading, the rest newest-first, capped where the page stops.
+            // The old stand-in read only the newest release, so an artist
+            // whose latest was a single answered "Top songs" with one track.
             .ifEmpty {
-                // The first album is the *latest* one — see
-                // [artistReleaseShelves] — so the stand-in rows are the
-                // newest release's, in its own running order.
-                albums.firstOrNull()
-                    ?.let { first -> subsonic.album(first.id)?.song.orEmpty() }
-                    .orEmpty()
+                SubsonicLibraryCache.ensureSongsLoaded()
+                SubsonicLibraryCache.cachedSongs()
+                    .filter { it.artistId == artist.id }
+                    .sortedWith(
+                        compareByDescending<SubsonicSong> { it.playCount ?: 0L }
+                            .thenByDescending { it.year ?: 0 },
+                    )
+                    .take(MAX_ARTIST_PAGE_SONGS)
                     .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
             }
         val (topRelease, shelves) = artistReleaseShelves(subsonic, artist.id, albums)
@@ -3007,6 +3011,9 @@ object SubsonicRepository {
     }
 
     fun isAlbumStarred(albumId: String): Boolean = SubsonicLibraryCache.isAlbumStarred(albumId)
+
+    /** The cap the artist page's stand-in song list carries — the screen stops at twenty. */
+    private const val MAX_ARTIST_PAGE_SONGS = 20
 
     /** How many of an artist's tracks this account starred — the Liked songs card's count. */
     fun artistLikedSongsCount(artistId: String): Int =
