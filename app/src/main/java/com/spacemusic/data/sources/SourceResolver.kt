@@ -131,6 +131,7 @@ object SourceResolver {
             trackId = trackId,
             target = targetIn(uri),
             pickedMix = uri.getQueryParameter(MIX_PARAM),
+            renditionKbps = uri.getQueryParameter(RENDITION_PARAM)?.toIntOrNull(),
         )
     }
 
@@ -151,6 +152,16 @@ object SourceResolver {
     const val MIX_STEREO = "stereo"
     const val MIX_ATMOS = "atmos"
     const val MIX_ANY = "any"
+
+    /**
+     * `&r=` on a playback URI: the rendition, in kbps, the stream must be
+     * served as — 0 asks for the file as stored. A network handover stamps
+     * it on the URI it swaps a playing track onto, so the re-open resolves
+     * to exactly the rendition the handover warmed into the cache; the
+     * cache key splits renditions apart on the same parameter. See
+     * [resolve]'s Subsonic branch and AudioCache's key.
+     */
+    const val RENDITION_PARAM = "r"
 
     /** Whether [uri] is an addon row played as itself — see [MIX_PARAM]. */
     fun isPickedAddonRow(uri: Uri): Boolean =
@@ -217,6 +228,7 @@ object SourceResolver {
         trackId: String,
         target: TrackMatcher.Target,
         pickedMix: String? = null,
+        renditionKbps: Int? = null,
     ): SourceStream? {
         val request = requestForNow()
         val active = SourceRegistry.activeForPlayback()
@@ -235,8 +247,16 @@ object SourceResolver {
         // to want: what came back was YouTube's or an addon's rendition of a
         // file the listener owns.
         if (pinned?.kind == SourceKind.SUBSONIC) {
-            return attempt(pinned) { pinned.stream(trackId, requestForLibrary(AppSettings.effectiveAudioQuality)) }
-                ?.let { it.copy(sourceConfigId = pinned.configId) }
+            // A handover's rendition cap rides the URI and outranks the
+            // ceiling: the swap must resolve to exactly the rendition the
+            // handover warmed, or the cache splice plays two encodings of
+            // the same recording as one file.
+            val handoverRequest = renditionKbps?.let {
+                if (it <= 0) StreamRequest.Lossless else StreamRequest.Capped(it)
+            }
+            return attempt(pinned) {
+                pinned.stream(trackId, handoverRequest ?: requestForLibrary(AppSettings.effectiveAudioQuality))
+            }?.let { it.copy(sourceConfigId = pinned.configId) }
         }
 
         // The upgrade path: with lossless asked for and the pinned source

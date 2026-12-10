@@ -368,7 +368,15 @@ object AudioCache {
                 // shared one may hold the Atmos mix the addon used to send
                 // for it — see [SourceResolver.MIX_PARAM].
                 val stereo = uri.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
-                if (stereo) "$source|$track#stereo" else "$source|$track"
+                // A network handover's rendition gets one too: two encodings
+                // of the same recording sharing an entry would splice
+                // mid-track — see [SourceResolver.RENDITION_PARAM].
+                val rendition = uri.getQueryParameter(SourceResolver.RENDITION_PARAM)
+                val suffix = buildList {
+                    if (stereo) add("stereo")
+                    rendition?.takeIf { it.isNotBlank() }?.let { add("r$it") }
+                }.joinToString("#", prefix = "#")
+                if (suffix.isEmpty()) "$source|$track" else "$source|$track$suffix"
             } else {
                 null
             }
@@ -1454,6 +1462,17 @@ object AudioCache {
         val probe = contentLengthOf(uri).takeIf { it > 0 } ?: HEAD_PROBE_BYTES
         // Negative means "this many bytes of hole", i.e. position 0 isn't cached at all.
         return cache.getCachedLength(key, 0, probe).coerceAtLeast(0L)
+    }
+
+    /**
+     * Bytes of [uri]'s entry cached within [position, position + length) —
+     * the network handover's readiness probe, whose warm starts at the
+     * playing position rather than the head [cachedPrefixBytes] measures.
+     */
+    fun cachedRangeBytes(uri: Uri, position: Long, length: Long): Long {
+        if (!::cache.isInitialized) return 0L
+        val key = keyFactory.buildCacheKey(DataSpec(uri))
+        return cache.getCachedBytes(key, position, length)
     }
 
     /**
