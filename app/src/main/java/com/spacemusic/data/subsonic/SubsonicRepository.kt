@@ -1014,10 +1014,39 @@ object SubsonicRepository {
             browseId.startsWith(ALBUM_PREFIX) -> albumPage(subsonic, key, browseId)
             browseId.startsWith(PLAYLIST_PREFIX) -> playlistPage(subsonic, key, browseId)
             browseId.startsWith(ARTIST_PREFIX) -> artistPage(subsonic, key, browseId)
+            // The artist page's Liked songs wears the artist's own cover, not
+            // the first track's sleeve the generic mix page would reach for.
+            browseId.startsWith(MIX_PREFIX) && SubsonicSongs.mixOf(browseId)?.second?.startsWith("liked:") == true ->
+                likedSongsPage(subsonic, browseId)
             browseId.startsWith(MIX_PREFIX) -> mixPage(browseId, mixSongs(browseId))
             browseId.startsWith(GENRE_PREFIX) -> genrePage(subsonic, key, browseId)
             else -> throw NoSuchElementException("not a Subsonic browse id: $browseId")
         }
+    }
+
+    /**
+     * The Liked songs page: this account's starred tracks by one artist, in
+     * the starred list's own order, wearing the artist's cover the way the
+     * card that opens it does.
+     */
+    private suspend fun likedSongsPage(subsonic: SubsonicClient, browseId: String): DetailPage {
+        val artistId = SubsonicSongs.mixOf(browseId)?.second?.removePrefix("liked:")
+            ?: throw NoSuchElementException("not a liked list: $browseId")
+        val songs = SubsonicLibraryCache.cachedStarred()
+            .filter { it.artistId == artistId }
+            .map { row -> SubsonicSongs.songOf(row, serverKey(subsonic), subsonic) }
+        val artist = SubsonicLibraryCache.artistById(artistId)
+        return DetailPage(
+            browseId = browseId,
+            title = SubsonicSongs.mixOf(browseId)?.first ?: "Liked songs",
+            subtitle = listOfNotNull(
+                artist?.name,
+                "${songs.size} songs".takeIf { songs.isNotEmpty() },
+            ).joinToString(" · "),
+            thumbnailUrl = artistLikedSongsArtwork(artistId),
+            songs = UiState.Success(songs),
+            type = BrowseType.PLAYLIST,
+        )
     }
 
     private suspend fun albumPage(

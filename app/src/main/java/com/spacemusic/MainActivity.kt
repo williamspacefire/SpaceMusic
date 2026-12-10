@@ -3188,13 +3188,13 @@ private fun SpaceMusicApp(
                                         }
                                     }
                                 },
-                                onOpenLikedSongs = {
+                                onOpenLikedSongs = { artwork ->
                                     SubsonicRepository.entityOf(page.browseId)?.let { artistId ->
                                         viewModel.openDetail(
                                             browseId = SubsonicSongs.mixBrowseId("Liked songs", "liked:$artistId"),
                                             title = likedSongsTitle,
                                             subtitle = page.title,
-                                            thumbnailUrl = page.thumbnailUrl,
+                                            thumbnailUrl = artwork,
                                             type = BrowseType.PLAYLIST,
                                         )
                                     }

@@ -309,8 +309,8 @@ fun DetailScreen(
     /** The Play button: the songs from the top, in order. */
     onPlay: (List<Song>) -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
-    /** The artist page's Liked songs card: opens its playlist-style page. */
-    onOpenLikedSongs: (() -> Unit)? = null,
+    /** The artist page's Liked songs card: opens its playlist-style page, wearing the resolved cover. */
+    onOpenLikedSongs: ((String?) -> Unit)? = null,
     onArtistClick: (String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -716,7 +716,7 @@ fun DetailScreen(
                         artistName = page.title,
                         artworkUrl = likedArtwork ?: page.thumbnailUrl,
                         palette = palette,
-                        onClick = onOpenLikedSongs,
+                        onClick = { onOpenLikedSongs(likedArtwork ?: page.thumbnailUrl) },
                         modifier = Modifier.padding(top = 22.dp),
                     )
                 }
