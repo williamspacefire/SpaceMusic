@@ -1270,6 +1270,7 @@ class PlaybackService : MediaLibraryService() {
                 // The handover compares the rendition a flip asks for with
                 // the one playing; this resolve is where the playing one is
                 // minted, so the fact lives here.
+                playingRenditionQuality = AppSettings.effectiveAudioQuality
                 playingRenditionKbps = when (AppSettings.effectiveAudioQuality) {
                     AudioQuality.LOSSLESS -> 0
                     else -> AppSettings.effectiveAudioQuality.maxKbps
@@ -3511,6 +3512,9 @@ class PlaybackService : MediaLibraryService() {
     /** The kbps the playing track's rendition was resolved at; 0 until one is. */
     @Volatile private var playingRenditionKbps: Int = 0
 
+    /** The quality the playing track's rendition was resolved at; LOSSLESS until one is. */
+    @Volatile private var playingRenditionQuality: AudioQuality = AudioQuality.LOSSLESS
+
     /**
      * The system just said the network changed. While the current track
      * plays and is not already whole in the cache, the playing rendition is
@@ -3542,7 +3546,7 @@ class PlaybackService : MediaLibraryService() {
         // The re-open must resolve to the encoding the entry already holds,
         // or the splice plays two encodings of the same recording as one
         // file. Pinned here; cleared by the first resolve of another track.
-        StreamRenditionPin.pinFor(configId, trackId, AppSettings.effectiveAudioQuality)
+        StreamRenditionPin.pinFor(configId, trackId, playingRenditionQuality)
         TrackLog.d(
             "SpaceMusic",
             "network flip: re-opening $mediaId at ${position}ms on the new network (rendition pinned at ${playingRenditionKbps}kbps)",
