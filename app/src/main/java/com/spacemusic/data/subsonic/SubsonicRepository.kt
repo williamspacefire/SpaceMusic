@@ -2977,7 +2977,7 @@ object SubsonicRepository {
      * The artwork the Liked songs card wears: the artist's own cover, their
      * first liked track's sleeve standing in when the server never sent one.
      */
-    fun artistLikedSongsArtwork(artistId: String): String? {
+    suspend fun artistLikedSongsArtwork(artistId: String): String? {
         val subsonic = client() ?: return null
         val artist = SubsonicLibraryCache.artistById(artistId)
         artist?.artistImageUrl?.let { return it }

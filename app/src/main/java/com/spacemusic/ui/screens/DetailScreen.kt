@@ -69,6 +69,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -563,6 +564,15 @@ fun DetailScreen(
                     )
                 }
 
+    // The Liked songs card's facts, read in composable context: the artist
+    // page opens without a thumbnail — the route hands a bare id over — so
+    // the card asks the repository for the artist's cover as it settles in.
+    val likedArtistId = if (isArtist) SubsonicRepository.entityOf(page.browseId) else null
+    val likedSongsCount = likedArtistId?.let { SubsonicRepository.artistLikedSongsCount(it) } ?: 0
+    val likedArtwork by produceState<String?>(null, likedArtistId) {
+        value = likedArtistId?.let { SubsonicRepository.artistLikedSongsArtwork(it) }
+    }
+
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
@@ -699,22 +709,16 @@ fun DetailScreen(
             // The artist's Liked songs card: this account's starred tracks by
             // the artist, one tap from their own playlist-style page. Sits
             // above the page's songs, as the first thing to reach for.
-            if (isArtist && onOpenLikedSongs != null) {
-                val likedArtistId = SubsonicRepository.entityOf(page.browseId)
-                val likedCount = likedArtistId?.let { SubsonicRepository.artistLikedSongsCount(it) } ?: 0
-                if (likedCount > 0) {
-                    item(key = "liked-songs") {
-                        ArtistLikedSongsCard(
-                            count = likedCount,
-                            artistName = page.title,
-                            artworkUrl = likedArtistId
-                                ?.let { SubsonicRepository.artistLikedSongsArtwork(it) }
-                                ?: page.thumbnailUrl,
-                            palette = palette,
-                            onClick = onOpenLikedSongs,
-                            modifier = Modifier.padding(top = 22.dp),
-                        )
-                    }
+            if (isArtist && onOpenLikedSongs != null && likedSongsCount > 0) {
+                item(key = "liked-songs") {
+                    ArtistLikedSongsCard(
+                        count = likedSongsCount,
+                        artistName = page.title,
+                        artworkUrl = likedArtwork ?: page.thumbnailUrl,
+                        palette = palette,
+                        onClick = onOpenLikedSongs,
+                        modifier = Modifier.padding(top = 22.dp),
+                    )
                 }
             }
 
