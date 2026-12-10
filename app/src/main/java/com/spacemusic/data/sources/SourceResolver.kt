@@ -263,11 +263,12 @@ object SourceResolver {
             // entry already holds, or the splice plays two encodings of the
             // same recording as one file. A downgrade's warm instead rides
             // the rendition parameter (see [RENDITION_PARAM]) — its bytes
-            // live under their own key.
+            // live under their own key — and that parameter is what the
+            // handover pinned, so it wins over the pin here.
+            val downgraded = renditionKbps?.let { StreamRequest.Capped(it) }
             val handoverRequest = StreamRenditionPin.qualityFor(configId, trackId)
                 ?.let { requestForLibrary(it) }
-            val downgraded = renditionKbps?.let { StreamRequest.Capped(it) }
-            val request = handoverRequest ?: downgraded ?: requestForLibrary(AppSettings.effectiveAudioQuality)
+            val request = downgraded ?: handoverRequest ?: requestForLibrary(AppSettings.effectiveAudioQuality)
             return attempt(pinned) {
                 pinned.stream(trackId, request)
             }?.let { it.copy(sourceConfigId = pinned.configId) }

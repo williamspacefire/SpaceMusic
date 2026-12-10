@@ -3588,7 +3588,12 @@ class PlaybackService : MediaLibraryService() {
             return
         }
         val ceiling = AppSettings.effectiveAudioQuality
-        StreamRenditionPin.pinFor(configId, trackId, playingRenditionQuality)
+        val downgrade = ceiling != playingRenditionQuality
+        // The pin names the rendition the swap will play: the playing one
+        // when the encoding does not change, the new ceiling's when it does
+        // — pinning the old one on a downgrade is what made the swap
+        // re-resolve FLAC and keep the lossless stream going.
+        StreamRenditionPin.pinFor(configId, trackId, if (downgrade) ceiling else playingRenditionQuality)
         val downgrade = ceiling != playingRenditionQuality
         val handoverUri = if (downgrade) uri.buildUpon()
             .appendQueryParameter(SourceResolver.RENDITION_PARAM, LIBRARY_FALLBACK_KBPS.toString())
@@ -7805,9 +7810,10 @@ class PlaybackService : MediaLibraryService() {
         /**
          * The handover's readiness slice: the player moves onto the warmed
          * rendition once this much of its range from the playing position is
-         * in the cache, without waiting for the whole remainder.
+         * in the cache — about forty seconds of Medium — so the source
+         * rebuild after the swap reads cached bytes for a long while.
          */
-        const val HANDOVER_READY_BYTES = 512L * 1024
+        const val HANDOVER_READY_BYTES = 1L * 1024 * 1024
 
         /** How long a recovery waits for a warming handover before re-resolving on its own. */
         const val HANDOVER_SWAP_WAIT_MS = 8_000L
