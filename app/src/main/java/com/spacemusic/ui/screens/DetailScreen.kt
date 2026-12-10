@@ -707,7 +707,9 @@ fun DetailScreen(
                         ArtistLikedSongsCard(
                             count = likedCount,
                             artistName = page.title,
-                            artworkUrl = page.thumbnailUrl,
+                            artworkUrl = likedArtistId
+                                ?.let { SubsonicRepository.artistLikedSongsArtwork(it) }
+                                ?: page.thumbnailUrl,
                             palette = palette,
                             onClick = onOpenLikedSongs,
                             modifier = Modifier.padding(top = 22.dp),
@@ -1155,21 +1157,13 @@ private fun ReleaseHeader(
                         haptic = if (library.saved) Haptic.ToggleOff else Haptic.ToggleOn,
                         size = RELEASE_SIDE_BUTTON,
                     )
-                } else {
-                    // Shown but greyed out for a guest, rather than leaving a
-                    // hole beside Play.
-                    CircleIconButton(
-                        icon = SpaceMusicIcons.Plus,
-                        contentDescription = stringResource(R.string.add_to_library),
-                        onClick = {},
-                        size = RELEASE_SIDE_BUTTON,
-                        enabled = false,
-                    )
                 }
-                // The heart rides the same row as the release's own actions —
-                // the artist page's, one row over: the server's star on an
-                // album, the device-side favorite on a playlist. Null
-                // callback, no button, as everywhere else it is drawn.
+                // No library to add to — a server release — draws no plus at
+                // all: a greyed-out one promises a write this page cannot
+                // make. The heart, where a callback exists, rides after the
+                // remaining controls: the server's star on an album, the
+                // device-side favorite on a playlist. Null callback, no
+                // button, as everywhere else it is drawn.
                 if (onToggleStarred != null) {
                     CircleIconButton(
                         icon = if (starred) SpaceMusicIcons.StarFilled else SpaceMusicIcons.Star,

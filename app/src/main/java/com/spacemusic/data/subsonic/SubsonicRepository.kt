@@ -2974,6 +2974,21 @@ object SubsonicRepository {
         SubsonicLibraryCache.cachedStarred().count { it.artistId == artistId }
 
     /**
+     * The artwork the Liked songs card wears: the artist's own cover, their
+     * first liked track's sleeve standing in when the server never sent one.
+     */
+    fun artistLikedSongsArtwork(artistId: String): String? {
+        val subsonic = client() ?: return null
+        val artist = SubsonicLibraryCache.artistById(artistId)
+        artist?.artistImageUrl?.let { return it }
+        artist?.coverArt?.let { return subsonic.coverArtUrl(it) }
+        return SubsonicLibraryCache.cachedStarred()
+            .firstOrNull { it.artistId == artistId }
+            ?.coverArt
+            ?.let { subsonic.coverArtUrl(it) }
+    }
+
+    /**
      * The library's own facts about one track: play count, release year,
      * genre — the Song Info a server can answer that YouTube cannot.
      */
