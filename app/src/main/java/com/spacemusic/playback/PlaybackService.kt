@@ -131,6 +131,7 @@ import com.spacemusic.data.Http
 import com.spacemusic.data.LikeState
 import com.spacemusic.data.NerdStats
 import com.spacemusic.data.TrackLog
+import com.spacemusic.data.StreamRenditionPin
 import com.spacemusic.data.discord.DiscordRPC
 import com.spacemusic.data.discord.discordAudioQualityLine
 import com.spacemusic.data.stats.ListeningRecorder
@@ -3541,7 +3542,7 @@ class PlaybackService : MediaLibraryService() {
         // The re-open must resolve to the encoding the entry already holds,
         // or the splice plays two encodings of the same recording as one
         // file. Pinned here; cleared by the first resolve of another track.
-        SourceResolver.pinRenditionFor(configId, trackId, playingRenditionKbps)
+        StreamRenditionPin.pinFor(configId, trackId, AppSettings.effectiveAudioQuality)
         TrackLog.d(
             "SpaceMusic",
             "network flip: re-opening $mediaId at ${position}ms on the new network (rendition pinned at ${playingRenditionKbps}kbps)",
@@ -3637,7 +3638,7 @@ class PlaybackService : MediaLibraryService() {
         // exists to prevent.
         val keepsPartial = networkFault && uri != null && uri.authority == "source" &&
             uri.getQueryParameter("s")?.let { s ->
-                uri.getQueryParameter("t")?.let { t -> SourceResolver.isRenditionPinned(s, t) }
+                uri.getQueryParameter("t")?.let { t -> StreamRenditionPin.isPinned(s, t) }
             } == true
         scope.launch(TrackLog.about(mediaId)) {
             // Long enough for the released source to let go of the cache keys

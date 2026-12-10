@@ -129,7 +129,9 @@ import com.spacemusic.ui.haptics.rememberHaptics
 import com.spacemusic.ui.icons.SpaceMusicIcons
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacemusic.data.NerdStats
+import com.spacemusic.data.StreamRenditionPin
 import com.spacemusic.data.listentogether.PartyMember
+import com.spacemusic.data.subsonic.SubsonicSongs
 import com.spacemusic.data.settings.TrackAnalysisState
 import com.spacemusic.data.settings.AudioQuality
 import com.spacemusic.data.model.Song
@@ -368,8 +370,15 @@ internal fun PlaybackQualityLabel(
     // "Loading lossless" only appears when a lossless fetch is actually in
     // flight, not on every buffering YouTube track. Override included.
     val chosenQuality = if (metered == true) cellularQuality else wifiQuality
+    // A network handover pins the playing rendition through the flip: the
+    // label follows the stream that is actually playing — the ceiling chosen
+    // for the new network shows once the next track starts it.
+    val pinnedQuality = SubsonicSongs.parsePackedId(song.videoId)?.let { (configId, trackId) ->
+        StreamRenditionPin.qualityFor(configId, trackId)
+    }
     val effectiveQuality = ceilingOverride
         ?.takeIf { it.ordinal < chosenQuality.ordinal }
+        ?: pinnedQuality
         ?: chosenQuality
     LosslessOrStats(
         isLoading = isLoading,

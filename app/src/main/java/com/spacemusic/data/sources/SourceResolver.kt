@@ -1,6 +1,7 @@
 package com.spacemusic.data.sources
 
 import android.net.Uri
+import com.spacemusic.data.StreamRenditionPin
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
@@ -157,39 +158,9 @@ object SourceResolver {
      * flip's re-open must resolve to the encoding the cache entry already
      * holds, or the splice plays two encodings of the same recording as one
      * file. One track wide — the first resolve of any other track clears
-     * it, so the new ceiling starts with what follows. See
-     * [PlaybackService]'s network handover.
+     * it, so the new ceiling starts with what follows. The pin itself lives
+     * in [StreamRenditionPin], where the quality label reads it too.
      */
-    @Volatile private var pinnedTrack: Pair<String, String>? = null
-
-    /** The pinned rendition, in kbps; 0 asks for the file as stored. */
-    @Volatile var pinnedRenditionKbps: Int? = null
-        private set
-
-    /** Pins [kbps] as the one rendition [configId]/[trackId] may resolve to until the track changes. */
-    fun pinRenditionFor(configId: String, trackId: String, kbps: Int) {
-        pinnedTrack = configId to trackId
-        pinnedRenditionKbps = kbps
-    }
-
-    /** Whether [configId]/[trackId] is the track the handover pinned. */
-    fun isRenditionPinned(configId: String, trackId: String): Boolean =
-        pinnedTrack == configId to trackId
-
-    /** The pinned rendition for [configId]/[trackId], or null — and the pin dies with a foreign track. */
-    private fun pinnedRenditionFor(configId: String, trackId: String): Int? {
-        val pinned = pinnedTrack ?: return null
-        if (pinned.first != configId || pinned.second != trackId) {
-            clearRenditionPin()
-            return null
-        }
-        return pinnedRenditionKbps
-    }
-
-    fun clearRenditionPin() {
-        pinnedTrack = null
-        pinnedRenditionKbps = null
-    }
 
     /** Whether [uri] is an addon row played as itself — see [MIX_PARAM]. */
     fun isPickedAddonRow(uri: Uri): Boolean =
@@ -278,11 +249,11 @@ object SourceResolver {
             // the flip's re-open must resolve to the encoding the cache
             // entry already holds, or the splice plays two encodings of the
             // same recording as one file.
-            val handoverRequest = pinnedRenditionFor(configId, trackId)?.let {
-                if (it <= 0) StreamRequest.Lossless else StreamRequest.Capped(it)
-            }
+            val handoverRequest = StreamRenditionPin.qualityFor(configId, trackId)
+                ?.let { requestForLibrary(it) }
+                ?: requestForLibrary(AppSettings.effectiveAudioQuality)
             return attempt(pinned) {
-                pinned.stream(trackId, handoverRequest ?: requestForLibrary(AppSettings.effectiveAudioQuality))
+                pinned.stream(trackId, handoverRequest)
             }?.let { it.copy(sourceConfigId = pinned.configId) }
         }
 
