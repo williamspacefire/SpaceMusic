@@ -176,6 +176,8 @@ import com.spacemusic.ui.components.trackColumnWidth
 import com.spacemusic.ui.haptics.Haptic
 import com.spacemusic.ui.haptics.rememberHaptics
 import com.spacemusic.ui.icons.SpaceMusicIcons
+import com.spacemusic.ui.icons.SfIcons
+import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.ui.graphics.FADE_CURVE_STOPS
 import com.spacemusic.ui.graphics.smootherStep
 import com.spacemusic.ui.player.CanvasArtworkPlayer
@@ -306,6 +308,8 @@ fun DetailScreen(
     /** The Play button: the songs from the top, in order. */
     onPlay: (List<Song>) -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
+    /** The artist page's Liked songs card: opens its playlist-style page. */
+    onOpenLikedSongs: (() -> Unit)? = null,
     onArtistClick: (String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -691,6 +695,26 @@ fun DetailScreen(
                 }
             }
             if (!isArtist) aboutItem()
+
+            // The artist's Liked songs card: this account's starred tracks by
+            // the artist, one tap from their own playlist-style page. Sits
+            // above the page's songs, as the first thing to reach for.
+            if (isArtist && onOpenLikedSongs != null) {
+                val likedArtistId = SubsonicRepository.entityOf(page.browseId)
+                val likedCount = likedArtistId?.let { SubsonicRepository.artistLikedSongsCount(it) } ?: 0
+                if (likedCount > 0) {
+                    item(key = "liked-songs") {
+                        ArtistLikedSongsCard(
+                            count = likedCount,
+                            artistName = page.title,
+                            artworkUrl = page.thumbnailUrl,
+                            palette = palette,
+                            onClick = onOpenLikedSongs,
+                            modifier = Modifier.padding(top = 22.dp),
+                        )
+                    }
+                }
+            }
 
             when (val state = page.songs) {
                 is UiState.Loading -> detailSkeleton(isArtist)
@@ -2219,6 +2243,81 @@ private const val TOP_RELEASE_EDGE_ALPHA = 0.10f
 private const val TOP_RELEASE_COVER_EDGE_ALPHA = 0.215f
 
 @OptIn(ExperimentalFoundationApi::class)
+/**
+ * The artist page's Liked songs card: the sleeve with a star badge, the
+ * count, and the way in — one row, the first thing to reach for above the
+ * page's songs. Opens the playlist-style page that carries the tracks.
+ */
+@Composable
+private fun ArtistLikedSongsCard(
+    count: Int,
+    artistName: String,
+    artworkUrl: String?,
+    palette: ArtworkPalette,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .padding(horizontal = ARTIST_CONTENT_GUTTER)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.elevated)
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            AsyncImage(
+                model = artworkUrl.artworkAt(CARD_ART_PX),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(palette.elevated),
+            )
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    SpaceMusicIcons.StarFilled,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+        }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.liked_songs),
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = "$count songs · $artistName",
+                style = MaterialTheme.typography.bodyMedium,
+                color = palette.onBackgroundVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            SfIcons.ChevronRight,
+            contentDescription = null,
+            tint = palette.onBackgroundVariant,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
+}
+
 @Composable
 private fun SectionCard(
     item: ShelfItem,

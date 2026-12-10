@@ -1587,4 +1587,5 @@
     <string name="onboarding_sync_failed">The sync couldn’t finish — check the server and try again.</string>
     <string name="favorite_add">Favorite</string>
     <string name="favorite_remove">Remove from favorites</string>
+    <string name="liked_songs">Liked songs</string>
 </resources>

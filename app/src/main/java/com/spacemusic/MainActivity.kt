@@ -964,6 +964,7 @@ private fun SpaceMusicApp(
     val starredArtistIds by viewModel.starredArtistIds.collectAsStateWithLifecycle()
     val starredAlbumIds by viewModel.starredAlbumIds.collectAsStateWithLifecycle()
     val favoritePlaylistIds by AppSettings.favoritePlaylistIds.collectAsStateWithLifecycle()
+    val likedSongsTitle = stringResource(R.string.liked_songs)
     // A library track the server cannot reach, and that the device holds no
     // copy of, is not playable: the rows grey out, and flip back the moment
     // the server answers anything again.
@@ -3185,6 +3186,17 @@ private fun SpaceMusicApp(
                                                 type = BrowseType.ALBUM,
                                             )
                                         }
+                                    }
+                                },
+                                onOpenLikedSongs = {
+                                    SubsonicRepository.entityOf(page.browseId)?.let { artistId ->
+                                        viewModel.openDetail(
+                                            browseId = SubsonicSongs.mixBrowseId("Liked songs", "liked:$artistId"),
+                                            title = likedSongsTitle,
+                                            subtitle = page.title,
+                                            thumbnailUrl = page.thumbnailUrl,
+                                            type = BrowseType.PLAYLIST,
+                                        )
                                     }
                                 },
                                 onSectionItemLongPress = onShelfLongPress,

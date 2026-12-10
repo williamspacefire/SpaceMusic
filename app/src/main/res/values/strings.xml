@@ -98,6 +98,7 @@
     <string name="subscribe">Subscribe</string>
     <string name="download_all">Download all</string>
     <string name="top_songs">Top songs</string>
+    <string name="liked_songs">Liked songs</string>
     <string name="song_count">%1$d song</string>
     <plurals name="song_count_plural">
         <item quantity="one">%1$d song</item>

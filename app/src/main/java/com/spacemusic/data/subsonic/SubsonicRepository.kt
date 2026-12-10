@@ -1198,14 +1198,6 @@ object SubsonicRepository {
                     ),
                 )
             }
-            // The artist's own tracks this account starred: a shelf of just
-            // the songs they like here, played straight from the card. Read
-            // from the synced library against the starred ids, so it is
-            // exact and answers offline.
-            val liked = SubsonicLibraryCache.cachedSongs()
-                .filter { it.artistId == artistId && SubsonicLibraryCache.isTrackStarred(it.id) }
-                .map { row -> SubsonicSongs.songOf(row, serverKey(subsonic), subsonic) }
-            songShelf("Liked songs", liked, ShelfLayout.LIST)?.let(::add)
             // The rest of the library's releases the artist appears on:
             // compilations and soundtracks, where the track names them and
             // the album does not. A scan of the synced tracks by artist id,
@@ -2447,6 +2439,15 @@ object SubsonicRepository {
                     .getOrDefault(emptyList())
                     .ifEmpty { SubsonicLibraryCache.cachedStarred().map(row) }
 
+                spec.startsWith("liked:") ->
+                    // An artist page's Liked songs: this account's starred
+                    // tracks by that artist, in the starred list's own order —
+                    // newest first — read whole from the cache, exact and
+                    // offline.
+                    SubsonicLibraryCache.cachedStarred()
+                        .filter { it.artistId == spec.removePrefix("liked:") }
+                        .map(row)
+
                 spec.startsWith("albums:") -> {
                     val type = spec.removePrefix("albums:")
                     val albums = runCatching { subsonic.albums(type = type, size = ALBUMS_PER_MIX) }
@@ -2967,6 +2968,10 @@ object SubsonicRepository {
     }
 
     fun isAlbumStarred(albumId: String): Boolean = SubsonicLibraryCache.isAlbumStarred(albumId)
+
+    /** How many of an artist's tracks this account starred — the Liked songs card's count. */
+    fun artistLikedSongsCount(artistId: String): Int =
+        SubsonicLibraryCache.cachedStarred().count { it.artistId == artistId }
 
     /**
      * The library's own facts about one track: play count, release year,
