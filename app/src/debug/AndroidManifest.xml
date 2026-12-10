@@ -16,5 +16,19 @@
                 <action android:name="com.spacemusic.debug.CLEAN_DOWNLOAD_DEATH_TEST" />
             </intent-filter>
         </receiver>
+
+        <!-- Debug-only adb entry point for the network-flip rendition handover
+             test, guarded the same way: moving the metered-connection state is
+             enough to start the handover, and the alternative is switching the
+             phone's Wi-Fi off from a shell that is riding on it. -->
+        <receiver
+            android:name=".playback.NetworkFlipReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.spacemusic.debug.NETWORK_FLIP" />
+                <action android:name="com.spacemusic.debug.PLAY" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>
