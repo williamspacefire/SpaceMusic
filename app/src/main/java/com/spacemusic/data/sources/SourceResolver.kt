@@ -131,7 +131,6 @@ object SourceResolver {
             trackId = trackId,
             target = targetIn(uri),
             pickedMix = uri.getQueryParameter(MIX_PARAM),
-            renditionKbps = uri.getQueryParameter(RENDITION_PARAM)?.toIntOrNull(),
         )
     }
 
@@ -154,14 +153,43 @@ object SourceResolver {
     const val MIX_ANY = "any"
 
     /**
-     * `&r=` on a playback URI: the rendition, in kbps, the stream must be
-     * served as — 0 asks for the file as stored. A network handover stamps
-     * it on the URI it swaps a playing track onto, so the re-open resolves
-     * to exactly the rendition the handover warmed into the cache; the
-     * cache key splits renditions apart on the same parameter. See
-     * [resolve]'s Subsonic branch and AudioCache's key.
+     * A network handover pins the playing rendition for one track: the
+     * flip's re-open must resolve to the encoding the cache entry already
+     * holds, or the splice plays two encodings of the same recording as one
+     * file. One track wide — the first resolve of any other track clears
+     * it, so the new ceiling starts with what follows. See
+     * [PlaybackService]'s network handover.
      */
-    const val RENDITION_PARAM = "r"
+    @Volatile private var pinnedTrack: Pair<String, String>? = null
+
+    /** The pinned rendition, in kbps; 0 asks for the file as stored. */
+    @Volatile var pinnedRenditionKbps: Int? = null
+        private set
+
+    /** Pins [kbps] as the one rendition [configId]/[trackId] may resolve to until the track changes. */
+    fun pinRenditionFor(configId: String, trackId: String, kbps: Int) {
+        pinnedTrack = configId to trackId
+        pinnedRenditionKbps = kbps
+    }
+
+    /** Whether [configId]/[trackId] is the track the handover pinned. */
+    fun isRenditionPinned(configId: String, trackId: String): Boolean =
+        pinnedTrack == configId to trackId
+
+    /** The pinned rendition for [configId]/[trackId], or null — and the pin dies with a foreign track. */
+    private fun pinnedRenditionFor(configId: String, trackId: String): Int? {
+        val pinned = pinnedTrack ?: return null
+        if (pinned.first != configId || pinned.second != trackId) {
+            clearRenditionPin()
+            return null
+        }
+        return pinnedRenditionKbps
+    }
+
+    fun clearRenditionPin() {
+        pinnedTrack = null
+        pinnedRenditionKbps = null
+    }
 
     /** Whether [uri] is an addon row played as itself — see [MIX_PARAM]. */
     fun isPickedAddonRow(uri: Uri): Boolean =
@@ -228,7 +256,6 @@ object SourceResolver {
         trackId: String,
         target: TrackMatcher.Target,
         pickedMix: String? = null,
-        renditionKbps: Int? = null,
     ): SourceStream? {
         val request = requestForNow()
         val active = SourceRegistry.activeForPlayback()
@@ -247,11 +274,11 @@ object SourceResolver {
         // to want: what came back was YouTube's or an addon's rendition of a
         // file the listener owns.
         if (pinned?.kind == SourceKind.SUBSONIC) {
-            // A handover's rendition cap rides the URI and outranks the
-            // ceiling: the swap must resolve to exactly the rendition the
-            // handover warmed, or the cache splice plays two encodings of
-            // the same recording as one file.
-            val handoverRequest = renditionKbps?.let {
+            // A network handover pins the playing rendition for one track:
+            // the flip's re-open must resolve to the encoding the cache
+            // entry already holds, or the splice plays two encodings of the
+            // same recording as one file.
+            val handoverRequest = pinnedRenditionFor(configId, trackId)?.let {
                 if (it <= 0) StreamRequest.Lossless else StreamRequest.Capped(it)
             }
             return attempt(pinned) {

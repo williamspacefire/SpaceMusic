@@ -368,15 +368,7 @@ object AudioCache {
                 // shared one may hold the Atmos mix the addon used to send
                 // for it — see [SourceResolver.MIX_PARAM].
                 val stereo = uri.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
-                // A network handover's rendition gets one too: two encodings
-                // of the same recording sharing an entry would splice
-                // mid-track — see [SourceResolver.RENDITION_PARAM].
-                val rendition = uri.getQueryParameter(SourceResolver.RENDITION_PARAM)
-                val suffix = buildList {
-                    if (stereo) add("stereo")
-                    rendition?.takeIf { it.isNotBlank() }?.let { add("r$it") }
-                }.joinToString("#", prefix = "#")
-                if (suffix.isEmpty()) "$source|$track" else "$source|$track$suffix"
+                if (stereo) "$source|$track#stereo" else "$source|$track"
             } else {
                 null
             }
@@ -1463,21 +1455,6 @@ object AudioCache {
         // Negative means "this many bytes of hole", i.e. position 0 isn't cached at all.
         return cache.getCachedLength(key, 0, probe).coerceAtLeast(0L)
     }
-
-    /**
-     * Bytes cached *contiguously* from [position] onward — the handover's
-     * real readiness: the player reads forward, so what matters is not how
-     * much of the range landed but whether the next stretch from where the
-     * listener is is there without a hole.
-     */
-    fun cachedContiguousFrom(uri: Uri, position: Long): Long {
-        if (!::cache.isInitialized) return 0L
-        val key = keyFactory.buildCacheKey(DataSpec(uri))
-        return cache.getCachedLength(key, position, HANDOVER_PROBE_SPAN).coerceAtLeast(0L)
-    }
-
-    /** How far [cachedContiguousFrom] looks before declaring the rest unmeasured. */
-    private const val HANDOVER_PROBE_SPAN = 4L * 1024 * 1024
 
     /**
      * One rendition of a recording, as Automix's analyzer sees it.

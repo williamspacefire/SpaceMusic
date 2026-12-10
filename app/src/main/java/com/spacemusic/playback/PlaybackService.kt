@@ -150,7 +150,6 @@ import com.spacemusic.data.settings.EqualizerMode
 import com.spacemusic.data.settings.OutputPcmMode
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceResolver
-import com.spacemusic.data.sources.StreamLengthProbe
 import com.spacemusic.data.sources.SourceStream
 import com.spacemusic.data.sources.StreamFormat
 import com.spacemusic.data.sources.TrackMatcher
@@ -3511,37 +3510,20 @@ class PlaybackService : MediaLibraryService() {
     /** The kbps the playing track's rendition was resolved at; 0 until one is. */
     @Volatile private var playingRenditionKbps: Int = 0
 
-    /** The flip handover warming right now, if any — recoverFrom waits for it. */
-    @Volatile private var handover: Handover? = null
-
-    private class Handover(
-        val mediaId: String,
-        val originalUri: Uri,
-        /** The playing URI carrying the new rendition's parameter — what the swap opens. */
-        val handoverUri: Uri,
-        /** The track's own duration, for mapping playback positions into rendition bytes. */
-        val durationMs: Long,
-    ) {
-        /** The byte offset the warm started from; set once the new stream is measured. */
-        @Volatile var warmFrom: Long = 0L
-
-        /** The rendition's measured total bytes; 0 while unmeasured. */
-        @Volatile var measuredLength: Long = 0L
-    }
-
     /**
-     * The system just said the network changed. While the current track plays
-     * and is not already whole in the cache, the rendition the new network's
-     * ceiling asks for is warmed into the cache from the playing position,
-     * and once enough of it is down the player moves onto it in place —
-     * position kept, no silence. The old story was the streaming socket
-     * dying with the network, OkHttp timing out on the corpse, and the
-     * recovery path re-resolving half a minute later.
+     * The system just said the network changed. While the current track
+     * plays and is not already whole in the cache, the playing rendition is
+     * pinned on the resolver and the track is re-opened at its position:
+     * the cached prefix answers instantly and only the remainder streams —
+     * over the new network, in the same encoding, into the same cache
+     * entry. The old story was the streaming socket dying with the network,
+     * OkHttp timing out on the corpse, and the recovery path re-resolving
+     * half a minute later. Paused, nothing is streaming and the next play
+     * resolves fresh anyway.
      *
-     * A ceiling that did not change across the flip needs only the eager
-     * restart: the entry — cached prefix included — stands as it stands, and
-     * the socket re-opens over the new network now. Paused, nothing is
-     * streaming and the next play resolves fresh anyway.
+     * The pin is one track wide and clears itself the moment any other
+     * track resolves, so the ceiling the listener chose for the new network
+     * starts with the very next one.
      */
     private fun beginNetworkHandover() {
         val player = player ?: return
@@ -3553,135 +3535,21 @@ class PlaybackService : MediaLibraryService() {
         if (AudioCache.hasCompleteEntry(AudioCache.cacheKeyOf(uri))) return  // plays to the end offline
         val mediaId = item.mediaId
         val position = player.currentPosition.coerceAtLeast(0L)
-        val duration = player.duration.takeIf { it > 0 } ?: 0L
-        val targetKbps = when (val ceiling = AppSettings.effectiveAudioQuality) {
-            AudioQuality.LOSSLESS -> 0                           // the file as stored
-            else -> ceiling.maxKbps.takeIf { it != Int.MAX_VALUE } ?: 320
-        }
-        if (targetKbps == playingRenditionKbps || playingRenditionKbps == 0) {
-            // Same rendition — or the player never minted one yet. Restart
-            // eagerly at the position: the entry and its cached prefix are
-            // reused as they stand, and the socket re-opens over the new
-            // network instead of dying with the old one.
-            TrackLog.d("SpaceMusic", "network flip: restarting $mediaId at ${position}ms over the new network", about = mediaId)
-            retryingMediaId = mediaId
-            player.seekTo(player.currentMediaItemIndex, player.currentPosition.coerceAtLeast(0L))
-            player.prepare()
-            return
-        }
-        if (handover != null) return                             // one at a time; a newer flip supersedes
-        val handoverUri = uri.buildUpon()
-            .appendQueryParameter(SourceResolver.RENDITION_PARAM, targetKbps.toString())
-            .build()
-        val flip = Handover(mediaId, uri, handoverUri, duration)
-        handover = flip
-        TrackLog.d("SpaceMusic", "network flip: warming ${targetKbps}kbps for $mediaId from ${position}ms", about = mediaId)
-        scope.launch(TrackLog.about(mediaId)) {
-            val resolved = runCatching { SourceResolver.resolve(handoverUri) }.getOrNull()
-            if (resolved == null || handover !== flip) {
-                if (handover === flip) handover = null
-                return@launch                                     // the recovery path answers instead
-            }
-            flip.measuredLength = runCatching { StreamLengthProbe.bytesOf(resolved) }.getOrNull() ?: 0L
-            // The splice point in the new rendition's own bytes: the
-            // server's transcodes run at a fixed rate, so the playing
-            // position's share of the duration is its share of the file.
-            // Unmeasured, the warm starts from the head — more bytes than
-            // strictly needed, the same entry either way.
-            flip.warmFrom = if (flip.measuredLength > 0 && flip.durationMs > 0) {
-                (flip.measuredLength * position / flip.durationMs).coerceIn(0L, flip.measuredLength - 1)
-            } else 0L
-            val remaining = if (flip.measuredLength > flip.warmFrom) flip.measuredLength - flip.warmFrom
-                else (((flip.durationMs - position).coerceAtLeast(5_000L) / 1_000L) * targetKbps * 125L)
-            AudioCache.warmRange(handoverUri, flip.warmFrom, remaining)
-            // The warm returning means its whole range is in — swap now. A
-            // warm that failed leaves the poller's timeout to hand the flip
-            // back to the ordinary recovery path.
-            if (handover === flip) performHandoverSwap(flip)
-        }
-        scope.launch(TrackLog.about(mediaId)) {
-            // The swap must not outrun the warm: readiness is measured from
-            // where the listener is *right now*, walking forward with them —
-            // so the player only ever lands on bytes that are already there,
-            // whatever pace the new network warms at. Until then the old
-            // buffer keeps playing; nothing stops for the handover itself.
-            var waited = 0L
-            while (handover === flip && waited < HANDOVER_SWAP_WAIT_MS) {
-                if (handoverReadyFor(flip)) {
-                    performHandoverSwap(flip)
-                    return@launch
-                }
-                delay(HANDOVER_POLL_MS)
-                waited += HANDOVER_POLL_MS
-            }
-        }
-    }
-
-    /**
-     * Whether the warmed rendition now covers the listener's forward read:
-     * contiguous bytes from the playing position's own offset, with a
-     * margin. The offset walks with the playhead — a warm trailing behind it
-     * is not readiness, it is the stop the handover exists to prevent.
-     */
-    private fun handoverReadyFor(flip: Handover): Boolean {
-        val live = player ?: return false
-        val position = live.currentPosition.coerceAtLeast(0L)
-        val offset = handoverByteOffset(flip, position)
-        if (offset < flip.warmFrom) return false                 // not yet into the warmed span
-        return AudioCache.cachedContiguousFrom(flip.handoverUri, offset) >= HANDOVER_READY_BYTES
-    }
-
-    /** A playback position in [flip]'s rendition bytes, proportionally. */
-    private fun handoverByteOffset(flip: Handover, positionMs: Long): Long {
-        if (flip.measuredLength <= 0 || flip.durationMs <= 0) return flip.warmFrom
-        return (flip.measuredLength * positionMs / flip.durationMs).coerceIn(0L, flip.measuredLength - 1)
-    }
-
-    /**
-     * Moves the playing track onto a handover's warmed rendition, in place.
-     * The position is read before the replacement and re-asserted after
-     * prepare — a replacement during active playback may otherwise land the
-     * new source at its own default position, which reads exactly like the
-     * track starting over.
-     */
-    private fun performHandoverSwap(flip: Handover) {
-        if (handover !== flip) return
-        scope.launch {
-            if (handover !== flip) return@launch
-            val live = player ?: return@launch
-            if (live.currentMediaItem?.mediaId != flip.mediaId) return@launch
-            val rendition = flip.handoverUri.getQueryParameter(SourceResolver.RENDITION_PARAM) ?: return@launch
-            val index = live.currentMediaItemIndex
-            val position = live.currentPosition.coerceAtLeast(0L)
-            TrackLog.d(
-                "SpaceMusic",
-                "network flip: moving ${flip.mediaId} onto the ${rendition}kbps rendition at ${position}ms",
-                about = flip.mediaId,
-            )
-            val swapped = flip.originalUri.buildUpon()
-                .appendQueryParameter(SourceResolver.RENDITION_PARAM, rendition)
-                .build()
-            val declared = (live.currentMediaItem ?: return@launch).buildUpon()
-                .setUri(swapped)
-                .build()
-            live.replaceMediaItem(index, declared)
-            live.seekTo(index, position)
-            live.prepare()
-            handover = null
-            scope.launch {
-                delay(600L)
-                val after = player ?: return@launch
-                if (after.currentMediaItem?.mediaId != flip.mediaId) return@launch
-                if (after.currentPosition < position - 2_000L) {
-                    TrackLog.w(
-                        "SpaceMusic",
-                        "handover reset ${flip.mediaId} to ${after.currentPosition}ms; re-seeking ${position}ms",
-                        about = flip.mediaId,
-                    )
-                    after.seekTo(position)
-                }
-            }
-        }
+        val configId = uri.getQueryParameter("s")
+        val trackId = uri.getQueryParameter("t")
+        if (configId == null || trackId == null) return
+        // The re-open must resolve to the encoding the entry already holds,
+        // or the splice plays two encodings of the same recording as one
+        // file. Pinned here; cleared by the first resolve of another track.
+        SourceResolver.pinRenditionFor(configId, trackId, playingRenditionKbps)
+        TrackLog.d(
+            "SpaceMusic",
+            "network flip: re-opening $mediaId at ${position}ms on the new network (rendition pinned at ${playingRenditionKbps}kbps)",
+            about = mediaId,
+        )
+        retryingMediaId = mediaId
+        player.seekTo(player.currentMediaItemIndex, position)
+        player.prepare()
     }
 
     private fun recoverFrom(error: PlaybackException, player: ExoPlayer) {
@@ -3762,38 +3630,20 @@ class PlaybackService : MediaLibraryService() {
         // Read now, not after the delay: it describes the failure, and the
         // connection may be back by then.
         val networkFault = isNetworkFault(error)
+        // A pinned handover keeps its partial entry: the re-resolve below is
+        // pinned to the same rendition, so the cached prefix plays instantly
+        // and only the remainder streams over the new network. Discarding it
+        // would trade a live buffer for a reload — the stop this whole path
+        // exists to prevent.
+        val keepsPartial = networkFault && uri != null && uri.authority == "source" &&
+            uri.getQueryParameter("s")?.let { s ->
+                uri.getQueryParameter("t")?.let { t -> SourceResolver.isRenditionPinned(s, t) }
+            } == true
         scope.launch(TrackLog.about(mediaId)) {
             // Long enough for the released source to let go of the cache keys
             // about to be removed, short enough to read as a stutter.
             delay(RECOVERY_DELAY_MS)
-            uri?.let { withContext(Dispatchers.IO) { AudioCache.discard(it, keepComplete = networkFault) } }
-            // A network flip caught mid-warm answers a dead socket faster
-            // than this cycle does: the handover's rendition is filling from
-            // the playing position on the network the listener moved to, and
-            // the discard above only touched the entry the player streamed —
-            // not the one being warmed. Wait out its first ready slice and
-            // move onto it in place; a warm that never readies falls through
-            // to the re-resolve below. Only a network fault earns the wait.
-            if (networkFault) {
-                val flip = handover?.takeIf { it.mediaId == mediaId }
-                if (flip != null) {
-                    // The player is not playing here — readiness is measured
-                    // from the failure position instead of a live one.
-                    var waited = 0L
-                    while (handover === flip && waited < HANDOVER_SWAP_WAIT_MS) {
-                        val offset = handoverByteOffset(flip, position)
-                        if (offset >= flip.warmFrom &&
-                            AudioCache.cachedContiguousFrom(flip.handoverUri, offset) >= HANDOVER_READY_BYTES
-                        ) {
-                            performHandoverSwap(flip)
-                            return@launch
-                        }
-                        delay(HANDOVER_POLL_MS)
-                        waited += HANDOVER_POLL_MS
-                    }
-                    if (handover === flip) handover = null
-                }
-            }
+            uri?.let { if (!keepsPartial) withContext(Dispatchers.IO) { AudioCache.discard(it, keepComplete = networkFault) } }
             // The bytes go even when nothing is going to be prepared after
             // them. A half-filled entry whose owner has just been forgotten is
             // the seam this file's discard note is about: the next play
