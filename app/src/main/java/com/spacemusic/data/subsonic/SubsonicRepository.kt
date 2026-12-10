@@ -1463,6 +1463,7 @@ object SubsonicRepository {
         val popular = page.songs.take(ARTIST_POPULAR_LIMIT)
             .mapNotNull { hit -> TrackMatcher.best(rows, TrackMatcher.targetOf(hit)) }
             .distinctBy { it.videoId }
+        if (popular.isEmpty()) TrackLog.d(TAG, "YouTube ranking came back empty for ${artist.name}")
         // Kept with the offline library, so the artist page opens ranked
         // from the cache and this network read is only a refresh.
         SubsonicLibraryCache.storeYtArtist(
@@ -1488,16 +1489,19 @@ object SubsonicRepository {
 
     /** The artist's YouTube page, found by name — or null when it has none. */
     private suspend fun youtubeArtistPage(name: String): ArtistPage? {
-        val browseId = YtMusicRepository.searchPage(name, SearchFilter.ARTISTS)
+        val rows = YtMusicRepository.searchPage(name, SearchFilter.ARTISTS)
             .getOrNull()
             ?.rows
             .orEmpty()
             .filterIsInstance<SearchResult.Browse>()
             .map { it.item }
-            .firstOrNull { it.title.equals(name, ignoreCase = true) }
-            ?.browseId
-            ?: return null
-        return YtMusicRepository.artistPage(browseId).getOrNull()
+        val browseId = rows.firstOrNull { it.title.trim().equals(name.trim(), ignoreCase = true) }?.browseId
+            // The search's top artist hit stands in when YouTube styles the
+            // name differently — a wrong artist's popular songs fail the
+            // match against the server's rows and drop out anyway.
+            ?: rows.firstOrNull()?.browseId
+        if (browseId == null) TrackLog.d(TAG, "no YouTube artist page for \"$name\"")
+        return browseId?.let { YtMusicRepository.artistPage(it).getOrNull() }
     }
 
     private const val ARTIST_POPULAR_LIMIT = 20
