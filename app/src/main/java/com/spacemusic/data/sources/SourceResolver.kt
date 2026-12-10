@@ -132,6 +132,7 @@ object SourceResolver {
             trackId = trackId,
             target = targetIn(uri),
             pickedMix = uri.getQueryParameter(MIX_PARAM),
+            renditionKbps = uri.getQueryParameter(RENDITION_PARAM)?.toIntOrNull()?.takeIf { it > 0 },
         )
     }
 
@@ -152,6 +153,17 @@ object SourceResolver {
     const val MIX_STEREO = "stereo"
     const val MIX_ATMOS = "atmos"
     const val MIX_ANY = "any"
+
+    /**
+     * `&r=` on a playback URI: the rendition, in kbps, the stream must be
+     * served as. A network handover stamps it on the URI it swaps a playing
+     * track onto — the downgrade direction warms the capped rendition under
+     * its own cache key ([AudioCache]'s key splits on the same parameter)
+     * and the re-open resolves to exactly the bytes that were warmed. The
+     * [StreamRenditionPin] handles the other direction (keeping the playing
+     * rendition through a re-open) without this parameter.
+     */
+    const val RENDITION_PARAM = "r"
 
     /**
      * A network handover pins the playing rendition for one track: the
@@ -227,8 +239,9 @@ object SourceResolver {
         trackId: String,
         target: TrackMatcher.Target,
         pickedMix: String? = null,
+        renditionKbps: Int? = null,
     ): SourceStream? {
-        val request = requestForNow()
+        val request = renditionKbps?.let { StreamRequest.Capped(it) } ?: requestForNow()
         val active = SourceRegistry.activeForPlayback()
         // A pin identifies where the row originally came from; it does not
         // override the source switch. Looking the instance up directly used to
@@ -248,12 +261,15 @@ object SourceResolver {
             // A network handover pins the playing rendition for one track:
             // the flip's re-open must resolve to the encoding the cache
             // entry already holds, or the splice plays two encodings of the
-            // same recording as one file.
+            // same recording as one file. A downgrade's warm instead rides
+            // the rendition parameter (see [RENDITION_PARAM]) — its bytes
+            // live under their own key.
             val handoverRequest = StreamRenditionPin.qualityFor(configId, trackId)
                 ?.let { requestForLibrary(it) }
-                ?: requestForLibrary(AppSettings.effectiveAudioQuality)
+            val downgraded = renditionKbps?.let { StreamRequest.Capped(it) }
+            val request = handoverRequest ?: downgraded ?: requestForLibrary(AppSettings.effectiveAudioQuality)
             return attempt(pinned) {
-                pinned.stream(trackId, handoverRequest)
+                pinned.stream(trackId, request)
             }?.let { it.copy(sourceConfigId = pinned.configId) }
         }
 
