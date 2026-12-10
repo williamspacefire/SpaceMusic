@@ -7606,19 +7606,6 @@ class PlaybackService : MediaLibraryService() {
         const val RESOLVE_TIMEOUT_MS = 120_000L
 
         /**
-         * The handover's readiness slice: the player moves onto the warmed
-         * rendition once this much of its range from the playing position is
-         * in the cache, without waiting for the whole remainder.
-         */
-        const val HANDOVER_READY_BYTES = 512L * 1024
-
-        /** How long a recovery waits for a warming handover before re-resolving on its own. */
-        const val HANDOVER_SWAP_WAIT_MS = 8_000L
-
-        /** The readiness poll's cadence. */
-        const val HANDOVER_POLL_MS = 150L
-
-        /**
          * Cap on offering a YouTube track to a higher-ranked source.
          *
          * Nothing like [RESOLVE_TIMEOUT_MS], because the two are not the same
