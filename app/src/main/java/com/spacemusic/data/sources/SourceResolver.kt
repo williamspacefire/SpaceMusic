@@ -1,7 +1,6 @@
 package com.spacemusic.data.sources
 
 import android.net.Uri
-import com.spacemusic.data.StreamRenditionPin
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
@@ -122,9 +121,14 @@ object SourceResolver {
 
     /**
      * @param uri a `spacemusic://source?...` URI as built by [SourceRegistry.trackUri].
+     * @param held the rendition a library track's cache entry already holds,
+     *   when the caller knows of one. Re-opens of a track — a seek, a retry
+     *   after the network dropped — must keep resolving to the encoding the
+     *   entry was started with, or the entry ends up holding two files. A
+     *   rendition the URI itself names still wins: see [withRendition].
      * @return the stream, or null when nothing enabled could serve the track.
      */
-    suspend fun resolve(uri: Uri): SourceStream? {
+    suspend fun resolve(uri: Uri, held: AudioQuality? = null): SourceStream? {
         val configId = uri.getQueryParameter("s") ?: return null
         val trackId = uri.getQueryParameter("t") ?: return null
         return resolve(
@@ -133,7 +137,51 @@ object SourceResolver {
             target = targetIn(uri),
             pickedMix = uri.getQueryParameter(MIX_PARAM),
             renditionKbps = uri.getQueryParameter(RENDITION_PARAM)?.toIntOrNull()?.takeIf { it > 0 },
+            // A rendition the URI names outranks whatever the caller holds.
+            heldQuality = uri.getQueryParameter(RENDITION_QUALITY_PARAM)
+                ?.let { AudioQuality.entries.firstOrNull { quality -> quality.name == it } }
+                ?: held,
         )
+    }
+
+    /**
+     * The rendition a playback URI names, or null when it leaves the choice to
+     * the ceiling in force. See [RENDITION_PARAM] and [RENDITION_QUALITY_PARAM].
+     */
+    fun renditionOf(uri: Uri): AudioQuality? {
+        uri.getQueryParameter(RENDITION_QUALITY_PARAM)?.let { named ->
+            AudioQuality.entries.firstOrNull { it.name == named }?.let { return it }
+        }
+        return when (uri.getQueryParameter(RENDITION_PARAM)?.toIntOrNull()) {
+            LIBRARY_MEDIUM_KBPS -> AudioQuality.MEDIUM
+            LIBRARY_HIGH_KBPS -> AudioQuality.HIGH
+            AudioQuality.LOW.maxKbps -> AudioQuality.LOW
+            else -> null
+        }
+    }
+
+    /**
+     * [uri] carrying exactly one rendition — [quality]'s — whatever it carried
+     * before: the parameter a handover stamps on the continuation it queues,
+     * so the continuation resolves to the bytes the new network should carry
+     * and to its own cache entry (see [AudioCache]'s key).
+     */
+    fun withRendition(uri: Uri, quality: AudioQuality): Uri {
+        val builder = uri.buildUpon().clearQuery()
+        uri.queryParameterNames
+            .filterNot { it == RENDITION_PARAM || it == RENDITION_QUALITY_PARAM }
+            .forEach { name -> uri.getQueryParameters(name).forEach { builder.appendQueryParameter(name, it) } }
+        return when (quality) {
+            AudioQuality.LOSSLESS ->
+                builder.appendQueryParameter(RENDITION_QUALITY_PARAM, quality.name).build()
+            else -> builder.appendQueryParameter(RENDITION_PARAM, libraryKbps(quality).toString()).build()
+        }
+    }
+
+    private fun libraryKbps(quality: AudioQuality): Int = when (quality) {
+        AudioQuality.HIGH -> LIBRARY_HIGH_KBPS
+        AudioQuality.MEDIUM -> LIBRARY_MEDIUM_KBPS
+        else -> quality.maxKbps
     }
 
     /**
@@ -156,23 +204,16 @@ object SourceResolver {
 
     /**
      * `&r=` on a playback URI: the rendition, in kbps, the stream must be
-     * served as. A network handover stamps it on the URI it swaps a playing
-     * track onto — the downgrade direction warms the capped rendition under
-     * its own cache key ([AudioCache]'s key splits on the same parameter)
-     * and the re-open resolves to exactly the bytes that were warmed. The
-     * [StreamRenditionPin] handles the other direction (keeping the playing
-     * rendition through a re-open) without this parameter.
+     * served as. A network handover stamps it on the continuation it queues
+     * behind a playing track — the capped rendition loads under its own cache
+     * key ([AudioCache]'s key splits on the same parameter) and resolves to
+     * exactly those bytes. [RENDITION_QUALITY_PARAM] is its twin for the
+     * lossless rendition, which has no kbps to name. See [withRendition].
      */
     const val RENDITION_PARAM = "r"
 
-    /**
-     * A network handover pins the playing rendition for one track: the
-     * flip's re-open must resolve to the encoding the cache entry already
-     * holds, or the splice plays two encodings of the same recording as one
-     * file. One track wide — the first resolve of any other track clears
-     * it, so the new ceiling starts with what follows. The pin itself lives
-     * in [StreamRenditionPin], where the quality label reads it too.
-     */
+    /** `&rq=` on a playback URI: the rendition by name — see [RENDITION_PARAM]. */
+    const val RENDITION_QUALITY_PARAM = "rq"
 
     /** Whether [uri] is an addon row played as itself — see [MIX_PARAM]. */
     fun isPickedAddonRow(uri: Uri): Boolean =
@@ -240,6 +281,7 @@ object SourceResolver {
         target: TrackMatcher.Target,
         pickedMix: String? = null,
         renditionKbps: Int? = null,
+        heldQuality: AudioQuality? = null,
     ): SourceStream? {
         val request = renditionKbps?.let { StreamRequest.Capped(it) } ?: requestForNow()
         val active = SourceRegistry.activeForPlayback()
@@ -258,17 +300,15 @@ object SourceResolver {
         // to want: what came back was YouTube's or an addon's rendition of a
         // file the listener owns.
         if (pinned?.kind == SourceKind.SUBSONIC) {
-            // A network handover pins the playing rendition for one track:
-            // the flip's re-open must resolve to the encoding the cache
-            // entry already holds, or the splice plays two encodings of the
-            // same recording as one file. A downgrade's warm instead rides
-            // the rendition parameter (see [RENDITION_PARAM]) — its bytes
-            // live under their own key — and that parameter is what the
-            // handover pinned, so it wins over the pin here.
+            // A track whose cache entry is already part-filled keeps the
+            // rendition that entry holds, whatever the ceiling is doing: a
+            // re-open into another encoding splices two files under one key.
+            // A rendition the URI names itself outranks that — it is the
+            // handover's continuation, filling an entry of its own.
             val downgraded = renditionKbps?.let { StreamRequest.Capped(it) }
-            val handoverRequest = StreamRenditionPin.qualityFor(configId, trackId)
-                ?.let { requestForLibrary(it) }
-            val request = downgraded ?: handoverRequest ?: requestForLibrary(AppSettings.effectiveAudioQuality)
+            val request = downgraded
+                ?: heldQuality?.let { requestForLibrary(it) }
+                ?: requestForLibrary(AppSettings.effectiveAudioQuality)
             return attempt(pinned) {
                 pinned.stream(trackId, request)
             }?.let { it.copy(sourceConfigId = pinned.configId) }

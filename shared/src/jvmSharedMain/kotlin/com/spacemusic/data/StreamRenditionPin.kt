@@ -6,14 +6,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * A network handover's rendition pin, one track wide.
+ * The rendition of the track that is playing — one track wide.
  *
- * When the network flips mid-song, the playing stream keeps its rendition —
- * that is what makes the handover seamless — while the ceiling the listener
- * chose for the new network waits for the next track. This is where that
- * fact lives so every reader agrees on it: the resolver serves the pinned
- * quality to the playing track and nothing else, and the quality label
- * shows the pinned quality until the track it belongs to ends.
+ * The ceiling the listener chose for the connection in force is what the
+ * *next* bytes are asked for. It is not always what is *sounding*: a network
+ * flip mid-song is a track that started as one rendition and finishes as
+ * another, and in between the old one keeps playing from the bytes it already
+ * holds. This is where that fact lives so every reader agrees on it — the
+ * quality label shows the rendition in the speaker, and changes when the
+ * continuation starts, not when the network did.
+ *
+ * Purely a record: the resolver is told which rendition to serve by the
+ * caller that knows (PlaybackService), never by reading this back.
  */
 object StreamRenditionPin {
 
@@ -21,29 +25,22 @@ object StreamRenditionPin {
 
     private val _pin = MutableStateFlow<Pin?>(null)
 
-    /** The active pin, or null — read by the quality label to follow the actual stream. */
+    /** The playing track's rendition, or null when none has been recorded. */
     val pin: StateFlow<Pin?> = _pin.asStateFlow()
 
-    /** Pins [quality] as the one rendition [configId]/[trackId] may resolve to until the track changes. */
+    /** Records [quality] as the rendition [configId]/[trackId] is playing. */
     fun pinFor(configId: String, trackId: String, quality: AudioQuality) {
         _pin.value = Pin(configId, trackId, quality)
     }
 
     /**
-     * The pinned quality for [configId]/[trackId], or null. A resolve for
-     * any other track clears the pin: it is one track wide, and a stale pin
-     * would drag the old rendition onto everything that follows.
+     * The recorded rendition for [configId]/[trackId], or null when the
+     * record is another track's or there is none. Reading changes nothing.
      */
-    fun qualityFor(configId: String, trackId: String): AudioQuality? {
-        val held = _pin.value ?: return null
-        if (held.configId != configId || held.trackId != trackId) {
-            _pin.value = null
-            return null
-        }
-        return held.quality
-    }
+    fun qualityFor(configId: String, trackId: String): AudioQuality? =
+        _pin.value?.let { if (it.configId == configId && it.trackId == trackId) it.quality else null }
 
-    /** Whether [configId]/[trackId] is the track the handover pinned. */
+    /** Whether [configId]/[trackId] is the track the record names. */
     fun isPinned(configId: String, trackId: String): Boolean =
         _pin.value?.let { it.configId == configId && it.trackId == trackId } == true
 

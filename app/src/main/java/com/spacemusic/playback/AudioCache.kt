@@ -368,13 +368,15 @@ object AudioCache {
                 // shared one may hold the Atmos mix the addon used to send
                 // for it — see [SourceResolver.MIX_PARAM].
                 val stereo = uri.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
-                // A network handover's downgrade rendition gets one too: the
-                // warmed bytes must not splice into the entry the player is
-                // streaming — see [SourceResolver.RENDITION_PARAM].
-                val rendition = uri.getQueryParameter(SourceResolver.RENDITION_PARAM)
+                // A network handover's continuation gets one too: its bytes
+                // must not splice into the entry of the rendition the player
+                // was streaming — see [SourceResolver.RENDITION_PARAM] and
+                // its twin for the lossless rendition.
+                val rendition = uri.getQueryParameter(SourceResolver.RENDITION_PARAM)?.let { "r$it" }
+                    ?: uri.getQueryParameter(SourceResolver.RENDITION_QUALITY_PARAM)?.let { "q$it" }
                 val suffix = buildList {
                     if (stereo) add("stereo")
-                    rendition?.takeIf { it.isNotBlank() }?.let { add("r$it") }
+                    rendition?.takeIf { it.isNotBlank() }?.let { add(it) }
                 }.joinToString("#", prefix = "#")
                 if (suffix.isEmpty()) "$source|$track" else "$source|$track$suffix"
             } else {

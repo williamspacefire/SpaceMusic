@@ -370,15 +370,17 @@ internal fun PlaybackQualityLabel(
     // "Loading lossless" only appears when a lossless fetch is actually in
     // flight, not on every buffering YouTube track. Override included.
     val chosenQuality = if (metered == true) cellularQuality else wifiQuality
-    // A network handover pins the playing rendition through the flip: the
-    // label follows the stream that is actually playing — the ceiling chosen
-    // for the new network shows once the next track starts it.
-    val pinnedQuality = SubsonicSongs.parsePackedId(song.videoId)?.let { (configId, trackId) ->
-        StreamRenditionPin.qualityFor(configId, trackId)
+    // The rendition actually sounding. A network flip mid-song keeps the old
+    // one playing from the bytes it already holds and moves to the ceiling
+    // chosen for the new network where they run out — so the label follows
+    // the track's record, which changes at that moment, not at the flip.
+    val rendition by StreamRenditionPin.pin.collectAsStateWithLifecycle()
+    val playingQuality = SubsonicSongs.parsePackedId(song.videoId)?.let { (configId, trackId) ->
+        rendition?.takeIf { it.configId == configId && it.trackId == trackId }?.quality
     }
     val effectiveQuality = ceilingOverride
         ?.takeIf { it.ordinal < chosenQuality.ordinal }
-        ?: pinnedQuality
+        ?: playingQuality
         ?: chosenQuality
     LosslessOrStats(
         isLoading = isLoading,
