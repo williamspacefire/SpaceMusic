@@ -3594,7 +3594,6 @@ class PlaybackService : MediaLibraryService() {
         // — pinning the old one on a downgrade is what made the swap
         // re-resolve FLAC and keep the lossless stream going.
         StreamRenditionPin.pinFor(configId, trackId, if (downgrade) ceiling else playingRenditionQuality)
-        val downgrade = ceiling != playingRenditionQuality
         val handoverUri = if (downgrade) uri.buildUpon()
             .appendQueryParameter(SourceResolver.RENDITION_PARAM, LIBRARY_FALLBACK_KBPS.toString())
             .build()
