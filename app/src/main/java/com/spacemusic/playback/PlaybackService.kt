@@ -131,6 +131,7 @@ import java.util.concurrent.atomic.AtomicLong
 import com.spacemusic.data.Http
 import com.spacemusic.data.LikeState
 import com.spacemusic.data.NerdStats
+import com.spacemusic.BuildConfig
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.StreamRenditionPin
 import com.spacemusic.data.discord.DiscordRPC
@@ -1135,6 +1136,25 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Debug builds echo their own log to logcat from process start. The
+        // debug flip trigger used to install this on its first broadcast,
+        // which left every launch that never heard one logging nowhere a
+        // shell could read.
+        if (BuildConfig.DEBUG) {
+            TrackLog.echo = { level, tag, message, error ->
+                android.util.Log.println(
+                    when (level) {
+                        'I' -> android.util.Log.INFO
+                        'W' -> android.util.Log.WARN
+                        'E' -> android.util.Log.ERROR
+                        else -> android.util.Log.DEBUG
+                    },
+                    tag,
+                    message + (error?.let { "\n$it" } ?: ""),
+                )
+            }
+        }
 
         // First, because everything below assumes it is standing up fresh and
         // one of the two ways this service starts does not give it that.
@@ -3789,6 +3809,11 @@ class PlaybackService : MediaLibraryService() {
         val uri = item.localConfiguration?.uri ?: return
         if (uri.authority != "source") return                    // library tracks only
         if (crossfade?.isTransitioning() == true) {
+            TrackLog.d(
+                "SpaceMusic",
+                "network flip: a blend owns the players — the flip waits for it",
+                about = item.mediaId,
+            )
             // A blend owns the players until it settles, and hands the track
             // to the other one on the way. The network will not change again
             // to call this a second time, so the call waits for the blend.
@@ -3855,7 +3880,12 @@ class PlaybackService : MediaLibraryService() {
         StreamRenditionPin.pinFor(configId, trackId, current)
         if (current == want) {
             if (!quiet) {
-                TrackLog.d("SpaceMusic", "network flip: $mediaId already streams ${current.name}", about = mediaId)
+                val from = when {
+                    SourceResolver.renditionOf(uri) != null -> "the uri"
+                    servingRendition.containsKey(AudioCache.cacheKeyOf(uri)) -> "the stream in hand"
+                    else -> "nothing known — assumed"
+                }
+                TrackLog.d("SpaceMusic", "network flip: $mediaId already streams ${current.name} ($from)", about = mediaId)
             }
             return
         }

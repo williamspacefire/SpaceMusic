@@ -98,10 +98,23 @@ class RenditionHandover(
 
     /**
      * The timestamp of the first sample the continuation handed the renderer —
-     * where it landed, in its own time. [C.TIME_UNSET] until it has. Said for
-     * the seam cut in the sink, which measures the continuation from here.
+     * where it landed, in its own time. [C.TIME_UNSET] until it has. For the
+     * log: the seam cut measures the landing by [landingShortUs], because the
+     * two periods' timestamps sit in different timebases whenever the item is
+     * not first in the queue.
      */
     @Volatile var landedUs: Long = C.TIME_UNSET
+
+    /**
+     * How far short of the old rendition's end the continuation's first frame
+     * sits, in content time — the frame it landed on plus the look-back the
+     * landing aimed for. Set when the stream lands; [C.TIME_UNSET] before.
+     * Everything the seam cut computes about where the song goes on is
+     * measured from here, never from a timestamp of the other period: two
+     * periods' timestamps only share a timebase while the item is first in
+     * the queue.
+     */
+    @Volatile var landingShortUs: Long = C.TIME_UNSET
 
     /** Whether the new rendition has buffered through [us] of its own time. */
     fun newCovers(us: Long): Boolean =
@@ -553,6 +566,9 @@ private class SpliceSampleStream(
             if (buffer.timeUs >= aimUs) {
                 aligned = true
                 flip.landedUs = buffer.timeUs
+                flip.landingShortUs = frameUs.takeIf { it > 0L }
+                    ?.plus(RenditionSplice.SEAM_LOOKBACK_US)
+                    ?: RenditionSplice.SEAM_LOOKBACK_US
                 TrackLog.d(
                     "SpaceMusic",
                     "rendition splice: the ${flip.to.name} stream is landed at ${buffer.timeUs / 1000}ms " +

@@ -68,7 +68,7 @@ internal class RenditionSeam(
     private var holdNextUs = C.TIME_UNSET
 
     /** The tail remembered so far, to carry across a reset of the sink that owns this seam. */
-    internal class Tail internal constructor(
+    internal class Tail(
         internal val sampleRate: Int,
         internal val channelCount: Int,
         internal val frames: Int,
@@ -122,19 +122,56 @@ internal class RenditionSeam(
      * turns back instead: the continuation deliberately starts short of where
      * the old stream stopped, at [lastEndUs].
      */
-    fun follows(presentationTimeUs: Long, lastEndUs: Long, onNewCodec: Boolean): Boolean {
-        // Not until the continuation's stream is being read: a codec is configured
-        // ahead of the first sample it decodes on it.
-        if (flip.landedUs == C.TIME_UNSET) return false
-        if (onNewCodec) return true
-        return lastEndUs != C.TIME_UNSET && presentationTimeUs + JUMP_US < lastEndUs
+    /** Whether the stream after the old one has been announced for this seam. */
+    @Volatile var armed = false
+        private set
+
+    /**
+     * The sink's write count when this seam was born. A period boundary that
+     * arrives before anything has been written past it is the track's own
+     * beginning, not the handover's continuation, and must not arm the seam —
+     * the flip is one-shot, and its cut would be spent on the song's own head.
+     */
+    @Volatile var birthWriteTick: Long = 0L
+
+    /**
+     * Announces the continuation: the sink hears the output stream change —
+     * the renderer's word for a period boundary, which no timestamp can lie
+     * about — and says so here. The next buffers are the continuation's,
+     * whatever their timestamps look like: mid-queue they sit in the queue's
+     * own timebase, nothing like the old rendition's.
+     */
+    fun arm() {
+        armed = true
     }
 
+    fun follows(presentationTimeUs: Long, previousBufferUs: Long, onNewCodec: Boolean): Boolean {
+        if (armed || onNewCodec) return true
+        // On a codec the old rendition already used nothing is configured and
+        // the clock turning back says it instead: the previous buffer of the
+        // old stream began further into the song than this one does. Compared
+        // against the buffer's BEGIN, not its end — the end is a buffer's
+        // length ahead of every beginning, and would call every one of them a
+        // jump. Only ever believed between successive buffers of one stream:
+        // the one comparison a timestamp can carry across a period boundary
+        // is none.
+        return previousBufferUs != C.TIME_UNSET && presentationTimeUs + JUMP_US < previousBufferUs
+    }
+
+    /**
+     * Where the old rendition's written PCM stopped, in the sink's timeline —
+     * captured when the hold began. The cut reads the song on from here, in
+     * this timeline, whatever clock the continuation's own timestamps carry.
+     */
+    @Volatile var continueFromUs: Long = C.TIME_UNSET
+        private set
+
     /** The continuation starts with the next buffer. */
-    fun hold() {
+    fun hold(continueFromUs: Long) {
         check(stage == Stage.LISTEN) { "seam is $stage" }
         stashBytes = 0
         holdNextUs = C.TIME_UNSET
+        this.continueFromUs = continueFromUs
         stage = Stage.HOLD
     }
 
@@ -173,14 +210,20 @@ internal class RenditionSeam(
      * on, but so does every end-of-stream call after the cut, and re-cutting
      * would rewind [rest] and replay the frames at the seam.
      */
-    fun cut() {
+    /**
+     * Cuts the seam. From here on the continuation is [rest], and it reads on
+     * from [continueAtUs] — where the old rendition's written PCM stopped, in
+     * the sink's own timeline. The rest is stamped from there, so the stream
+     * the delegate hears never jumps: whatever timebase the continuation's
+     * own timestamps carry, this song keeps one.
+     */
+    fun cut(continueAtUs: Long) {
         if (stage != Stage.HOLD) return
-        val landed = flip.landedUs
         val held = frames()
         val clocks = expected()
         var at = min(clocks, held)
         var match: Pair<Match, Int>? = null
-        if (tailCount > 0 && held > 0 && landed != C.TIME_UNSET) {
+        if (tailCount > 0 && held > 0) {
             match = findTail(held)
             match?.let { (found, _) -> at = found.at }
         }
@@ -188,21 +231,10 @@ internal class RenditionSeam(
         rest = ByteBuffer.wrap(stash, at * bytes, stashBytes - at * bytes)
             .slice()
             .order(ByteOrder.LITTLE_ENDIAN)
-        // The continuation's own clock, read on from its first frame. Without it —
-        // the stream never said where it landed — the seam goes by the old stream's.
-        restTimeUs = if (landed != C.TIME_UNSET) {
-            landed + Util.sampleCountToDurationUs(at.toLong(), sampleRate)
-        } else {
-            flip.oldEndUs.takeIf { it != C.TIME_UNSET } ?: flip.cutUs
-        }
+        restTimeUs = continueAtUs
         stage = Stage.EMIT
 
-        val ended = flip.oldEndUs
-        val back = if (landed == C.TIME_UNSET || ended == C.TIME_UNSET) {
-            "${clocks * 1_000L / sampleRate}ms"
-        } else {
-            "${(ended - landed) / 1000}ms"
-        }
+        val back = "${clocks * 1_000L / sampleRate}ms"
         val tailRms = kotlin.math.sqrt(tail.take(tailCount * channelCount)
             .fold(0.0) { sum, v -> sum + v.toDouble() * v } / (tailCount * channelCount).coerceAtLeast(1))
         val verdict = match?.let { (found, compared) ->
@@ -224,14 +256,8 @@ internal class RenditionSeam(
      * two streams' own clocks — where the seam would be if every encoder
      * counted from the same sample.
      */
-    private fun expected(): Int {
-        val landed = flip.landedUs
-        val ended = flip.oldEndUs.takeIf { it != C.TIME_UNSET } ?: flip.cutUs
-        if (landed == C.TIME_UNSET || ended == C.TIME_UNSET || ended == C.TIME_END_OF_SOURCE || ended <= landed) {
-            return 0
-        }
-        return Util.durationUsToSampleCount(ended - landed, sampleRate).toInt()
-    }
+    private fun expected(): Int =
+        framesOf(flip.landingShortUs.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(1L) ?: 1L)
 
     /**
      * Where in the continuation the tail reappears, with how many frames of the
@@ -304,13 +330,6 @@ internal class RenditionSeam(
          * is always further than this.
          */
         const val JUMP_US = 20_000L
-
-        /**
-         * How long a seam keeps listening after the old rendition's end before
-         * it is given up as missed — far longer than any landing or hold, and
-         * short enough that a stale tail cannot colour a later cut.
-         */
-        internal const val SEAM_STALE_US = 2_000_000L
 
         /** Below this a waveform match is not one. */
         const val MIN_CONFIDENCE = 0.5f
