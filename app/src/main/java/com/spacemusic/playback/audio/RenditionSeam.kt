@@ -1,0 +1,424 @@
+package com.spacemusic.playback.audio
+
+import androidx.media3.common.C
+import androidx.media3.common.util.Util
+import com.spacemusic.data.TrackLog
+import com.spacemusic.playback.RenditionHandover
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
+import kotlin.math.min
+import kotlin.math.sqrt
+
+/**
+ * Where the two renditions of a handed-over track meet, cut to the sample.
+ *
+ * The continuation cannot begin where the old rendition ended. Compressed audio
+ * only comes in whole frames — 26 ms of an MP3, 93 ms of a FLAC — so it lands on
+ * a frame boundary near there, and the two renditions do not even count from the
+ * same place: an MP3 carries its encoder's run-in, a FLAC carries none. Taken as
+ * it lands, the song repeats or loses tens of milliseconds, which is heard as a
+ * catch right at the change of quality.
+ *
+ * So the continuation is landed a frame and more *before* the old rendition
+ * stops (see `SpliceSampleStream`), and the seam is cut here instead, where both
+ * of them are PCM. The last [TAIL_US] the old rendition played are remembered,
+ * the continuation is held back until it has overlapped them, and the point at
+ * which its waveform lines up with that tail is found by correlation — which
+ * needs to know nothing about either encoder's delay. Everything the
+ * continuation holds before that point has played already, and is dropped.
+ *
+ * Lives on the playback thread, like the sink that owns it.
+ */
+internal class RenditionSeam(
+    /** The handover whose two renditions meet here. */
+    val flip: RenditionHandover,
+    private val sampleRate: Int,
+    private val channelCount: Int,
+    private val encoding: PcmEncoding,
+) {
+    enum class Stage {
+        /** The old rendition is still playing; only its tail is being kept. */
+        LISTEN,
+
+        /** The continuation has arrived and is being held until the seam can be cut. */
+        HOLD,
+
+        /** The seam is cut; what is left of the continuation is being played. */
+        EMIT,
+    }
+
+    var stage: Stage = Stage.LISTEN
+        private set
+
+    private val tailFrames = framesOf(TAIL_US)
+    private val tail = FloatArray(tailFrames * channelCount)
+
+    /** How much of [tail] is held, oldest first; [tailFrames] once the song has played that far. */
+    private var tailCount = 0
+
+    private var stash = ByteArray(INITIAL_STASH_BYTES)
+    private var stashBytes = 0
+
+    /**
+     * Where the held PCM runs out, by its own timestamps — what the next
+     * buffer of the continuation is expected to carry. What arrives far from
+     * it is another stream entirely, and the hold is given up.
+     */
+    private var holdNextUs = C.TIME_UNSET
+
+    /** The tail remembered so far, to carry across a reset of the sink that owns this seam. */
+    internal class Tail internal constructor(
+        internal val sampleRate: Int,
+        internal val channelCount: Int,
+        internal val frames: Int,
+        internal val samples: FloatArray,
+    )
+
+    /** The tail as it stands, or null while the old rendition has played too little of it. */
+    internal fun captureTail(): Tail? =
+        if (stage == Stage.LISTEN && tailCount > 0) {
+            Tail(sampleRate, channelCount, tailCount, tail.copyOf(tailCount * channelCount))
+        } else {
+            null
+        }
+
+    /** Takes a tail remembered before the sink this seam belongs to was reset. */
+    internal fun restoreTail(saved: Tail) {
+        if (stage != Stage.LISTEN) return
+        if (saved.sampleRate != sampleRate || saved.channelCount != channelCount) return
+        val frames = min(saved.frames, tailFrames)
+        System.arraycopy(saved.samples, 0, tail, 0, frames * channelCount)
+        tailCount = frames
+    }
+
+    /** What is left of the continuation once the seam is cut; [restTimeUs] is where it begins. */
+    var rest: ByteBuffer? = null
+        private set
+    var restTimeUs: Long = C.TIME_UNSET
+        private set
+
+    /** Takes a block of the old rendition, as decoded — before the chain shapes it. */
+    fun remember(block: AudioBlock) {
+        val frames = block.frameCount
+        if (frames == 0) return
+        val width = channelCount
+        val take = min(frames, tailFrames)
+        val keep = min(tailCount, tailFrames - take)
+        if (keep != tailCount) {
+            System.arraycopy(tail, (tailCount - keep) * width, tail, 0, keep * width)
+        }
+        System.arraycopy(block.samples, (frames - take) * width, tail, keep * width, take * width)
+        tailCount = keep + take
+    }
+
+    /**
+     * Whether the PCM starting at [presentationTimeUs] opens the continuation.
+     *
+     * Two things give it away, and either is enough. On a codec of its own the
+     * renderer configures the sink for the continuation's period first
+     * ([onNewCodec] — said by `PrecisionAudioSink.configure`). On a codec the
+     * old rendition was already using nothing is configured, and the clock
+     * turns back instead: the continuation deliberately starts short of where
+     * the old stream stopped, at [lastEndUs].
+     */
+    fun follows(presentationTimeUs: Long, lastEndUs: Long, onNewCodec: Boolean): Boolean {
+        // Not until the continuation's stream is being read: a codec is configured
+        // ahead of the first sample it decodes on it.
+        if (flip.landedUs == C.TIME_UNSET) return false
+        if (onNewCodec) return true
+        return lastEndUs != C.TIME_UNSET && presentationTimeUs + JUMP_US < lastEndUs
+    }
+
+    /** The continuation starts with the next buffer. */
+    fun hold() {
+        check(stage == Stage.LISTEN) { "seam is $stage" }
+        stashBytes = 0
+        holdNextUs = C.TIME_UNSET
+        stage = Stage.HOLD
+    }
+
+    /**
+     * Whether [presentationTimeUs] is a buffer of the stream being held — a
+     * step on from the last one, not a different song the queue has moved to.
+     */
+    fun accepts(presentationTimeUs: Long): Boolean =
+        holdNextUs == C.TIME_UNSET || abs(presentationTimeUs - holdNextUs) <= STREAM_GAP_US
+
+    /** Takes the whole of a buffer of the continuation's PCM. */
+    fun take(buffer: ByteBuffer, presentationTimeUs: Long) {
+        val bytes = buffer.remaining()
+        if (stashBytes + bytes > stash.size) {
+            stash = stash.copyOf(maxOf(stashBytes + bytes, stash.size * 2))
+        }
+        val before = stashBytes
+        buffer.get(stash, stashBytes, bytes)
+        stashBytes += bytes
+        val frames = (stashBytes - before) / encoding.bytesPerFrame(channelCount)
+        holdNextUs = presentationTimeUs + Util.sampleCountToDurationUs(frames.toLong(), sampleRate)
+    }
+
+    /**
+     * Whether the continuation has overlapped the tail by more than the seam
+     * can be away from where the timestamps put it. Held any longer it would
+     * only be holding audio for the sake of it.
+     */
+    fun enough(): Boolean = frames() >= expected() + framesOf(WINDOW_US) + tailFrames + 1
+
+    /** Cuts the seam. From here on the continuation is [rest]. */
+    fun cut() {
+        val landed = flip.landedUs
+        val held = frames()
+        val clocks = expected()
+        var at = min(clocks, held)
+        var match: Pair<Match, Int>? = null
+        if (tailCount > 0 && held > 0 && landed != C.TIME_UNSET) {
+            match = findTail(held)
+            match?.let { (found, _) -> at = found.at }
+        }
+        val bytes = encoding.bytesPerFrame(channelCount)
+        rest = ByteBuffer.wrap(stash, at * bytes, stashBytes - at * bytes)
+            .slice()
+            .order(ByteOrder.LITTLE_ENDIAN)
+        // The continuation's own clock, read on from its first frame. Without it —
+        // the stream never said where it landed — the seam goes by the old stream's.
+        restTimeUs = if (landed != C.TIME_UNSET) {
+            landed + Util.sampleCountToDurationUs(at.toLong(), sampleRate)
+        } else {
+            flip.oldEndUs.takeIf { it != C.TIME_UNSET } ?: flip.cutUs
+        }
+        stage = Stage.EMIT
+
+        val ended = flip.oldEndUs
+        val back = if (landed == C.TIME_UNSET || ended == C.TIME_UNSET) {
+            "${clocks * 1_000L / sampleRate}ms"
+        } else {
+            "${(ended - landed) / 1000}ms"
+        }
+        val verdict = match?.let { (found, compared) ->
+            "its waveform lines up with the old one ${compared} frames in (the clocks said $clocks) — " +
+                "${at} of $held frames kept back, match ${"%.2f".format(found.confidence)}"
+        } ?: "nothing in it lines up with the old one — kept back to frame $at, where the clocks put the seam"
+        TrackLog.d(
+            "SpaceMusic",
+            "rendition splice: the ${flip.to.name} stream landed $back before the ${flip.from.name} stream ended; $verdict",
+            about = flip.newUri.toString(),
+        )
+    }
+
+    private fun frames(): Int = stashBytes / encoding.bytesPerFrame(channelCount)
+
+    /**
+     * The frame of the continuation at which the old rendition stopped, by the
+     * two streams' own clocks — where the seam would be if every encoder
+     * counted from the same sample.
+     */
+    private fun expected(): Int {
+        val landed = flip.landedUs
+        val ended = flip.oldEndUs.takeIf { it != C.TIME_UNSET } ?: flip.cutUs
+        if (landed == C.TIME_UNSET || ended == C.TIME_UNSET || ended == C.TIME_END_OF_SOURCE || ended <= landed) {
+            return 0
+        }
+        return Util.durationUsToSampleCount(ended - landed, sampleRate).toInt()
+    }
+
+    /**
+     * Where in the continuation the tail reappears, with how many frames of the
+     * tail were compared — or null if nowhere believable. Only the stretch of
+     * the continuation the tail can be found in is decoded for it.
+     */
+    private fun findTail(held: Int): Pair<Match, Int>? {
+        val clocks = expected()
+        val window = framesOf(WINDOW_US)
+        // A short tail — the handover began a moment before the seam — cannot
+        // reach back past the continuation's first frame; only as much of it as
+        // can is compared.
+        val compared = min(tailCount, clocks + window)
+        if (compared <= 0) return null
+        // Every lag within [window] of where the clocks put the tail, as the
+        // continuation's own frame index.
+        val firstLag = (clocks - compared - window).coerceAtLeast(0)
+        val lastLag = min(held - compared, clocks - compared + window)
+        if (lastLag < firstLag) return null
+
+        val bytes = encoding.bytesPerFrame(channelCount)
+        val count = lastLag - firstLag + compared
+        val decoded = AudioBlock(channelCount = channelCount, capacityFrames = count)
+        PcmBoundary.decode(
+            inputBuffer = ByteBuffer.wrap(stash, firstLag * bytes, count * bytes)
+                .slice()
+                .order(ByteOrder.LITTLE_ENDIAN),
+            encoding = encoding,
+            destinationBlock = decoded,
+            maxFrames = count,
+        )
+        val found = locate(
+            tail = tail,
+            tailFrom = tailCount - compared,
+            fresh = decoded.samples,
+            freshFrames = decoded.frameCount,
+            freshFrom = firstLag,
+            clocks = clocks,
+            window = window,
+            channels = channelCount,
+        ) ?: return null
+        return found to compared
+    }
+
+    private fun framesOf(us: Long): Int = Util.durationUsToSampleCount(us, sampleRate).toInt()
+
+    /** A place the tail was found: [at] is an index into the continuation's PCM. */
+    internal class Match(val at: Int, val confidence: Float)
+
+    companion object {
+        /**
+         * How much of the old rendition's end is kept to find the continuation
+         * by. Longer is surer but slower to compare; this is a beat's worth of
+         * transient, which is what pins a waveform to a sample.
+         */
+        const val TAIL_US = 20_000L
+
+        /**
+         * How far either side of where the timestamps put it the true seam may
+         * be — the run-in one encoder adds and the other leaves out.
+         */
+        const val WINDOW_US = 30_000L
+
+        /**
+         * How far back the continuation's PCM must turn the clock to be taken
+         * for it when no codec was configured for it. A frame and a look-back
+         * before the old stream's end — `RenditionSplice.SEAM_LOOKBACK_US` —
+         * is always further than this.
+         */
+        const val JUMP_US = 20_000L
+
+        /**
+         * How long a seam keeps listening after the old rendition's end before
+         * it is given up as missed — far longer than any landing or hold, and
+         * short enough that a stale tail cannot colour a later cut.
+         */
+        internal const val SEAM_STALE_US = 2_000_000L
+
+        /** Below this a waveform match is not one. */
+        const val MIN_CONFIDENCE = 0.5f
+
+        /**
+         * How far a held stream's next buffer may stray from where the held
+         * frames run out and still be its. Far more than any frame, and far
+         * less than the distance to another song's timeline.
+         */
+        const val STREAM_GAP_US = 1_000_000L
+
+        /**
+         * How much a candidate loses per window of distance from where the
+         * timestamps put the seam. Music repeats itself; of two stretches that
+         * both line up with the tail, the one the clocks agreed on is the right
+         * one unless the other is a markedly better match.
+         */
+        private const val NEAR_BIAS = 0.02f
+
+        private const val INITIAL_STASH_BYTES = 64 * 1024
+
+        /**
+         * The frame of the continuation at which the track goes on from the old
+         * rendition's tail, or null where nothing in it lines up with the tail
+         * well enough to be believed.
+         *
+         * [tail] is the old rendition's end, interleaved, compared from frame
+         * [tailFrom]; [fresh] is a run of the continuation's PCM, interleaved,
+         * [freshFrames] long, its first frame being frame [freshFrom] of the
+         * stream the frames are counted for. [clocks] is where the two streams'
+         * clocks put the seam — the frame of that stream at which the old
+         * rendition stopped — and the match is looked for within [window]
+         * frames of that on either side. [Match.at] answers in the same frames
+         * [clocks] is counted in, whatever [freshFrom] is.
+         */
+        internal fun locate(
+            tail: FloatArray,
+            tailFrom: Int,
+            fresh: FloatArray,
+            freshFrames: Int,
+            freshFrom: Int,
+            clocks: Int,
+            window: Int,
+            channels: Int,
+        ): Match? {
+            val compared = min(tail.size / channels - tailFrom, clocks + window)
+            if (compared <= 0 || freshFrames <= 0) return null
+            val found = continuation(
+                tail = mono(tail, tailFrom, compared, channels),
+                fresh = mono(fresh, 0, min(freshFrames, fresh.size / channels), channels),
+                expectedLag = clocks - compared - freshFrom,
+                window = window,
+            ) ?: return null
+            return Match(freshFrom + found.at, found.confidence)
+        }
+
+        /** [frames] frames from [fromFrame] of interleaved PCM, the first two channels averaged. */
+        private fun mono(samples: FloatArray, fromFrame: Int, frames: Int, channels: Int): FloatArray {
+            val out = FloatArray(frames)
+            if (channels == 1) {
+                System.arraycopy(samples, fromFrame, out, 0, frames)
+                return out
+            }
+            for (i in 0 until frames) {
+                val at = (fromFrame + i) * channels
+                out[i] = (samples[at] + samples[at + 1]) * 0.5f
+            }
+            return out
+        }
+
+        /**
+         * Where [fresh] goes on from [tail]: both mono, [tail] being the last
+         * frames of one rendition and [fresh] a stretch of the continuation
+         * that runs past where the tail should reappear. The answer is an index
+         * into [fresh] — the first frame after the last one of [tail] — or null
+         * when no stretch of [fresh] lines up with [tail] well enough to be
+         * believed, which is also the case for a tail of silence.
+         *
+         * Every lag within [window] of [expectedLag] — the lag the streams'
+         * clocks put the tail at, counted into [fresh] — is considered.
+         */
+        internal fun continuation(
+            tail: FloatArray,
+            fresh: FloatArray,
+            expectedLag: Int,
+            window: Int,
+        ): Match? {
+            val compared = tail.size
+            val finalLag = min(expectedLag + window, fresh.size - compared)
+            val firstLag = (expectedLag - window).coerceAtLeast(0)
+            if (compared == 0 || firstLag > finalLag) return null
+
+            var tailEnergy = 0.0
+            for (sample in tail) tailEnergy += sample.toDouble() * sample
+            if (tailEnergy == 0.0) return null
+
+            // The energy of every stretch of [fresh] the length of the tail, from running sums.
+            val energy = DoubleArray(finalLag + compared + 1)
+            for (i in 0 until finalLag + compared) energy[i + 1] = energy[i] + fresh[i].toDouble() * fresh[i]
+
+            var best: Match? = null
+            var bestScore = 0f
+            val bias = NEAR_BIAS / window
+            for (lag in firstLag..finalLag) {
+                var dot = 0.0
+                var at = lag
+                for (i in 0 until compared) {
+                    dot += tail[i].toDouble() * fresh[at]
+                    at++
+                }
+                val stretch = energy[lag + compared] - energy[lag]
+                if (stretch <= 0.0) continue
+                val agreement = (dot / sqrt(tailEnergy * stretch)).toFloat()
+                if (agreement < MIN_CONFIDENCE) continue
+                val score = agreement - abs(lag - expectedLag) * bias
+                if (score > bestScore) {
+                    bestScore = score
+                    best = Match(lag + compared, agreement)
+                }
+            }
+            return best
+        }
+    }
+}

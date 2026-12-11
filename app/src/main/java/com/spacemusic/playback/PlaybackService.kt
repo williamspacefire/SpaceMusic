@@ -3145,7 +3145,7 @@ class PlaybackService : MediaLibraryService() {
         ownsSession: Boolean,
         splices: SpliceMediaSourceFactory,
     ): ExoPlayer = ExoPlayer.Builder(this)
-        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness))
+        .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness, splices))
         .setMediaSourceFactory(splices)
         .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
@@ -5628,6 +5628,7 @@ class PlaybackService : MediaLibraryService() {
         equalizer: EqualizerProcessor,
         transition: TransitionFilterProcessor,
         loudness: LoudnessProcessor,
+        splices: SpliceMediaSourceFactory,
     ) = object : FfmpegFallbackRenderersFactory(this) {
         init {
             // Do not force PCM_FLOAT onto an OEM speaker mixer merely because
@@ -5720,6 +5721,9 @@ class PlaybackService : MediaLibraryService() {
                 // audible one writes telemetry, so the idle player's reset
                 // cannot publish "not exact" over the playing track's verdict.
                 isAudible = { transition === activeFilter },
+                // The renditions of a track handed over to another network
+                // meet in this sink, where both of them are PCM.
+                handover = { splices.handover },
             )
             // In front of everything above: a track the bit-perfect output can
             // carry skips the DSP chain and Media3's sink altogether.

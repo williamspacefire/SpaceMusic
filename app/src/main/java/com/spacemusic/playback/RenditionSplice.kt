@@ -96,6 +96,13 @@ class RenditionHandover(
     /** Whether the new rendition has buffered to the end of the track. */
     @Volatile var newEnded: Boolean = false
 
+    /**
+     * The timestamp of the first sample the continuation handed the renderer —
+     * where it landed, in its own time. [C.TIME_UNSET] until it has. Said for
+     * the seam cut in the sink, which measures the continuation from here.
+     */
+    @Volatile var landedUs: Long = C.TIME_UNSET
+
     /** Whether the new rendition has buffered through [us] of its own time. */
     fun newCovers(us: Long): Boolean =
         newEnded || (newBufferedUs != C.TIME_UNSET && newBufferedUs >= us)
@@ -146,6 +153,16 @@ object RenditionSplice {
      * seam: further than any audio frame.
      */
     const val LAND_PROBE_US = 1_000_000L
+
+    /**
+     * How far short of the old stream's end, on top of a whole frame, the
+     * continuation is landed — see `RenditionSeam`, which cuts it to the
+     * sample. It has to hold the song from before the seam by more than the
+     * run-in one encoder adds and the other leaves out
+     * ([RenditionSeam.WINDOW_US]), or there is a gap at the seam that nothing
+     * can fill.
+     */
+    const val SEAM_LOOKBACK_US = 50_000L
 }
 
 /**
@@ -408,6 +425,11 @@ private class SpliceMediaPeriod(
  * where it stopped; on the new side it skips to that instant, so the
  * continuation picks up where the old one stopped instead of repeating the
  * part of the song it fetched ahead of the seam.
+ *
+ * It cannot skip to the sample: frames are whole, so it lands the continuation
+ * on the frame that starts just short of the old stream's end, and
+ * [com.spacemusic.playback.audio.RenditionSeam] cuts the overlap away in the
+ * sink, where both renditions are PCM.
  */
 @UnstableApi
 private class SpliceSampleStream(
@@ -513,11 +535,15 @@ private class SpliceSampleStream(
             if (next != C.RESULT_BUFFER_READ) return next
             frameUs = (buffer.timeUs - firstUs).takeIf { it > 0L && it <= MAX_FRAME_US } ?: 0L
         }
-        // The frame that begins nearest to where the old stream ended, on
-        // either side. A stream can only be aimed forward, and the two
-        // renditions keep different clocks: aiming at the seam exactly lands
-        // on the frame after it, and leaves a whole frame of the song out.
-        val aimUs = from - frameUs / 2
+        // A whole frame, and a look-back, before the old stream ended. Frames
+        // begin where they begin, so the nearest one is up to half a frame
+        // past the seam or short of it — the song loses or repeats that much.
+        // Landed short instead, it overlaps the end of the old rendition, and
+        // the sink cuts it to the sample where that one stopped; see
+        // [com.spacemusic.playback.audio.RenditionSeam]. A stream can only be
+        // aimed forward, so the nearest frame is the first to start at or
+        // after this.
+        val aimUs = from - frameUs - RenditionSplice.SEAM_LOOKBACK_US
         // And again on every read until a sample past the seam comes back: a
         // skip against a stream with nothing in it yet moves nothing.
         inner.skipData(aimUs)
@@ -526,9 +552,10 @@ private class SpliceSampleStream(
             if (result != C.RESULT_BUFFER_READ) return result
             if (buffer.timeUs >= aimUs) {
                 aligned = true
+                flip.landedUs = buffer.timeUs
                 TrackLog.d(
                     "SpaceMusic",
-                    "rendition splice: the ${flip.to.name} stream takes over at ${buffer.timeUs / 1000}ms " +
+                    "rendition splice: the ${flip.to.name} stream is landed at ${buffer.timeUs / 1000}ms " +
                         "(the old stream ended at ${from / 1000}ms)",
                     about = owner.uri,
                 )

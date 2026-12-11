@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioSink
@@ -11,6 +12,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import com.spacemusic.BuildConfig
 import com.spacemusic.playback.AudioOutputStatus
+import com.spacemusic.playback.RenditionHandover
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -30,6 +32,13 @@ import java.nio.ByteOrder
  *
  *   Downstream, custom processors are excluded from [DefaultAudioSink]'s internal processor chain,
  *   guaranteeing ZERO duplicate processing, while SilenceSkipping and Sonic processors remain functional.
+ *
+ * - At the seam of a network handover, where the track being played changes
+ *   rendition mid-song: the decoded PCM of both renditions passes through here
+ *   on its way to the delegate, so this is where the continuation is cut to
+ *   the sample the old rendition stopped at — see [RenditionSeam]. The bit-perfect
+ *   output ([com.spacemusic.playback.audio.bitperfect.BitPerfectRoutingSink]) takes
+ *   its PCM from elsewhere, and a seam on it goes uncut.
  *
  * - In Fallback/Legacy Mode (for non-linear PCM sources — a passthrough or offload
  *   bitstream): decoder buffers pass straight through to [DefaultAudioSink]. Nothing
@@ -74,6 +83,11 @@ class PrecisionAudioSink(
      * sink's to write; the spare stays quiet.
      */
     private val isAudible: () -> Boolean = { true },
+    /**
+     * The handover in flight on the player this sink belongs to, while there is
+     * one — its renditions meet at a [RenditionSeam] in this sink.
+     */
+    private val handover: () -> RenditionHandover? = { null },
 ) : ForwardingAudioSink(delegate) {
 
     /** Whether the precision Float32 DSP path is currently active for the configured format. */
@@ -135,6 +149,15 @@ class PrecisionAudioSink(
      */
     private var processedEndUs: Long = C.TIME_UNSET
 
+    /** The seam of the handover this sink is following — see [seamFollowing]. */
+    private var seam: RenditionSeam? = null
+
+    /** Whether [configure] last spoke for the continuation's period; said once. */
+    private var continuationArrived = false
+
+    /** A seam's tail, kept across a [reset] so the cut can still be made after one. */
+    private var savedTail: RenditionSeam.Tail? = null
+
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         val format = audioSinkConfig.format
         activeFormat = format
@@ -145,11 +168,24 @@ class PrecisionAudioSink(
                 val sampleRate = format.sampleRate
                 val channelCount = format.channelCount
 
-                // 1. Configure the Float32 DSP chain
-                dspChain.configure(sampleRate, channelCount)
+                // The chain keeps its filters' memory while the layout is the same. A
+                // stream arriving in an unchanged PCM shape carries the same sound
+                // on — the other rendition of the track at a handover's seam, or
+                // the next track played gaplessly — and reconfiguring the stages
+                // there zeroes them mid-signal: the equaliser restarts, the
+                // spatial stage's delay line is wiped. That is a cut in the audio.
+                val sameLayout = isPrecisionActive && configuredSampleRate == sampleRate &&
+                    audioBlock.channelCount == channelCount && inputPcmEncoding == encoding
+                if (!sameLayout) {
+                    // 1. Configure the Float32 DSP chain
+                    dspChain.configure(sampleRate, channelCount)
 
-                // 2. Ensure internal buffers are sized for max frames and channel count
-                ensureBuffers(channelCount)
+                    // 2. Ensure internal buffers are sized for max frames and channel count
+                    ensureBuffers(channelCount)
+                    // A seam is followed by comparing decoded audio, and across a
+                    // change of layout there is nothing to compare.
+                    seam = null
+                }
                 configuredSampleRate = sampleRate
 
                 // 3. Determine target output encoding
@@ -182,6 +218,7 @@ class PrecisionAudioSink(
                     inputPcmEncoding = encoding
                     targetOutputEncoding = targetEncoding
                     isPrecisionActive = true
+                    continuationArrived = speaksForContinuation(audioSinkConfig)
                     publishTelemetry(encoding, targetEncoding)
                     logConfig(
                         precisionActive = true,
@@ -207,6 +244,7 @@ class PrecisionAudioSink(
                             inputPcmEncoding = encoding
                             targetOutputEncoding = PcmEncoding.PCM_16BIT
                             isPrecisionActive = true
+                            continuationArrived = speaksForContinuation(audioSinkConfig)
                             publishTelemetry(encoding, PcmEncoding.PCM_16BIT)
                             logConfig(
                                 precisionActive = true,
@@ -225,6 +263,7 @@ class PrecisionAudioSink(
                     isPrecisionActive = false
                     inputPcmEncoding = null
                     targetOutputEncoding = null
+                    seam = null
                 }
             }
         }
@@ -298,23 +337,73 @@ class PrecisionAudioSink(
             }
         }
 
-        // 2. Output buffer is drained; process available input in blocks.
+        // 2. The continuation of a handed-over track — see [RenditionSeam]. It is held
+        //    back until the sample it goes on from is found, and what is left of it
+        //    after that goes through the chain like any other input.
+        seamFollowing()?.let { held ->
+            if (held.stage == RenditionSeam.Stage.LISTEN &&
+                held.follows(presentationTimeUs, processedEndUs, continuationArrived)
+            ) {
+                held.hold()
+            }
+            if (held.stage == RenditionSeam.Stage.HOLD) {
+                if (!held.accepts(presentationTimeUs)) {
+                    // What is flowing now is not the stream that was held — the
+                    // queue moved on, and what the seam kept belongs to neither
+                    // rendition any more.
+                    seam = null
+                } else {
+                    held.take(inputBuffer, presentationTimeUs)
+                    if (!held.enough()) return true
+                    held.cut()
+                }
+            }
+            held.rest?.let { rest ->
+                if (!through(rest, held.restTimeUs, 0, inEncoding, outEncoding)) return false
+            }
+            seam = null
+        }
+        continuationArrived = false
+
+        // 3. Process available input in blocks.
         //    A decoder buffer larger than the block capacity is split, and each
         //    sub-block carries its own timestamp: handing the delegate the same
         //    presentation time for every piece makes its expected-position check
         //    drift by one block each time, and past 200ms of accumulated drift it
         //    raises UnexpectedDiscontinuityException and resyncs the clock.
+        through(inputBuffer, presentationTimeUs, encodedAccessUnitCount, inEncoding, outEncoding)
+
+        // Drop any incomplete trailing frame bytes so we don't stall
+        return !inputBuffer.hasRemaining() && !outputByteBuffer.hasRemaining()
+    }
+
+    /**
+     * Runs [source] through the chain in blocks until it is spent or the delegate
+     * refuses more of it. `false` for the latter, with the chain's output of it
+     * — and what is left of [source] — still to be handed over.
+     *
+     * [encodedAccessUnitCount] describes the whole of the buffer [source] is a
+     * piece of, and is reported once, on the first piece of it.
+     */
+    private fun through(
+        source: ByteBuffer,
+        presentationTimeUs: Long,
+        encodedAccessUnitCount: Int,
+        inEncoding: PcmEncoding,
+        outEncoding: PcmEncoding,
+    ): Boolean {
+        val bytesPerFrame = inEncoding.bytesPerFrame(audioBlock.channelCount)
         if (presentationTimeUs != timestampedInputTimeUs) {
             timestampedInputTimeUs = presentationTimeUs
             framesEmittedForInput = 0L
         }
-        while (inputBuffer.remaining() >= bytesPerFrame) {
-            val availableFrames = inputBuffer.remaining() / bytesPerFrame
+        while (source.remaining() >= bytesPerFrame) {
+            val availableFrames = source.remaining() / bytesPerFrame
             if (availableFrames <= 0) break
 
             val framesToRead = minOf(availableFrames, audioBlock.capacityFrames)
             val decodedFrames = PcmBoundary.decode(
-                inputBuffer = inputBuffer,
+                inputBuffer = source,
                 encoding = inEncoding,
                 destinationBlock = audioBlock,
                 maxFrames = framesToRead,
@@ -338,6 +427,10 @@ class PrecisionAudioSink(
                     }
                 }
             }
+
+            // As decoded, before the chain shapes it: the seam of a handover remembers
+            // the old rendition by its waveform.
+            if (seam?.stage == RenditionSeam.Stage.LISTEN) seam?.remember(audioBlock)
 
             // Process normalized Float32 samples through custom DSP chain
             dspChain.process(audioBlock)
@@ -376,11 +469,10 @@ class PrecisionAudioSink(
         }
 
         // Drop any incomplete trailing frame bytes so we don't stall
-        if (inputBuffer.remaining() in 1 until bytesPerFrame) {
-            inputBuffer.position(inputBuffer.limit())
+        if (source.remaining() in 1 until bytesPerFrame) {
+            source.position(source.limit())
         }
-
-        return !inputBuffer.hasRemaining() && !outputByteBuffer.hasRemaining()
+        return true
     }
 
     /** [presentationTimeUs] moved on by [frames], or left alone when the rate is unknown. */
@@ -430,6 +522,11 @@ class PrecisionAudioSink(
         pendingAccessUnitCount = 0
         timestampedInputTimeUs = C.TIME_UNSET
         framesEmittedForInput = 0L
+        // What a seam was holding belongs where the renderer read it, not where
+        // it reads now; it hands the song over again from there.
+        seam = null
+        savedTail = null
+        continuationArrived = false
         if (isPrecisionActive) {
             dspChain.flush()
         }
@@ -448,6 +545,11 @@ class PrecisionAudioSink(
         pendingAccessUnitCount = 0
         timestampedInputTimeUs = C.TIME_UNSET
         framesEmittedForInput = 0L
+        // A reset between the two renditions of a handover — the codec being
+        // rebuilt — must not lose the tail the cut is made by.
+        seam?.let { held -> if (held.stage == RenditionSeam.Stage.LISTEN) savedTail = held.captureTail() }
+        seam = null
+        continuationArrived = false
         if (isPrecisionActive) {
             dspChain.reset()
         }
@@ -472,13 +574,32 @@ class PrecisionAudioSink(
     }
 
     override fun playToEndOfStream() {
-        if (isPrecisionActive && outputByteBuffer.hasRemaining()) {
-            delegate.handleBuffer(outputByteBuffer, pendingPresentationTimeUs, pendingAccessUnitCount)
+        if (isPrecisionActive) {
+            // A continuation still waiting for its seam has no more coming behind
+            // it: the seam is cut on what there is, and the rest goes out now —
+            // as far as the delegate takes it this time.
+            seam?.let { held ->
+                if (held.stage == RenditionSeam.Stage.LISTEN) return@let
+                if (held.stage == RenditionSeam.Stage.HOLD) held.cut()
+                val inEncoding = inputPcmEncoding
+                val outEncoding = targetOutputEncoding
+                if (inEncoding != null && outEncoding != null) {
+                    through(held.rest ?: return@let, held.restTimeUs, 0, inEncoding, outEncoding)
+                }
+                if (held.rest?.hasRemaining() != true) seam = null
+            }
+            if (seam == null && outputByteBuffer.hasRemaining()) {
+                delegate.handleBuffer(outputByteBuffer, pendingPresentationTimeUs, pendingAccessUnitCount)
+            }
+            // The delegate is told the stream is over only once the seam has let
+            // everything it held through.
+            if (seam != null) return
         }
         delegate.playToEndOfStream()
     }
 
     override fun isEnded(): Boolean {
+        if (seam != null) return false
         if (isPrecisionActive && outputByteBuffer.hasRemaining()) {
             return false
         }
@@ -486,10 +607,69 @@ class PrecisionAudioSink(
     }
 
     override fun hasPendingData(): Boolean {
+        if (seam != null) return true
         if (isPrecisionActive && outputByteBuffer.hasRemaining()) {
             return true
         }
         return delegate.hasPendingData()
+    }
+
+    /**
+     * The seam this sink is following, if the handover in flight has one for it.
+     *
+     * A seam that is holding or playing the continuation is carried through to
+     * its end whatever the handover does meanwhile — what it holds is the only
+     * copy of that stretch of the song.
+     */
+    private fun seamFollowing(): RenditionSeam? {
+        seam?.let { held -> if (held.stage != RenditionSeam.Stage.LISTEN) return held }
+        // A seam still listening outlives its handover: the moment it is needed
+        // most — the continuation taking over — is the moment the handover is
+        // retired (`onHandoverReached` lets go of it as the continuation becomes
+        // current, which is its first buffers arriving here). What ends it is
+        // staleness: the song playing on well past the seam without a hold means
+        // the continuation went somewhere else, and the tail with it.
+        if (seam != null && stale(seam!!)) {
+            seam = null
+            continuationArrived = false
+        }
+        seam?.let { return it }
+        val flip = handover() ?: return null
+        if (flip.reached) return null
+        val encoding = inputPcmEncoding ?: return null
+        return RenditionSeam(flip, configuredSampleRate, audioBlock.channelCount, encoding).also { created ->
+            seam = created
+            savedTail?.let { created.restoreTail(it) }
+            savedTail = null
+        }
+    }
+
+    /** Whether the song has played on past [held]'s seam by more than a stale tail is worth. */
+    private fun stale(held: RenditionSeam): Boolean {
+        val read = processedEndUs
+        if (read == C.TIME_UNSET) return false
+        val end = held.flip.oldEndUs.takeIf { it != C.TIME_UNSET } ?: held.flip.cutUs
+        return end != C.TIME_UNSET && end != C.TIME_END_OF_SOURCE && read > end + RenditionSeam.SEAM_STALE_US
+    }
+
+    /**
+     * Whether [config] speaks for the continuation of the handover in flight —
+     * the item the handover queued behind the one playing. The renderer configures
+     * the sink for a period before handing over any of its PCM, so a continuation
+     * decoding on a codec of its own is announced here; one on a shared codec is
+     * recognised by its clock instead, see [RenditionSeam.follows].
+     */
+    private fun speaksForContinuation(config: AudioSink.AudioSinkConfig): Boolean {
+        val held = seamFollowing() ?: return false
+        val periodId = config.mediaPeriodId ?: return false
+        val timeline = config.timeline
+        return try {
+            val period = timeline.getPeriodByUid(periodId.periodUid, Timeline.Period())
+            val window = timeline.getWindow(period.windowIndex, Timeline.Window())
+            window.mediaItem.localConfiguration?.uri?.toString() == held.flip.newUri.toString()
+        } catch (_: Exception) {
+            false
+        }
     }
 
     override fun supportsFormat(format: Format): Boolean =
