@@ -203,6 +203,19 @@ object SourceResolver {
     const val MIX_ANY = "any"
 
     /**
+     * The rung of the library ladder a stream measuring [kbps] falls on, or
+     * null for nothing measured. A track the cache holds whole made no
+     * request that [renditionOf] could read; the decoder's format can still
+     * say which rung its bytes are.
+     */
+    fun libraryRenditionOf(kbps: Int): AudioQuality? = when {
+        kbps <= 0 -> null
+        kbps <= AudioQuality.LOW.maxKbps -> AudioQuality.LOW
+        kbps <= LIBRARY_MEDIUM_KBPS -> AudioQuality.MEDIUM
+        else -> AudioQuality.HIGH
+    }
+
+    /**
      * `&r=` on a playback URI: the rendition, in kbps, the stream must be
      * served as. A network handover stamps it on the continuation it queues
      * behind a playing track — the capped rendition loads under its own cache

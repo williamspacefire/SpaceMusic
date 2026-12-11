@@ -445,8 +445,13 @@ class PlaybackService : MediaLibraryService() {
     /** Shared with the crossfade's tail player, so both read the same disk cache. */
     private var mediaSourceFactory: DefaultMediaSourceFactory? = null
 
-    /** The main player's wrapped sources — where a network handover cuts a playing track. */
+    /**
+     * [player]'s wrapped sources — where a network handover cuts a playing
+     * track — and [spare]'s. A player may only touch the sources it created,
+     * so these change hands with the players; see [adoptPlayer].
+     */
     private var mainSplices: SpliceMediaSourceFactory? = null
+    private var spareSplices: SpliceMediaSourceFactory? = null
 
     /** Last sampled position of the playing track, in seconds. */
 
@@ -707,7 +712,10 @@ class PlaybackService : MediaLibraryService() {
     private val playbackListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             val activePlayer = this@PlaybackService.player ?: return
-            if (player === activePlayer) updateAudioEffectSession(activePlayer)
+            if (player === activePlayer) {
+                updateAudioEffectSession(activePlayer)
+                noteReportedPosition(activePlayer)
+            }
             if (player === activePlayer) {
                 queueUndoMutationSettled?.complete(Unit)
                 queueUndoRestoreBatch?.takeIf { it.matches(activePlayer) }?.settled?.complete(Unit)
@@ -727,6 +735,9 @@ class PlaybackService : MediaLibraryService() {
             // the legs that were measured were the ones running in the
             // background for tracks nobody was waiting on.
             if (isPlaying) {
+                // A handover that waited while the track stood paused or
+                // buffered goes on looking for its seam from here.
+                handover?.takeIf { it.eager && !it.reached }?.let { watchTheSeam(it, exoPlayer) }
                 trackSelectedAt?.let {
                     TrackLog.d(
                         "SpaceMusic",
@@ -800,6 +811,24 @@ class PlaybackService : MediaLibraryService() {
          * on the audio, which is what the media notification shows too.
          */
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (!playWhenReady) {
+                // Said because it keeps having to be asked: a track stopping
+                // on its own is the headset, another app, or the app itself.
+                val why = when (reason) {
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST -> "asked to"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS -> "audio focus lost"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY -> "the speaker was about to change"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_REMOTE -> "a controller or a headset button asked to"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM -> "the item ended"
+                    Player.PLAY_WHEN_READY_CHANGE_REASON_SUPPRESSED_TOO_LONG -> "suppressed too long"
+                    else -> "reason $reason"
+                }
+                TrackLog.d(
+                    "SpaceMusic",
+                    "playback paused: $why, at ${player?.currentPosition}ms",
+                    about = player?.currentMediaItem?.mediaId,
+                )
+            }
             // The audio controller may use an end-of-item hold to hand off late.
             if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) {
                 crossfade?.cancelAutoMixVisual()
@@ -829,6 +858,7 @@ class PlaybackService : MediaLibraryService() {
             reason: Int,
         ) {
             val exoPlayer = player ?: return
+            noteReportedPosition(exoPlayer)
             if (reason == Player.DISCONTINUITY_REASON_SEEK) {
                 // A seek while a handover waits for its seam. One that lands
                 // back inside the old buffer is still headed for that seam,
@@ -851,6 +881,7 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            noteReportedPosition(exoPlayer)
             // A move the player has already left behind. A queue edit made in
             // the discontinuity just before this callback moves it on again,
             // and that move's own transition carried the bookkeeping.
@@ -998,6 +1029,9 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            // First of every report's events: what follows reads the playhead
+            // off it — see [positionNow].
+            noteReportedPosition(exoPlayer)
             checkQueueUndoValidity()
             if (exoPlayer.isPlaying) prefetchAround(exoPlayer)
             // A queue edit can change what follows gaplessly, and the loudness
@@ -1389,7 +1423,7 @@ class PlaybackService : MediaLibraryService() {
         // Each player owns its own set of media sources, so each gets its own
         // wrapper around the factory — see [SpliceMediaSourceFactory].
         mainSplices = SpliceMediaSourceFactory(mediaSourceFactory!!)
-        val spareSplices = SpliceMediaSourceFactory(mediaSourceFactory!!)
+        spareSplices = SpliceMediaSourceFactory(mediaSourceFactory!!)
         configuredFloatOutput = shouldEnableFloatOutput()
         val exoPlayer = buildPlayer(
             spatialAudioProcessorA,
@@ -1405,7 +1439,7 @@ class PlaybackService : MediaLibraryService() {
             transitionFilterB,
             loudnessB,
             ownsSession = false,
-            splices = spareSplices,
+            splices = spareSplices!!,
         )
         player = exoPlayer
         spare = sparePlayer
@@ -3165,6 +3199,11 @@ class PlaybackService : MediaLibraryService() {
         val heldFilter = activeFilter
         activeFilter = spareFilter
         spareFilter = heldFilter
+        // The sources go with the players that created them: from here a
+        // handover cuts and starts on the deck now playing.
+        val heldSplices = mainSplices
+        mainSplices = spareSplices
+        spareSplices = heldSplices
         incoming.addListener(playbackListener)
         incoming.addAnalyticsListener(formatListener)
         adoptFormatOf(incoming)
@@ -3346,6 +3385,7 @@ class PlaybackService : MediaLibraryService() {
         val keepRendition = mediaItem?.localConfiguration?.uri?.let(AudioCache::cacheKeyOf)
         servingRendition.keys.retainAll { it == keepRendition }
         StreamRenditionPin.clear()
+        offerStartHandover(exoPlayer)
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             saveBoundedContextSnapshot(exoPlayer)
         }
@@ -3600,6 +3640,13 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * The sources that belong to [live]. One factory per player, and a
+     * crossfade swaps the players under them — see [adoptPlayer].
+     */
+    private fun splicesOf(live: ExoPlayer): SpliceMediaSourceFactory? =
+        if (live === player) mainSplices else spareSplices
+
+    /**
      * Records that [uri] is streaming [rendition]. Runs on the loader thread,
      * from the playback resolver — the one place where the request and the
      * stream that answered it are both in hand.
@@ -3620,6 +3667,71 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * The rendition a decoded stream is, read off the decoder's own format.
+     *
+     * For a track the cache holds whole, which made no request on its way to
+     * the speaker and so left nothing — no URI parameter, no
+     * [servingRendition] note — to say which rendition it is. Only the
+     * decoder knows, and only once it has decoded something.
+     */
+    private fun renditionOfDecoderFormat(format: Format): AudioQuality? {
+        if (NerdStats.isLosslessMime(format.sampleMimeType)) return AudioQuality.LOSSLESS
+        val kbps = format.bitrate.takeIf { it > 0 }?.div(1_000) ?: return null
+        return SourceResolver.libraryRenditionOf(kbps)
+    }
+
+    /**
+     * The player's playhead as it last reported it: where, when, and whether
+     * it was running.
+     *
+     * `currentPosition` on the application thread is not the playhead. It is
+     * the position as of the player's last report, and the player reports
+     * when something changes — a state, a track, a queue edit — not merely
+     * because the song has gone on. Every queue edit hands the application
+     * thread a copy that keeps the position it had at the copy. So read out of
+     * the blue the figure can be seconds behind what the listener hears; on a
+     * track whose whole file has buffered, with nothing left to change, the
+     * better part of a song. Each report re-anchors this and [positionNow]
+     * runs the clock between them.
+     */
+    private var reportedPositionMs = C.TIME_UNSET
+    private var reportedAtMs = 0L
+    private var reportedSpeed = 1f
+    private var reportedRunning = false
+    private var reportedBy: Player? = null
+
+    /**
+     * Tracks still to begin that read-ahead may have fetched before the
+     * network's rendition last changed — counted down as they start; see
+     * [offerStartHandover].
+     */
+    private var tracksFetchedBeforeTheFlip = 0
+
+    private fun noteReportedPosition(live: Player) {
+        reportedBy = live
+        reportedPositionMs = live.currentPosition.coerceAtLeast(0L)
+        reportedAtMs = SystemClock.elapsedRealtime()
+        reportedSpeed = live.playbackParameters.speed
+        reportedRunning = live.isPlaying
+    }
+
+    /**
+     * Where the playhead is now — see [reportedPositionMs]. Whichever of the
+     * player's own reading and the clock is further along: the reading is
+     * current or behind, never ahead.
+     */
+    private fun positionNow(live: ExoPlayer): Long {
+        val raw = live.currentPosition.coerceAtLeast(0L)
+        if (reportedBy !== live || reportedPositionMs == C.TIME_UNSET) return raw
+        val run = if (reportedRunning) {
+            ((SystemClock.elapsedRealtime() - reportedAtMs) * reportedSpeed).toLong()
+        } else {
+            0L
+        }
+        return maxOf(raw, reportedPositionMs + run)
+    }
+
+    /**
      * The network just changed under a track, and the rendition it streams is
      * not the one the listener chose for this network.
      *
@@ -3633,16 +3745,25 @@ class PlaybackService : MediaLibraryService() {
      * earlier attempt at this re-opened the track mid-flight, and a re-open
      * is a stop: reported as "it stops to load, then plays the new version".
      *
-     * A track that is already whole in the cache is left entirely alone: it
-     * is fetched from nowhere, so there is no rendition to move it to.
+     * Which side of the flip holds the better rendition decides where the
+     * seam goes:
      *
-     * "Where they stop" is the end of what is downloaded — the whole of it,
-     * not a slice. Those bytes were paid for on the old network, and the
-     * listener asked for exactly this: play the cache through, fetch the new
-     * network's rendition alongside it, pick that up where the cache runs
-     * out. A track holding too little to seam from is opened on the new
-     * rendition instead, which is the best any network can do for a buffer
-     * that is already spent.
+     *  - **An equal or a lesser one** — the end of what is downloaded, the
+     *    whole of it, not a slice. Those bytes were paid for on the old
+     *    network, and the listener asked for exactly this: play the cache
+     *    through, fetch the new network's rendition alongside it, pick that
+     *    up where the cache runs out. A track already whole in the cache is
+     *    left entirely alone: nothing more will be fetched for it on either
+     *    network, so there is no rendition to move it to.
+     *  - **A better one** — the earliest moment the new network can carry
+     *    it; see [drawTheSeamNearer]. Nothing in the old bytes is worth
+     *    hearing through first, and on a fast network the lesser rendition
+     *    is often the whole song already, which would keep the listener on
+     *    it to the last note.
+     *
+     * A track holding too little to seam from is opened on the new rendition
+     * instead, which is the best any network can do for a buffer that is
+     * already spent.
      *
      * The quality label is not touched here. It follows the rendition in the
      * speaker and changes when the continuation starts — see
@@ -3651,13 +3772,32 @@ class PlaybackService : MediaLibraryService() {
      * @param metered the network the system just moved to, or null while
      *   there is none — the gap between two networks, when there is no
      *   rendition to choose yet and the buffer simply carries the track.
+     * @param quiet that this is not a network change at all but the start of
+     *   a track — see [offerStartHandover] — where the usual outcome is that
+     *   there is nothing to do, and that is not worth a line. Nothing is
+     *   ever re-opened on such a call: only a network change is worth a stop.
+     * @param unnoted whether a track nothing records a rendition for may be
+     *   read off the decoder — see [renditionOfDecoderFormat]. A network
+     *   change is owed the answer for the track it lands on; the start of a
+     *   track is only when that track may have been fetched ahead of the
+     *   change — see [tracksFetchedBeforeTheFlip]. Otherwise a track the
+     *   cache holds whole is left as the cache holds it.
      */
-    private fun beginNetworkHandover(metered: Boolean?) {
+    private fun beginNetworkHandover(metered: Boolean?, quiet: Boolean = false, unnoted: Boolean = false) {
         val live = player ?: return
         val item = live.currentMediaItem ?: return
         val uri = item.localConfiguration?.uri ?: return
         if (uri.authority != "source") return                    // library tracks only
-        if (crossfade?.isTransitioning() == true) return         // a transition owns the source
+        if (crossfade?.isTransitioning() == true) {
+            // A blend owns the players until it settles, and hands the track
+            // to the other one on the way. The network will not change again
+            // to call this a second time, so the call waits for the blend.
+            scope.launch {
+                while (crossfade?.isTransitioning() == true) delay(50)
+                beginNetworkHandover(metered, quiet, unnoted)
+            }
+            return
+        }
         val configId = uri.getQueryParameter("s")
         val trackId = uri.getQueryParameter("t")
         if (configId == null || trackId == null) return
@@ -3669,13 +3809,15 @@ class PlaybackService : MediaLibraryService() {
             servingRendition.clear()
             return
         }
-        val position = live.currentPosition.coerceAtLeast(0L)
+        val position = positionNow(live)
         if (metered == null) {
-            TrackLog.d(
-                "SpaceMusic",
-                "network flip: no network behind it yet — $mediaId plays on what it holds",
-                about = mediaId,
-            )
+            if (!quiet) {
+                TrackLog.d(
+                    "SpaceMusic",
+                    "network flip: no network behind it yet — $mediaId plays on what it holds",
+                    about = mediaId,
+                )
+            }
             return
         }
         // Read off the network this call is about, not off the setting: for a
@@ -3687,6 +3829,9 @@ class PlaybackService : MediaLibraryService() {
             metered = metered,
             override = AppSettings.streamCeilingOverride.value,
         )
+        // From here on the network may carry another rendition than it did,
+        // and whatever read-ahead fetched before it did may be the old one's.
+        if (!quiet) tracksFetchedBeforeTheFlip = HANDOVER_FETCHED_AHEAD_TRACKS
         // A flip landing while an earlier one is still waiting for its seam
         // only re-aims the continuation that is loading. The old buffer is
         // still the old buffer; what follows it is whoever's network this is now.
@@ -3699,95 +3844,324 @@ class PlaybackService : MediaLibraryService() {
         // chosen; the ceiling in force is about to choose for it.
         val current = SourceResolver.renditionOf(uri)
             ?: servingRendition[AudioCache.cacheKeyOf(uri)]
+            ?: if (unnoted) {
+                currentAudioInputFormat
+                    ?.takeIf { audioFormatFor == mediaId }
+                    ?.let(::renditionOfDecoderFormat)
+            } else {
+                null
+            }
             ?: want
         StreamRenditionPin.pinFor(configId, trackId, current)
         if (current == want) {
-            TrackLog.d("SpaceMusic", "network flip: $mediaId already streams ${current.name}", about = mediaId)
+            if (!quiet) {
+                TrackLog.d("SpaceMusic", "network flip: $mediaId already streams ${current.name}", about = mediaId)
+            }
             return
         }
         val duration = live.duration
-        val buffered = live.bufferedPosition
         val key = AudioCache.cacheKeyOf(uri)
-        if (AudioCache.hasCompleteEntry(key) ||
-            (duration > 0 && buffered >= duration - HANDOVER_EDGE_MS)
-        ) {
-            // The whole track is already in hand. Nothing will be fetched for
-            // it on either network, so there is nothing to hand over to the
-            // new one: it plays out from the cache as it is.
-            TrackLog.d(
-                "SpaceMusic",
-                "network flip: $mediaId is whole in cache — ${current.name} plays out",
-                about = mediaId,
-            )
+        // This item's own stream — the player's buffered position runs on
+        // across whatever is queued behind it.
+        val own = RenditionSplice.bufferedTo(uri)
+        val whole = own == C.TIME_END_OF_SOURCE ||
+            AudioCache.hasCompleteEntry(key) ||
+            (duration > 0 && (own ?: live.bufferedPosition * 1_000L) >= (duration - HANDOVER_EDGE_MS) * 1_000L)
+        val eager = want.ordinal > current.ordinal
+        if (whole && !eager) {
+            if (!quiet) {
+                TrackLog.d(
+                    "SpaceMusic",
+                    "network flip: $mediaId is whole in cache — ${current.name} plays out",
+                    about = mediaId,
+                )
+            }
             return
         }
-        // The seam is the end of what is downloaded — the last sample the old
-        // stream holds — and the old rendition plays every byte of it first.
+        // The last point the old rendition can carry the song to, and how
+        // much of the song that still is.
+        val endMs = when {
+            duration > 0 && whole -> duration
+            own != null && own != C.TIME_END_OF_SOURCE -> own / 1_000L
+            else -> live.bufferedPosition
+        }
+        val farMs = endMs - HANDOVER_EDGE_MS
+        val left = farMs - position
         // A seam rides on the queue: the new network's rendition is the item
-        // after this one. Where the queue cannot carry one, the track is
-        // opened on the new rendition instead. That is the listener asking
-        // for this one song to repeat — at the cut the song would start
-        // again, and never reach it — and a party, whose queue is its
-        // server's and is rebuilt without regard for what is queued here.
-        val cutMs = (buffered - HANDOVER_EDGE_MS).coerceAtLeast(position + 1_000L)
-        if (live.repeatMode == Player.REPEAT_MODE_ONE || ListenTogether.state.value.inParty ||
-            cutMs - position < HANDOVER_MIN_TAIL_MS
-        ) {
-            reopenOnRendition(live, item, uri, want, position)
+        // after this one. Where the queue cannot carry one, a flip opens the
+        // track whole on the lesser rendition — that is the listener asking
+        // for this one song to repeat, which at the cut would start the song
+        // over and never reach it, and a party, whose queue is its server's
+        // and is rebuilt without regard for what is queued here. The better
+        // rendition is never worth a stop for, and neither is a track that
+        // merely began on the wrong one: a start that cannot be seamless is
+        // left as it is.
+        val repeating = live.repeatMode == Player.REPEAT_MODE_ONE
+        if (repeating || ListenTogether.state.value.inParty) {
+            if (eager || quiet) {
+                if (!quiet) {
+                    TrackLog.d(
+                        "SpaceMusic",
+                        "network flip: $mediaId goes on as ${current.name} — the queue cannot carry a continuation, " +
+                            "and the better rendition is not worth a stop",
+                        about = mediaId,
+                    )
+                }
+            } else {
+                reopenOnRendition(
+                    live, item, uri, want, position,
+                    if (repeating) "the song is set to repeat" else "a party owns the queue",
+                )
+            }
             return
         }
-        val cutUs = cutMs * 1_000L
+        if (left < if (eager) HANDOVER_LAST_CALL_MS else HANDOVER_MIN_TAIL_MS) {
+            if (eager || quiet) {
+                // Too near the end of the old buffer for the better rendition
+                // to show it can keep up before the song gets there.
+                if (!quiet) {
+                    TrackLog.d(
+                        "SpaceMusic",
+                        "network flip: $mediaId plays out as ${current.name} — too little of the song left to move",
+                        about = mediaId,
+                    )
+                }
+            } else {
+                reopenOnRendition(live, item, uri, want, position, "too little of the song in hand to seam")
+            }
+            return
+        }
+        val cutUs = farMs * 1_000L
+        // Where the queue measures the continuation from. For the better
+        // rendition it is only a little ahead of the playhead rather than at
+        // the cut, so that wherever the cut is brought to it already holds
+        // the song there; what it holds before the seam is never played. The
+        // stream itself opens a second short of this, so that it holds the
+        // frames on both sides of the seam — see [SpliceMediaSource].
+        val startUs = if (eager) minOf(cutUs, (position + HANDOVER_START_LEAD_MS) * 1_000L) else cutUs
         val newUri = SourceResolver.withRendition(uri, want)
         val flip = RenditionHandover(mediaId, uri, newUri, current, want)
+        flip.farCutUs = cutUs
         flip.cutUs = cutUs
+        flip.startUs = startUs
+        flip.eager = eager
         handover = flip
-        mainSplices?.handover = flip
+        val splices = splicesOf(live)
+        splices?.handover = flip
         // The old stream fetches nothing from here on — see the playback
         // resolver's hold.
         RenditionSplice.hold(uri)
         // Where the continuation picks up, in its own time: when the queue
         // reaches it the song goes on from here rather than from zero.
-        mainSplices?.startAt(newUri, cutUs)
+        splices?.startAt(newUri, startUs)
         live.addMediaItem(live.currentMediaItemIndex + 1, item.buildUpon().setUri(newUri).build())
-        onPlaybackThread(live) { mainSplices?.source(uri)?.cut(cutUs) }
-        TrackLog.d(
-            "SpaceMusic",
-            "network flip: $mediaId plays ${current.name} to ${cutUs / 1000}ms, then ${want.name} from there " +
-                "(buffered to ${buffered}ms of ${duration}ms, playing at ${position}ms)",
-            about = mediaId,
-        )
+        onPlaybackThread(live) { splices?.cut(uri, cutUs) }
+        if (eager) {
+            TrackLog.d(
+                "SpaceMusic",
+                "network flip: $mediaId moves to the better rendition, ${want.name}, as soon as it can carry the song — " +
+                    "${current.name} plays to ${farMs}ms at most (buffered to ${endMs}ms of ${duration}ms, playing at ${position}ms)",
+                about = mediaId,
+            )
+            watchTheSeam(flip, live)
+        } else {
+            TrackLog.d(
+                "SpaceMusic",
+                "network flip: $mediaId plays ${current.name} to ${farMs}ms, then ${want.name} from there " +
+                    "(buffered to ${endMs}ms of ${duration}ms, playing at ${position}ms)",
+                about = mediaId,
+            )
+        }
+    }
+
+    private fun watchTheSeam(flip: RenditionHandover, live: ExoPlayer) {
+        if (flip.watched) return
+        flip.watched = true
+        scope.launch { drawTheSeamNearer(flip, live) }
+    }
+
+    /**
+     * An eager handover's clock — see [RenditionHandover.eager].
+     *
+     * The old stream was cut where its buffer runs out only so that the
+     * player starts on the continuation at all: Media3 loads the item behind
+     * the current one once the current one counts as complete. From there the
+     * seam is brought nearer the moment the continuation can carry the song
+     * across it — it has buffered past the cut, and the cut is a clear step
+     * ahead of everything the renderer has already taken. So the cut only
+     * ever moves to a place the new rendition is already holding, and the
+     * seam is still no rebuffer.
+     *
+     * The same watching gives the handover up. A network that cannot carry
+     * the better rendition as fast as the song plays would stall the track
+     * where the old buffer runs out; seen in time, what follows the old
+     * buffer is the old rendition again — see [reaimHandover].
+     */
+    private suspend fun drawTheSeamNearer(flip: RenditionHandover, live: ExoPlayer) {
+        val mediaId = flip.mediaId
+        var lastReadUs = C.TIME_UNSET
+        var lastReadAt = 0L
+        var largestStepUs = 0L
+        // Only while there is a seam to draw: re-aimed to an equal or lesser
+        // rendition, the handover is an ordinary one again, at its far cut.
+        // And only while the track runs — nothing moves while it is paused,
+        // and playing again starts a new watch.
+        while (handover === flip && !flip.reached && flip.eager && live.isPlaying) {
+            val now = SystemClock.elapsedRealtime()
+            val readUs = flip.oldReadUs
+            if (readUs != C.TIME_UNSET) {
+                val stepUs = if (lastReadUs == C.TIME_UNSET) 0L else (readUs - lastReadUs).coerceAtLeast(0L)
+                largestStepUs = maxOf(largestStepUs, stepUs)
+                // The renderer is settled when it has taken about as much
+                // audio as has elapsed since the last look. After a seek
+                // or a rebuffer it fills the sink in jumps of seconds, and
+                // a cut placed from a reading that stale would land behind
+                // it — pulling queued audio out from under it.
+                val settled = lastReadUs != C.TIME_UNSET &&
+                    abs(stepUs - (now - lastReadAt) * 1_000L) < HANDOVER_SETTLED_MS * 1_000L
+                lastReadUs = readUs
+                lastReadAt = now
+                val cutUs = maxOf(
+                    flip.startUs + RenditionSplice.LAND_PROBE_US,
+                    readUs + HANDOVER_CLEARANCE_MS * 1_000L + largestStepUs,
+                )
+                if (settled && cutUs < flip.farCutUs &&
+                    flip.newCovers(cutUs + HANDOVER_HEADROOM_MS * 1_000L)
+                ) {
+                    flip.cutUs = cutUs
+                    val splices = splicesOf(live)
+                    onPlaybackThread(live) { splices?.cut(flip.oldUri, cutUs) }
+                    TrackLog.d(
+                        "SpaceMusic",
+                        "network flip: $mediaId takes ${flip.to.name} from ${cutUs / 1000}ms — it has the song buffered past there",
+                        about = mediaId,
+                    )
+                    return
+                }
+            }
+            if (positionNow(live) + HANDOVER_LAST_CALL_MS >= flip.farCutUs / 1_000L && !flip.newCoversCut()) {
+                TrackLog.d(
+                    "SpaceMusic",
+                    "network flip: $mediaId goes on as ${flip.from.name} — the ${flip.to.name} stream " +
+                        "could not reach ${flip.farCutUs / 1000}ms in time",
+                    about = mediaId,
+                )
+                reaimHandover(live, flip, flip.from)
+                return
+            }
+            delay(HANDOVER_POLL_MS)
+        }
+        // Left without drawing: a later aim at the better rendition watches again.
+        flip.watched = false
+    }
+
+    /**
+     * A track that begins on a lesser rendition than the network carries is
+     * moved up the way a flip moves one — see [beginNetworkHandover].
+     *
+     * This is how a network change reaches the tracks fetched ahead of it, on
+     * the network before. Read-ahead fetches a row as the rendition in force
+     * when it is fetched — a whole album on a fast connection is minutes of
+     * it — and a track keeps the rendition its entry was started with, so
+     * without this the next few songs would play out on the mobile bitrate
+     * long after the phone reached Wi-Fi. Nothing comes of it while the track
+     * is already the network's rendition, which is nearly always, and a track
+     * the cache held whole before the change is not this change's to move.
+     *
+     * A moment after the track begins, not at its first sample: the seam
+     * needs audio in hand to land on. [beginNetworkHandover] waits out a
+     * crossfade on its own.
+     */
+    private fun offerStartHandover(live: ExoPlayer) {
+        val mediaId = live.currentMediaItem?.mediaId ?: return
+        // This track's own answer; the count is then the next one's to use.
+        val fetchedBeforeTheFlip = tracksFetchedBeforeTheFlip > 0
+        if (tracksFetchedBeforeTheFlip > 0) tracksFetchedBeforeTheFlip--
+        scope.launch {
+            delay(HANDOVER_START_DELAY_MS)
+            val now = player ?: return@launch
+            // Skipped past meanwhile: the track that took over looks after itself.
+            if (now.currentMediaItem?.mediaId != mediaId) return@launch
+            beginNetworkHandover(
+                AppSettings.meteredConnection.value,
+                quiet = true,
+                unnoted = fetchedBeforeTheFlip,
+            )
+        }
     }
 
     /**
      * A handover whose continuation is not the one this network wants any
-     * more — the network flipped again before the seam. The old buffer is
-     * untouched; only what follows it is swapped. The continuation queued so
-     * far is replaced in place, which costs nothing: nothing is playing it.
+     * more — the network flipped again before the seam, or the better
+     * rendition turned out to be more than the network can carry. The old
+     * buffer is untouched; only what follows it is swapped.
+     *
+     * The network's rendition being the old stream's own is no reason to go
+     * back to that stream. Once cut, a stream does not load again — the
+     * player has counted it finished, and lifting the cut gives it back its
+     * reading but not its loading — so what follows the cut is the same
+     * rendition again, fetched as its own stream; two requests for one file
+     * at one bitrate come back the same bytes, frame for frame.
+     *
+     * Which side of the flip holds the better rendition is decided over
+     * again.
      */
     private fun reaimHandover(live: ExoPlayer, flip: RenditionHandover, want: AudioQuality) {
-        val index = live.currentMediaItemIndex + 1
-        if (index >= live.mediaItemCount ||
-            live.getMediaItemAt(index).localConfiguration?.uri != flip.newUri
-        ) {
-            dropHandover(live, flip)
-            return
-        }
         val mediaId = flip.mediaId
-        val newUri = SourceResolver.withRendition(flip.oldUri, want)
-        servingRendition.remove(AudioCache.cacheKeyOf(flip.newUri))
-        mainSplices?.startAt(newUri, flip.cutUs)
+        val current = live.currentMediaItemIndex
+        val previousUri = flip.newUri
+        // From the playhead on: the same item further back is a row already
+        // played, not this handover's.
+        val previous = (current until live.mediaItemCount)
+            .firstOrNull { live.getMediaItemAt(it).localConfiguration?.uri == previousUri }
+        val newUri = continuationUri(flip.oldUri, want)
         // Claimed before the queue hears of it: the replacement is a playlist
         // change like any other, and [reseatContinuation] — listening for
         // exactly that — must find the handover already pointing at the item
         // taking over, not at the one it is replacing.
+        servingRendition.remove(AudioCache.cacheKeyOf(previousUri))
         flip.newUri = newUri
         flip.to = want
-        live.replaceMediaItem(index, live.getMediaItemAt(index).buildUpon().setUri(newUri).build())
+        flip.eager = want.ordinal > flip.from.ordinal
+        // Nothing of the old continuation is the new one's: it reports its
+        // own progress from its own stream.
+        flip.newBufferedUs = C.TIME_UNSET
+        flip.newEnded = false
+        mainSplices?.startAt(newUri, flip.startUs)
+        val item = live.getMediaItemAt(current).buildUpon().setUri(newUri).build()
+        when {
+            // In place, which costs nothing: nothing is playing it.
+            previous == current + 1 -> live.replaceMediaItem(previous, item)
+            previous == null -> live.addMediaItem(current + 1, item)
+            else -> {
+                // Somewhere else in the queue, where an edit left it. Taking
+                // it out is a playlist change, and [reseatContinuation] hears
+                // it — with the handover already pointing at the new item, it
+                // finds nothing to reseat and queues that one itself.
+                live.removeMediaItem(previous)
+                if ((0 until live.mediaItemCount).none { live.getMediaItemAt(it).localConfiguration?.uri == newUri }) {
+                    live.addMediaItem(live.currentMediaItemIndex + 1, item)
+                }
+            }
+        }
+        if (flip.eager) watchTheSeam(flip, live)
         TrackLog.d(
             "SpaceMusic",
             "network flip: $mediaId will carry on as ${want.name} instead",
             about = mediaId,
         )
+    }
+
+    /**
+     * What the continuation of a track streaming [oldUri] is called when it
+     * is [want]'s rendition: the track's own URI with the rendition stamped
+     * on it — unless the stream already names that very rendition, in which
+     * case the two would be one URI, and a player keeps its sources by URI. A
+     * parameter nothing reads keeps them apart; it is no part of a cache key.
+     */
+    private fun continuationUri(oldUri: Uri, want: AudioQuality): Uri {
+        val uri = SourceResolver.withRendition(oldUri, want)
+        return if (uri == oldUri) uri.buildUpon().appendQueryParameter(HANDOVER_AGAIN_PARAM, "1").build() else uri
     }
 
     /**
@@ -3817,13 +4191,18 @@ class PlaybackService : MediaLibraryService() {
             live.removeMediaItem(index - 1)
         }
         // Reached, the continuation is an ordinary item: a later "next" back
-        // into it starts the song, not its halfway point.
-        onPlaybackThread(live) { mainSplices?.source(flip.newUri)?.clearStart() }
+        // into it starts the song, not its halfway point. The cut was only
+        // ever this play's: another copy of the song still queued is whole.
+        val splices = splicesOf(live)
+        onPlaybackThread(live) {
+            splices?.clearStart(flip.newUri)
+            splices?.uncut(flip.oldUri)
+        }
         syncBoundedContextCursor(live, live.currentMediaItem)
         refreshCustomLayouts()
         TrackLog.d(
             "SpaceMusic",
-            "network flip: $mediaId is on ${flip.to.name} from ${live.currentPosition}ms, unbroken",
+            "network flip: $mediaId is on ${flip.to.name} from ${positionNow(live)}ms, unbroken",
             about = mediaId,
         )
     }
@@ -3842,15 +4221,17 @@ class PlaybackService : MediaLibraryService() {
     private fun reseatContinuation(live: ExoPlayer, flip: RenditionHandover) {
         if (flip.reached || live.currentMediaItem?.localConfiguration?.uri != flip.oldUri) return
         val current = live.currentMediaItemIndex
-        val index = (0 until live.mediaItemCount)
+        val ahead = (current until live.mediaItemCount)
             .firstOrNull { live.getMediaItemAt(it).localConfiguration?.uri == flip.newUri }
+        val index = ahead
+            // A row moved out from before the playhead takes one with it, so
+            // the place right behind the current item is one less.
+            ?: (0 until current).firstOrNull { live.getMediaItemAt(it).localConfiguration?.uri == flip.newUri }
         if (index == null) {
-            mainSplices?.startAt(flip.newUri, flip.cutUs)
+            mainSplices?.startAt(flip.newUri, flip.startUs)
             val item = live.getMediaItemAt(current).buildUpon().setUri(flip.newUri).build()
             live.addMediaItem(current + 1, item)
         } else if (index != current + 1) {
-            // A row moved out from before the playhead takes one with it, so
-            // the place right behind the current item is one less.
             live.moveMediaItem(index, if (index < current) current else current + 1)
         }
     }
@@ -3858,6 +4239,10 @@ class PlaybackService : MediaLibraryService() {
     /**
      * Ends a handover that never reached its seam, wherever its continuation
      * has ended up in the queue. The old item stays where it is, whole again.
+     *
+     * For an old item the playhead has left. A cut stream does not load again
+     * — see [reaimHandover] — so one that is still playing is re-opened
+     * instead, by [abandonHandover].
      */
     private fun dropHandover(live: ExoPlayer, flip: RenditionHandover) {
         if (handover === flip) handover = null
@@ -3865,12 +4250,23 @@ class PlaybackService : MediaLibraryService() {
         RenditionSplice.release(flip.oldUri)
         // With nothing to follow it, the cut is only the song stopping early.
         // The old item usually stays in the queue behind the playhead.
-        onPlaybackThread(live) { mainSplices?.source(flip.oldUri)?.uncut() }
+        val splices = splicesOf(live)
+        onPlaybackThread(live) { splices?.uncut(flip.oldUri) }
         servingRendition.remove(AudioCache.cacheKeyOf(flip.newUri))
         val index = (0 until live.mediaItemCount)
             .firstOrNull { live.getMediaItemAt(it).localConfiguration?.uri == flip.newUri }
         if (index != null) live.removeMediaItem(index)
         TrackLog.d("SpaceMusic", "network flip: ${flip.mediaId} handover dropped before its seam", about = flip.mediaId)
+    }
+
+    /** Whether a seek to [positionMs] stays on the old buffer [flip] is holding, on its way to the seam. */
+    private fun stillBoundForTheSeam(flip: RenditionHandover, live: ExoPlayer, positionMs: Long): Boolean {
+        if (flip.cutUs == C.TIME_END_OF_SOURCE || positionMs >= flip.cutUs / 1_000L) return false
+        val item = live.currentMediaItem ?: return false
+        if (item.localConfiguration?.uri != flip.oldUri) return false
+        // Behind the buffer the stream would have to be opened again — and
+        // the old one fetches nothing from the flip on.
+        return positionMs >= positionNow(live) - HANDOVER_BACK_BUFFER_MS
     }
 
     /**
@@ -3880,16 +4276,6 @@ class PlaybackService : MediaLibraryService() {
      * is no seam to save. One that stays inside the old buffer is not either
      * of those — see [stillBoundForTheSeam].
      */
-    /** Whether a seek to [positionMs] stays on the old buffer [flip] is holding, on its way to the seam. */
-    private fun stillBoundForTheSeam(flip: RenditionHandover, live: ExoPlayer, positionMs: Long): Boolean {
-        if (flip.cutUs == C.TIME_END_OF_SOURCE || positionMs >= flip.cutUs / 1_000L) return false
-        val item = live.currentMediaItem ?: return false
-        if (item.localConfiguration?.uri != flip.oldUri) return false
-        // Behind the buffer the stream would have to be opened again — and
-        // the old one fetches nothing from the flip on.
-        return positionMs >= live.currentPosition.coerceAtLeast(0L) - HANDOVER_BACK_BUFFER_MS
-    }
-
     private fun abandonHandover(live: ExoPlayer, flip: RenditionHandover, positionMs: Long) {
         if (flip.reached) return
         val item = live.currentMediaItem
@@ -3899,8 +4285,7 @@ class PlaybackService : MediaLibraryService() {
         }
         val mediaId = flip.mediaId
         dropHandover(live, flip)
-        reopenOnRendition(live, item, flip.oldUri, flip.to, positionMs)
-        TrackLog.d("SpaceMusic", "network flip: $mediaId opened whole on the new rendition", about = mediaId)
+        reopenOnRendition(live, item, flip.oldUri, flip.to, positionMs, "the seam was left behind")
     }
 
     /**
@@ -3915,11 +4300,12 @@ class PlaybackService : MediaLibraryService() {
         uri: Uri,
         rendition: AudioQuality,
         positionMs: Long,
+        why: String,
     ) {
         val mediaId = item.mediaId
         TrackLog.d(
             "SpaceMusic",
-            "network flip: too little of $mediaId in hand to seam — opening it as ${rendition.name} at ${positionMs}ms",
+            "network flip: $why — opening $mediaId whole as ${rendition.name} at ${positionMs}ms",
             about = mediaId,
         )
         // Claimed before the seek, so the transition it fires is this move and
@@ -5599,6 +5985,7 @@ class PlaybackService : MediaLibraryService() {
             splices = newSpareSources,
         )
         mainSplices = newMain
+        spareSplices = newSpareSources
         player = newActive
         spare = newSpare
         newSpare.audioSessionId = newActive.audioSessionId
@@ -8034,6 +8421,58 @@ class PlaybackService : MediaLibraryService() {
          * what the old stream keeps — see [stillBoundForTheSeam].
          */
         private const val HANDOVER_BACK_BUFFER_MS = 25_000L
+
+        /**
+         * A handover to the better rendition — see
+         * [RenditionHandover.eager]. Its stream opens this far ahead of the
+         * playhead at the flip, so that it already holds the song wherever
+         * the seam is brought to.
+         */
+        const val HANDOVER_START_LEAD_MS = 2_000L
+
+        /**
+         * How far the seam is kept ahead of everything the renderer has taken
+         * from the old stream, beyond the largest step it has been seen to
+         * take at once: the cut has to land, and the continuation be opened
+         * again on it, before the renderer gets there.
+         */
+        const val HANDOVER_CLEARANCE_MS = 1_000L
+
+        /**
+         * How far past the seam the better rendition must have buffered
+         * before the seam is moved there — what the track plays out on while
+         * the rest of it is still arriving.
+         */
+        const val HANDOVER_HEADROOM_MS = 2_000L
+
+        /**
+         * How long before the old buffer runs out a better rendition that has
+         * not reached it is given up on — enough for the old stream to be
+         * opened again and carry the song on without a gap.
+         */
+        const val HANDOVER_LAST_CALL_MS = 8_000L
+
+        /** How often an eager handover looks at the renderer and the continuation. */
+        const val HANDOVER_POLL_MS = 100L
+
+        /**
+         * How long after a track begins before it is looked at for a rendition
+         * below what the network carries — see [offerStartHandover].
+         */
+        private const val HANDOVER_START_DELAY_MS = 1_500L
+
+        /**
+         * How many tracks after a network change may have been fetched ahead
+         * of it — see [tracksFetchedBeforeTheFlip]. A track already on the
+         * network's rendition costs one comparison, so erring high is free.
+         */
+        private const val HANDOVER_FETCHED_AHEAD_TRACKS = 4
+
+        /** Marks a continuation that is the old stream's own rendition — see [continuationUri]. */
+        private const val HANDOVER_AGAIN_PARAM = "again"
+
+        /** A renderer taking audio within this of real time is reading steadily, not in a jump. */
+        const val HANDOVER_SETTLED_MS = 150L
 
         /**
          * Cap on offering a YouTube track to a higher-ranked source.

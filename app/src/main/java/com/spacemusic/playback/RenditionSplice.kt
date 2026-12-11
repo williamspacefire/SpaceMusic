@@ -16,6 +16,7 @@ import androidx.media3.exoplayer.upstream.Allocator
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.settings.AudioQuality
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * A network flip caught mid-song, while it is in flight.
@@ -37,8 +38,39 @@ class RenditionHandover(
     /** The rendition everything after [cutUs] comes from; re-aimed with [newUri]. */
     var to: AudioQuality,
 ) {
-    /** Where the old rendition stops: the end of the buffer it had at the flip. */
+    /**
+     * Where the old rendition stops now, and the continuation takes over. It
+     * starts at [farCutUs]; an [eager] handover brings it nearer.
+     */
     @Volatile var cutUs: Long = C.TIME_END_OF_SOURCE
+
+    /**
+     * The last point the old rendition can carry the track to: the end of the
+     * buffer it had at the flip. Nothing is fetched for it from the flip on,
+     * so [cutUs] is never moved past this.
+     */
+    @Volatile var farCutUs: Long = C.TIME_END_OF_SOURCE
+
+    /**
+     * Where the continuation's stream opens, in its own time — the cut, or in
+     * an [eager] handover a little ahead of the playhead, so that wherever the
+     * cut lands the continuation already holds it. Samples before the seam are
+     * never played.
+     */
+    @Volatile var startUs: Long = C.TIME_UNSET
+
+    /**
+     * Whether the seam is to come as soon as the continuation can carry it
+     * rather than where the old buffer runs out. It is when the rendition
+     * being moved to is the better one: there is nothing in the old bytes
+     * worth hearing through first, and a long buffer would keep the listener
+     * on the lesser rendition for minutes. Moving to an equal or lesser
+     * rendition, the old buffer is played out as it stands.
+     */
+    @Volatile var eager: Boolean = false
+
+    /** Whether [PlaybackService]'s watch is running for this handover — started once, on first becoming eager. */
+    @Volatile var watched: Boolean = false
 
     /** Whether the continuation has taken over. */
     @Volatile var reached: Boolean = false
@@ -50,17 +82,53 @@ class RenditionHandover(
      */
     @Volatile var oldEndUs: Long = C.TIME_UNSET
 
+    /**
+     * The furthest sample the renderer has taken from the old stream, in the
+     * track's own time; [C.TIME_UNSET] until it has taken one since the flip.
+     * A cut behind it would pull audio the listener has not heard yet out
+     * from under the renderer.
+     */
+    @Volatile var oldReadUs: Long = C.TIME_UNSET
+
     /** How far the new rendition has buffered, in its own time; [C.TIME_UNSET] until it exists. */
     @Volatile var newBufferedUs: Long = C.TIME_UNSET
 
+    /** Whether the new rendition has buffered to the end of the track. */
+    @Volatile var newEnded: Boolean = false
+
+    /** Whether the new rendition has buffered through [us] of its own time. */
+    fun newCovers(us: Long): Boolean =
+        newEnded || (newBufferedUs != C.TIME_UNSET && newBufferedUs >= us)
+
     /** Whether the new rendition has buffered past the cut. */
-    fun newCoversCut(): Boolean =
-        newBufferedUs != C.TIME_UNSET && newBufferedUs >= cutUs + NEW_READY_MARGIN_US
+    fun newCoversCut(): Boolean = newCovers(cutUs + NEW_READY_MARGIN_US)
 }
 
 /** The old stream of a handed-over track fetches nothing more — see [PlaybackService]. */
 object RenditionSplice {
     private val held = ConcurrentHashMap.newKeySet<String>()
+
+    /**
+     * Where each playing item's own stream is buffered to. The player's own
+     * buffered position runs on across the items queued behind the current
+     * one, and a cut has to be about this item alone.
+     */
+    private val bufferedTo = ConcurrentHashMap<String, Long>()
+
+    /**
+     * Where [uri]'s stream was last seen buffered to, in µs of the track's
+     * own time — [C.TIME_END_OF_SOURCE] once it is buffered to its end — or
+     * null while nothing has reported one.
+     */
+    fun bufferedTo(uri: Uri): Long? = bufferedTo[uri.toString()]
+
+    fun noteBuffered(uri: String, positionUs: Long) {
+        bufferedTo[uri] = positionUs
+    }
+
+    fun forget(uri: String) {
+        bufferedTo.remove(uri)
+    }
 
     fun hold(uri: Uri) {
         held.add(uri.toString())
@@ -71,6 +139,13 @@ object RenditionSplice {
     }
 
     fun isHeld(uri: Uri): Boolean = uri.toString() in held
+
+    /**
+     * How far short of where the queue reads from a continuation its stream
+     * is opened and aimed, so that it holds the frames on both sides of the
+     * seam: further than any audio frame.
+     */
+    const val LAND_PROBE_US = 1_000_000L
 }
 
 /**
@@ -84,7 +159,11 @@ object RenditionSplice {
  */
 @UnstableApi
 class SpliceMediaSourceFactory(private val base: MediaSource.Factory) : MediaSource.Factory by base {
-    private val sources = ConcurrentHashMap<String, SpliceMediaSource>()
+    /**
+     * Every source made for a URI. The same song can sit in the queue more
+     * than once, and which copy is playing is not this factory's to know.
+     */
+    private val sources = ConcurrentHashMap<String, CopyOnWriteArrayList<SpliceMediaSource>>()
     private val starts = ConcurrentHashMap<String, Long>()
 
     /** The handover in flight, whose two sides this factory's sources may be. */
@@ -95,13 +174,24 @@ class SpliceMediaSourceFactory(private val base: MediaSource.Factory) : MediaSou
         starts[uri.toString()] = positionUs
     }
 
-    internal fun source(uri: Uri): SpliceMediaSource? = sources[uri.toString()]
+    private fun every(uri: Uri, work: SpliceMediaSource.() -> Unit) {
+        sources[uri.toString()]?.forEach(work)
+    }
+
+    /** Ends the item's period at [endUs] — see [SpliceMediaSource.cut]. */
+    fun cut(uri: Uri, endUs: Long) = every(uri) { cut(endUs) }
+
+    /** Takes that cut back — see [SpliceMediaSource.uncut]. */
+    fun uncut(uri: Uri) = every(uri) { uncut() }
+
+    /** A reached continuation is an ordinary item — see [SpliceMediaSource.clearStart]. */
+    fun clearStart(uri: Uri) = every(uri) { clearStart() }
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val child = base.createMediaSource(mediaItem)
         val uri = mediaItem.localConfiguration?.uri?.toString() ?: return child
         val source = SpliceMediaSource(child, uri, starts.remove(uri)) { handover }
-        sources[uri] = source
+        sources.getOrPut(uri) { CopyOnWriteArrayList() }.add(source)
         return source
     }
 }
@@ -177,13 +267,24 @@ internal class SpliceMediaSource(
     private fun handoverFor() =
         inFlight()?.let { flip -> flip.takeIf { it.oldUri.toString() == uri || it.newUri.toString() == uri } }
 
-    /** Ends this item's period at [endUs] and republishes the timeline. */
+    /**
+     * Ends this item's period at [endUs] and republishes the timeline. May be
+     * called again with a nearer end while the period is still playing.
+     */
     fun cut(endUs: Long) {
         val flip = handoverFor() ?: return
         cutEndUs = endUs
-        periods.forEach { (wrapped, inner) -> inner.setEndPositionUs(endUs) }
+        periods.forEach { (wrapped, inner) ->
+            // The period was here before the handover was, so only now do
+            // its streams learn which side of it they are on.
+            wrapped.handover = flip
+            inner.setEndPositionUs(endUs)
+        }
         republish()
-        TrackLog.d("SpaceMusic", "rendition splice: ${describe(flip)} ends at ${endUs / 1000}ms", about = uri)
+        // Said once per item, by the copy that holds its periods.
+        if (periods.isNotEmpty()) {
+            TrackLog.d("SpaceMusic", "rendition splice: ${describe(flip)} ends at ${endUs / 1000}ms", about = uri)
+        }
     }
 
     /**
@@ -211,7 +312,13 @@ internal class SpliceMediaSource(
     }
 
     override fun createPeriod(id: MediaSource.MediaPeriodId, allocator: Allocator, startPositionUs: Long): MediaPeriod {
-        val inner = super.createPeriod(id, allocator, startPositionUs)
+        // A continuation's stream opens a second short of where the queue
+        // reads from it, so that it holds the frames on both sides of the
+        // seam — see [SpliceSampleStream]. The queue is told none of this:
+        // it measures the item from where it asked the stream to start, and
+        // the seam lands within a frame of that.
+        val openUs = if (startUs == C.TIME_UNSET) startPositionUs else (startPositionUs - RenditionSplice.LAND_PROBE_US).coerceAtLeast(0L)
+        val inner = super.createPeriod(id, allocator, openUs)
         val wrapped = SpliceMediaPeriod(inner, uri)
         wrapped.handover = handoverFor()
         if (cutEndUs != C.TIME_END_OF_SOURCE) inner.setEndPositionUs(cutEndUs)
@@ -222,6 +329,7 @@ internal class SpliceMediaSource(
     override fun releasePeriod(mediaPeriod: MediaPeriod) {
         val wrapped = mediaPeriod as? SpliceMediaPeriod ?: return super.releasePeriod(mediaPeriod)
         periods.removeAll { it.first === wrapped }
+        if (periods.isEmpty()) RenditionSplice.forget(uri)
         super.releasePeriod(wrapped.inner)
     }
 }
@@ -267,18 +375,27 @@ private class SpliceMediaPeriod(
         for (i in streams.indices) {
             val stream = real[i] ?: continue
             val wrapper = kept[i]
-            out[i] = if (wrapper != null && wrapper.inner === stream) wrapper else SpliceSampleStream(stream, this)
+            out[i] = if (wrapper != null && wrapper.inner === stream) {
+                wrapper
+            } else {
+                // Only audio carries the song: the other tracks of the same
+                // stream (its tags) say nothing about where it stopped.
+                val audio = selections[i]?.getSelectedFormat()?.sampleMimeType?.startsWith("audio/") == true
+                SpliceSampleStream(stream, this, audio)
+            }
         }
         return position
     }
 
     override fun getBufferedPositionUs(): Long {
         val position = inner.getBufferedPositionUs()
+        RenditionSplice.noteBuffered(uri, position)
         val flip = handover
-        if (flip != null && uri == flip.newUri.toString() && position != C.TIME_END_OF_SOURCE &&
-            (flip.newBufferedUs == C.TIME_UNSET || position > flip.newBufferedUs)
-        ) {
-            flip.newBufferedUs = position
+        if (flip != null && uri == flip.newUri.toString()) {
+            when {
+                position == C.TIME_END_OF_SOURCE -> flip.newEnded = true
+                flip.newBufferedUs == C.TIME_UNSET || position > flip.newBufferedUs -> flip.newBufferedUs = position
+            }
         }
         return position
     }
@@ -286,28 +403,32 @@ private class SpliceMediaPeriod(
 
 /**
  * One track's samples on their way to a renderer. On the old side of a
- * handover it notes the last timestamps it handed over, so that when the
- * stream ends it can say exactly where; on the new side it withholds samples
- * until that instant, so the continuation picks up where the old one stopped
- * instead of repeating the first frames it fetched.
+ * handover it notes the last timestamps it handed over — how far ahead of
+ * the listener the renderer has read, and, once the stream ends, exactly
+ * where it stopped; on the new side it skips to that instant, so the
+ * continuation picks up where the old one stopped instead of repeating the
+ * part of the song it fetched ahead of the seam.
  */
 @UnstableApi
 private class SpliceSampleStream(
     @JvmField val inner: SampleStream,
     private val owner: SpliceMediaPeriod,
+    private val audio: Boolean,
 ) : SampleStream by inner {
 
     private var lastTimeUs = C.TIME_UNSET
     private var beforeLastUs = C.TIME_UNSET
     private var aligned = false
+    private var aimed = false
+    private var frameUs = C.TIME_UNSET
 
     override fun readData(formatHolder: FormatHolder, buffer: DecoderInputBuffer, readFlags: Int): Int {
         val flip = owner.handover
             ?: return inner.readData(formatHolder, buffer, readFlags)
-        return if (owner.uri == flip.newUri.toString()) {
-            readFromSeam(flip, formatHolder, buffer, readFlags)
-        } else {
-            readToCut(flip, formatHolder, buffer, readFlags)
+        return when {
+            owner.uri == flip.newUri.toString() -> readFromSeam(flip, formatHolder, buffer, readFlags)
+            audio -> readToCut(flip, formatHolder, buffer, readFlags)
+            else -> inner.readData(formatHolder, buffer, readFlags)
         }
     }
 
@@ -318,13 +439,19 @@ private class SpliceSampleStream(
         readFlags: Int,
     ): Int {
         val result = inner.readData(formatHolder, buffer, readFlags)
-        if (result == C.RESULT_BUFFER_READ) {
+        if (result == C.RESULT_BUFFER_READ && !buffer.isEndOfStream) {
             // A peek hands over the same timestamp twice; only a new one moves.
             if (buffer.timeUs != lastTimeUs) {
                 beforeLastUs = lastTimeUs
                 lastTimeUs = buffer.timeUs
+                flip.oldReadUs = lastTimeUs
             }
-        } else if (result == C.RESULT_END_OF_INPUT && flip.oldEndUs == C.TIME_UNSET) {
+        }
+        // The stream has run out: either read to its end, or — what a renderer
+        // that stops at the last sample's end-of-stream flag does — with that
+        // last sample, and nothing read after it.
+        val spent = result == C.RESULT_END_OF_INPUT || (result == C.RESULT_BUFFER_READ && buffer.isEndOfStream)
+        if (spent && flip.oldEndUs == C.TIME_UNSET) {
             flip.oldEndUs = endedAt(flip)
             TrackLog.d(
                 "SpaceMusic",
@@ -355,19 +482,62 @@ private class SpliceSampleStream(
         buffer: DecoderInputBuffer,
         readFlags: Int,
     ): Int {
+        if (aligned) return inner.readData(formatHolder, buffer, readFlags)
+        // Where the old stream stopped: said by its last read once it has
+        // ended, and until then the cut it was given.
+        val from = flip.oldEndUs.takeIf { it != C.TIME_UNSET } ?: flip.cutUs
+        if (from == C.TIME_END_OF_SOURCE) return inner.readData(formatHolder, buffer, readFlags)
+        // Skipped in one move rather than read through — the continuation
+        // may hold seconds of the song ahead of the seam — to a second short
+        // of it, which is further than any frame.
+        if (!aimed) {
+            aimed = true
+            inner.skipData(from - RenditionSplice.LAND_PROBE_US)
+        }
+        if (frameUs == C.TIME_UNSET) {
+            // How long this stream's frames are, read off its first two. Every
+            // frame of one audio stream is the same length, and two of them a
+            // second short of the seam cost nothing.
+            // Timestamps only: the buffer the renderer hands over at this
+            // point may have no room for a sample's bytes.
+            val result = inner.readData(formatHolder, buffer, SampleStream.FLAG_OMIT_SAMPLE_DATA)
+            if (result != C.RESULT_BUFFER_READ) return result
+            if (buffer.isEndOfStream) {
+                aligned = true
+                return inner.readData(formatHolder, buffer, readFlags)
+            }
+            val firstUs = buffer.timeUs
+            val next = inner.readData(
+                formatHolder, buffer, SampleStream.FLAG_PEEK or SampleStream.FLAG_OMIT_SAMPLE_DATA,
+            )
+            if (next != C.RESULT_BUFFER_READ) return next
+            frameUs = (buffer.timeUs - firstUs).takeIf { it > 0L && it <= MAX_FRAME_US } ?: 0L
+        }
+        // The frame that begins nearest to where the old stream ended, on
+        // either side. A stream can only be aimed forward, and the two
+        // renditions keep different clocks: aiming at the seam exactly lands
+        // on the frame after it, and leaves a whole frame of the song out.
+        val aimUs = from - frameUs / 2
+        // And again on every read until a sample past the seam comes back: a
+        // skip against a stream with nothing in it yet moves nothing.
+        inner.skipData(aimUs)
         while (true) {
             val result = inner.readData(formatHolder, buffer, readFlags)
-            if (result != C.RESULT_BUFFER_READ || aligned) return result
-            val from = flip.oldEndUs.takeIf { it != C.TIME_UNSET } ?: flip.cutUs
-            if (buffer.timeUs >= from) {
+            if (result != C.RESULT_BUFFER_READ) return result
+            if (buffer.timeUs >= aimUs) {
                 aligned = true
                 TrackLog.d(
                     "SpaceMusic",
-                    "rendition splice: the ${flip.to.name} stream takes over at ${buffer.timeUs / 1000}ms",
+                    "rendition splice: the ${flip.to.name} stream takes over at ${buffer.timeUs / 1000}ms " +
+                        "(the old stream ended at ${from / 1000}ms)",
                     about = owner.uri,
                 )
                 return result
             }
+            // A sample from before the seam, left behind by a skip that ran
+            // past the end of what was buffered: the old rendition has played
+            // this part of the song already.
+            if (readFlags and SampleStream.FLAG_PEEK != 0) return C.RESULT_NOTHING_READ
             buffer.clear()
         }
     }
