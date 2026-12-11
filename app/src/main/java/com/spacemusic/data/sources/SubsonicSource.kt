@@ -9,8 +9,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 private const val TAG = "SpaceMusic"
-/** What the server transcodes to under a ceiling — see [SubsonicClient.streamUrl]. */
-private const val TRANSCODED_CODEC = "mp3"
+/** What the server transcodes to under a ceiling — see [SubsonicClient.TRANSCODE_FORMAT]. */
+private val TRANSCODED_CODEC get() = com.spacemusic.data.subsonic.TRANSCODE_FORMAT
 
 /**
  * The user's own Subsonic-compatible server, as the source system sees it.

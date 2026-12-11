@@ -44,8 +44,17 @@ class SubsonicException(
  * transport failure; the Android source layer turns that into the sources
  * screen's health states rather than letting it reach the UI as a crash.
  */
-/** What a stream is asked to be transcoded to, when a ceiling applies. */
-private const val DEFAULT_TRANSCODE = "mp3"
+/**
+ * What a stream is asked to be transcoded to, when a ceiling applies.
+ *
+ * AAC over MP3: better sound at the same rate, and the server's answer keeps
+ * the stored file's sample rate — an MP3 transcode does too, but Opus, the
+ * usual alternative, always comes back at 48 kHz, and a rendition that plays
+ * at a different rate from the one it hands over to makes the player rebuild
+ * its audio track mid-song. Public so the cache can tell a rendition of this
+ * codec from one of another on disk — see `AudioCache.phoneKey`.
+ */
+const val TRANSCODE_FORMAT = "aac"
 
 /** The salt covers are addressed by — stable, so their URLs are too. */
 private const val COVER_SALT = "spacemusic-artwork"
@@ -120,7 +129,7 @@ class SubsonicClient(
             // same effect, so the server plays the file as stored.
             if (maxKbps != null && maxKbps > 0) {
                 put("maxBitRate", maxKbps.toString())
-                put("format", format ?: DEFAULT_TRANSCODE)
+                put("format", format ?: TRANSCODE_FORMAT)
             }
         },
     )

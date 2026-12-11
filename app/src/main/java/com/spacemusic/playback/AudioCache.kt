@@ -372,7 +372,12 @@ object AudioCache {
                 // must not splice into the entry of the rendition the player
                 // was streaming — see [SourceResolver.RENDITION_PARAM] and
                 // its twin for the lossless rendition.
-                val rendition = uri.getQueryParameter(SourceResolver.RENDITION_PARAM)?.let { "r$it" }
+                // The rendition names its codec too: a change of transcode
+                // format is a change of bytes under the same rate, and an
+                // entry of the old codec must not be spliced into or played
+                // for a request of the new one.
+                val rendition = uri.getQueryParameter(SourceResolver.RENDITION_PARAM)
+                    ?.let { "r$it" + com.spacemusic.data.subsonic.TRANSCODE_FORMAT }
                     ?: uri.getQueryParameter(SourceResolver.RENDITION_QUALITY_PARAM)?.let { "q$it" }
                 val suffix = buildList {
                     if (stereo) add("stereo")

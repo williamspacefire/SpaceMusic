@@ -165,8 +165,16 @@ internal class RenditionSeam(
      */
     fun enough(): Boolean = frames() >= expected() + framesOf(WINDOW_US) + tailFrames + 1
 
-    /** Cuts the seam. From here on the continuation is [rest]. */
+    /**
+     * Cuts the seam. From here on the continuation is [rest].
+     *
+     * Only ever answers the hold: the stream ending before the continuation
+     * arrived (the end-of-stream drain) reaches here while the hold is still
+     * on, but so does every end-of-stream call after the cut, and re-cutting
+     * would rewind [rest] and replay the frames at the seam.
+     */
     fun cut() {
+        if (stage != Stage.HOLD) return
         val landed = flip.landedUs
         val held = frames()
         val clocks = expected()
@@ -195,10 +203,13 @@ internal class RenditionSeam(
         } else {
             "${(ended - landed) / 1000}ms"
         }
+        val tailRms = kotlin.math.sqrt(tail.take(tailCount * channelCount)
+            .fold(0.0) { sum, v -> sum + v.toDouble() * v } / (tailCount * channelCount).coerceAtLeast(1))
         val verdict = match?.let { (found, compared) ->
             "its waveform lines up with the old one ${compared} frames in (the clocks said $clocks) — " +
                 "${at} of $held frames kept back, match ${"%.2f".format(found.confidence)}"
-        } ?: "nothing in it lines up with the old one — kept back to frame $at, where the clocks put the seam"
+        } ?: "nothing in it lines up with the old one — kept back to frame $at, where the clocks put the seam " +
+            "(tail $tailCount frames, rms ${"%.3f".format(tailRms)}, held $held, seam ${Integer.toHexString(System.identityHashCode(this))})"
         TrackLog.d(
             "SpaceMusic",
             "rendition splice: the ${flip.to.name} stream landed $back before the ${flip.from.name} stream ended; $verdict",
@@ -280,9 +291,11 @@ internal class RenditionSeam(
 
         /**
          * How far either side of where the timestamps put it the true seam may
-         * be — the run-in one encoder adds and the other leaves out.
+         * be — the run-in one encoder adds and the other leaves out. An MP3's
+         * is ~25 ms; an AAC encoder primes about a frame and a half (~46 ms),
+         * and both sides of a handover never share an encoder.
          */
-        const val WINDOW_US = 30_000L
+        const val WINDOW_US = 120_000L
 
         /**
          * How far back the continuation's PCM must turn the clock to be taken

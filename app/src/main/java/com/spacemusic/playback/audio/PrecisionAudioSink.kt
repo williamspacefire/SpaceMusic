@@ -641,6 +641,12 @@ class PrecisionAudioSink(
             seam = created
             savedTail?.let { created.restoreTail(it) }
             savedTail = null
+            com.spacemusic.data.TrackLog.d(
+                "SpaceMusic",
+                "rendition splice: a seam opened in sink ${Integer.toHexString(System.identityHashCode(this))} " +
+                    "for the ${flip.from.name} to ${flip.to.name} handover",
+                about = flip.newUri.toString(),
+            )
         }
     }
 

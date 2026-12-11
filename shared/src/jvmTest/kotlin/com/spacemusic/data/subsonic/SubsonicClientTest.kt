@@ -112,8 +112,16 @@ class SubsonicClientTest {
         assertTrue(url.startsWith("${url()}/rest/stream.view?"))
         assertTrue(url.contains("id=abc123"))
         assertTrue(url.contains("maxBitRate=320"))
+        assertTrue(url.contains("format=aac"))
         assertTrue(url.contains("t="))
         assertTrue(url.contains("s="))
+    }
+
+    @Test
+    fun anExplicitFormatWinsOverTheDefault() {
+        val url = client().streamUrl("abc123", maxKbps = 320, format = "mp3")
+        assertTrue(url.contains("format=mp3"))
+        assertTrue(!url.contains("format=aac"))
     }
 
     @Test
