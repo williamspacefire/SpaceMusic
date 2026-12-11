@@ -12,6 +12,7 @@ import androidx.media3.session.SessionToken
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.AudioQuality
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Debug-only stand-ins for the two things a rendition-handover test needs,
@@ -47,6 +48,10 @@ import com.spacemusic.data.settings.AudioQuality
  * before the seam: the cut is where the buffer ended at the flip, so a tail
  * of a few seconds reaches it in seconds instead of the minute or two a full
  * buffer takes to play out.
+ *
+ * `--ei flipBackAfter <ms>` flips back — to cellular, or to
+ * `--es flipBackTo <network>` — that long after the first flip: a handover
+ * whose network changed again before its seam.
  */
 class NetworkFlipReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -64,6 +69,8 @@ class NetworkFlipReceiver : BroadcastReceiver() {
                 intent.getIntExtra(EXTRA_FLIP_AFTER, 0),
                 intent.getStringExtra(EXTRA_FLIP_TO) ?: "cellular",
                 intent.getIntExtra(EXTRA_TAIL, 0),
+                intent.getIntExtra(EXTRA_FLIP_BACK_AFTER, 0),
+                intent.getStringExtra(EXTRA_FLIP_BACK_TO) ?: "cellular",
             )
         }
     }
@@ -76,6 +83,8 @@ class NetworkFlipReceiver : BroadcastReceiver() {
         flipAfterMs: Int,
         flipTo: String,
         cutTailMs: Int,
+        flipBackAfterMs: Int = 0,
+        flipBackTo: String = "cellular",
     ) {
         // Off the receiver's context (a receiver's may not bind to a service,
         // and binding is what a controller is), awaited off the main thread,
@@ -110,6 +119,12 @@ class NetworkFlipReceiver : BroadcastReceiver() {
                                 // and the buffer only ever grows.
                                 val cutMs = (controller.bufferedPosition ?: 0L) - 250L
                                 flip(flipTo)
+                                // And the network back again this long
+                                // after that — a handover re-aimed before
+                                // its seam.
+                                if (flipBackAfterMs > 0) {
+                                    main.postDelayed({ flip(flipBackTo) }, flipBackAfterMs.toLong())
+                                }
                                 // Two seconds on: the cut is in, and the
                                 // continuation is queued behind it. A seek back
                                 // into the old buffer keeps the seam ahead.
@@ -123,16 +138,20 @@ class NetworkFlipReceiver : BroadcastReceiver() {
                             flipAfterMs.toLong(),
                         )
                     }
-                    // The service stays up for playback, not for a controller —
-                    // let go too soon and it takes a track still loading with
-                    // it. Released once the track has had time to be audible.
+                    // Held for as long as the test runs: the last controller
+                    // letting go is itself a pause — with the screen off or
+                    // locked, the session stops the track the moment nobody
+                    // is listening to it — which once read as the handover
+                    // stopping playback six seconds in. The next play, or ten
+                    // minutes, lets go of it.
+                    holder.getAndSet(controller)?.release()
                     main.postDelayed(
-                        {
-                            controller.release()
-                            pending.finish()
-                        },
-                        6_000L,
+                        { if (holder.compareAndSet(controller, null)) controller.release() },
+                        10 * 60_000L,
                     )
+                    // The receiver's own lease is what has to end here, not
+                    // the controller's.
+                    main.postDelayed({ pending.finish() }, 6_000L)
                 } catch (failure: Throwable) {
                     controller.release()
                     pending.finish()
@@ -148,23 +167,46 @@ class NetworkFlipReceiver : BroadcastReceiver() {
      * flip sets both ceilings, not just the network's own. Whichever way the
      * real network then answers, the ceiling it reads is the new one's, and
      * the handover is left alone to reach its seam.
+     *
+     * `wifi` only puts the settings back, and is the one to end a test with.
      */
     private fun flip(network: String?) {
         when (network) {
-            "cellular" -> ceilings(AudioQuality.MEDIUM, metered = true)
-            "lossless" -> ceilings(AudioQuality.LOSSLESS, metered = false)
+            "cellular" -> {
+                ceilings(AudioQuality.MEDIUM)
+                stepThrough(metered = true)
+            }
+            "lossless" -> {
+                ceilings(AudioQuality.LOSSLESS)
+                stepThrough(metered = false)
+            }
             "wifi" -> {
-                ceilings(AudioQuality.LOSSLESS, metered = false)
+                AppSettings.audioQualityWifi.value = AudioQuality.LOSSLESS
                 AppSettings.audioQualityCellular.value = AudioQuality.MEDIUM
+                AppSettings.meteredConnection.value = false
             }
             else -> AppSettings.meteredConnection.value = null
         }
     }
 
-    private fun ceilings(quality: AudioQuality, metered: Boolean) {
+    private fun ceilings(quality: AudioQuality) {
         AppSettings.audioQualityWifi.value = quality
         AppSettings.audioQualityCellular.value = quality
-        AppSettings.meteredConnection.value = metered
+    }
+
+    /**
+     * The service hears of a flip through the metered state changing, and on
+     * a phone already on the kind of network being simulated that state would
+     * not change at all. So it is stepped through the opposite one first and
+     * brought to the simulated network's a moment later: too close together
+     * and the service's collector only ever sees the value it had.
+     */
+    private fun stepThrough(metered: Boolean) {
+        AppSettings.meteredConnection.value = !metered
+        Handler(Looper.getMainLooper()).postDelayed(
+            { AppSettings.meteredConnection.value = metered },
+            STEP_MS,
+        )
     }
 
     private companion object {
@@ -177,5 +219,11 @@ class NetworkFlipReceiver : BroadcastReceiver() {
         const val EXTRA_FLIP_AFTER = "flipAfter"
         const val EXTRA_FLIP_TO = "flipTo"
         const val EXTRA_TAIL = "tail"
+        const val EXTRA_FLIP_BACK_AFTER = "flipBackAfter"
+        const val EXTRA_FLIP_BACK_TO = "flipBackTo"
+        const val STEP_MS = 400L
+
+        /** The controller of the play in flight — see [play]. */
+        private val holder = AtomicReference<MediaController?>(null)
     }
 }
