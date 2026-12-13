@@ -43,6 +43,13 @@ object SubsonicSongs {
     const val PLAYLIST_PREFIX = "ndpl:"
     const val GENRE_PREFIX = "ndgn:"
     const val MOOD_PREFIX = "ndmo:"
+    /**
+     * A smart playlist kept on this device — one a server without the API
+     * for them can't hold, so its rules live here and the synced library is
+     * what it is worked out against. Same `nd` family: the page router asks
+     * the same repository for it.
+     */
+    const val LOCAL_SMART_PREFIX = "ndsl:"
 
     fun albumBrowseId(id: String) = ALBUM_PREFIX + id
     fun artistBrowseId(id: String) = ARTIST_PREFIX + id
@@ -73,7 +80,8 @@ object SubsonicSongs {
             browseId.startsWith(PLAYLIST_PREFIX) ||
             browseId.startsWith(GENRE_PREFIX) ||
             browseId.startsWith(MOOD_PREFIX) ||
-            browseId.startsWith(MIX_PREFIX)
+            browseId.startsWith(MIX_PREFIX) ||
+            browseId.startsWith(LOCAL_SMART_PREFIX)
 
     /**
      * The packed id of one track, on one server, as the app's rows carry it —

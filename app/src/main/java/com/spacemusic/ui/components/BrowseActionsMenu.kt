@@ -130,6 +130,12 @@ fun BrowseActionsMenu(
     onTogglePin: (() -> Unit)? = null,
     onRename: ((String) -> Unit)? = null,
     /**
+     * Opens the smart playlist editor for this playlist — set when the target
+     * is one and this account may change it. Its rules are the only way its
+     * tracks change, so the row stands where another playlist's Rename does.
+     */
+    onEditRules: (() -> Unit)? = null,
+    /**
      * Opens the reorder page for one of the account's own playlists — set
      * under the same rule as [onRename], since YouTube refuses to rearrange a
      * playlist the account only saved.
@@ -260,6 +266,9 @@ fun BrowseActionsMenu(
                     stringResource(if (isPinned) R.string.unpin else R.string.pin),
                     onClick = it,
                 )
+            }
+            onEditRules?.let {
+                ActionRow(SfIcons.Tune, stringResource(R.string.edit_rules), onClick = it)
             }
             if (onRename != null) {
                 ActionRow(SfIcons.Pencil, stringResource(R.string.rename)) {

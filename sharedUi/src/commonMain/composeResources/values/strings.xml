@@ -280,4 +280,9 @@
     <string name="queue_download">Download</string>
     <string name="queue_selection_remove">Remove</string>
     <string name="queue_add_all_to_playlist">Add all to playlist</string>
+
+    <!-- Smart playlists -->
+    <string name="smart_playlist">Smart playlist</string>
+    <string name="new_smart_playlist">New smart playlist</string>
+    <string name="smart_playlist_tagline">Picks its songs by rules</string>
 </resources>

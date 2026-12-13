@@ -778,6 +778,30 @@ val VIDEO_ASPECT: Float get() = if (VideoThumbnails.square) 1f else 16f / 9f
 val VIDEO_CARD_WIDTH: Dp get() = if (VideoThumbnails.square) SHELF_CARD_WIDTH else 248.dp
 
 /**
+ * The mark a smart playlist's card wears: the sparkle in a dark chip, so it
+ * reads over any cover. Nothing else on a card distinguishes one — the name
+ * and the "Smart playlist" line already say it.
+ */
+@Composable
+internal fun SmartBadge(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .padding(8.dp)
+            .size(26.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(Color.Black.copy(alpha = 0.55f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = SpaceMusicIcons.Sparkle,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(15.dp),
+        )
+    }
+}
+
+/**
  * A card that isn't a thing yet — the dashed "New playlist" tile at the head
  * of the Library's playlist row, sized to sit in line with the covers beside
  * it rather than as a button bolted above them.
@@ -945,6 +969,7 @@ internal fun ShelfCard(
                         contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.fillMaxSize(),
                     )
+                    if (item.isSmart) SmartBadge(Modifier.align(Alignment.TopEnd))
                     if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
                 }
             }

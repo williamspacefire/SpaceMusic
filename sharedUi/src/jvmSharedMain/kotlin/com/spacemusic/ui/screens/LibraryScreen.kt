@@ -86,6 +86,11 @@ fun LibraryScreen(
     onShelfItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
     /**
+     * Opens the smart playlist editor — null where the catalogue cannot hold
+     * smart playlists at all, which is the only time the tile is missing.
+     */
+    onNewSmartPlaylist: (() -> Unit)? = null,
+    /**
      * A shelf's "Show all" — every shelf's row here stops at five cards (see
      * [LibraryGridShelf]), so this is the only way to reach whatever didn't
      * fit.
@@ -173,6 +178,7 @@ fun LibraryScreen(
                                 onItemClick = onShelfItemClick,
                                 onItemLongPress = onShelfItemLongPress,
                                 onNewPlaylist = onNewPlaylist,
+                                onNewSmartPlaylist = onNewSmartPlaylist,
                                 onShowAll = { onShowAll(emptyPlaylists) },
                             )
                         }
@@ -186,6 +192,7 @@ fun LibraryScreen(
                                     onItemClick = onShelfItemClick,
                                     onItemLongPress = onShelfItemLongPress,
                                     onNewPlaylist = onNewPlaylist,
+                                    onNewSmartPlaylist = onNewSmartPlaylist,
                                     onShowAll = { onShowAll(pinnedFirst) },
                                     pinnedPlaylists = pinnedPlaylists,
                                 )
@@ -284,6 +291,7 @@ private fun PlaylistShelf(
     onItemClick: (ShelfItem) -> Unit,
     onItemLongPress: (ShelfItem) -> Unit,
     onNewPlaylist: () -> Unit,
+    onNewSmartPlaylist: (() -> Unit)?,
     onShowAll: () -> Unit,
     pinnedPlaylists: List<String> = emptyList(),
 ) {
@@ -295,6 +303,14 @@ private fun PlaylistShelf(
                 subtitle = stringResource(Res.string.saved_to_your_server),
                 onClick = onNewPlaylist,
             )
+            onNewSmartPlaylist?.let { open ->
+                NewShelfCard(
+                    icon = SpaceMusicIcons.Sparkle,
+                    label = stringResource(Res.string.new_smart_playlist),
+                    subtitle = stringResource(Res.string.smart_playlist_tagline),
+                    onClick = open,
+                )
+            }
         }
     }
 
@@ -392,6 +408,7 @@ fun LibraryGridPage(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     onNewPlaylist: (() -> Unit)? = null,
+    onNewSmartPlaylist: (() -> Unit)? = null,
 ) {
     // Re-read live rather than trusting [shelf] to already be sorted: this page
     // is opened from a snapshot (see `AppRoute.LibraryShowAll`), and a
@@ -420,6 +437,17 @@ fun LibraryGridPage(
                         label = stringResource(Res.string.new_playlist),
                         subtitle = stringResource(Res.string.saved_to_your_server),
                         onClick = onNewPlaylist,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+            onNewSmartPlaylist?.let { open ->
+                item(key = "leading-smart") {
+                    NewShelfCard(
+                        icon = SpaceMusicIcons.Sparkle,
+                        label = stringResource(Res.string.new_smart_playlist),
+                        subtitle = stringResource(Res.string.smart_playlist_tagline),
+                        onClick = open,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

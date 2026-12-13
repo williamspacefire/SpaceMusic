@@ -115,6 +115,9 @@ fun PlaylistPickerSheet(
     headerTitle: String? = null,
     songs: List<Song> = emptyList(),
 ) {
+    // A smart playlist's tracks are its rules' answer: there is nothing to
+    // add a track to, so it is not an offer the sheet makes.
+    val addable = remember(playlists) { playlists.filterNot { it.smart } }
     var creating by remember { mutableStateOf(startCreating) }
     // By id rather than by value: the list is re-fetched under an open sheet,
     // and a refreshed row must stay ticked.
@@ -183,7 +186,7 @@ fun PlaylistPickerSheet(
                         pluralStringResource(R.plurals.add_to_playlists_count, selected.size, selected.size)
                     },
                     confirmEnabled = selected.isNotEmpty(),
-                    onConfirm = { closeAfter { onAdd(playlists.filter { it.playlistId in selected }) } },
+                    onConfirm = { closeAfter { onAdd(addable.filter { it.playlistId in selected }) } },
                 )
                 if (songs.isNotEmpty()) {
                     Text(
@@ -212,7 +215,7 @@ fun PlaylistPickerSheet(
                     // Only while there is nothing to show: re-fetching under a
                     // list that is already up would replace it with a spinner
                     // for no gain.
-                    loading && playlists.isEmpty() -> Box(
+                    loading && addable.isEmpty() -> Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(120.dp),
@@ -224,7 +227,7 @@ fun PlaylistPickerSheet(
                         )
                     }
 
-                    playlists.isEmpty() -> Text(
+                    addable.isEmpty() -> Text(
                         text = stringResource(R.string.no_playlists_yet),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -233,7 +236,7 @@ fun PlaylistPickerSheet(
 
                     else -> {
                         PlaylistSearchField(query = query, onQueryChange = { query = it })
-                        val shown = remember(playlists, query) { filterPlaylists(playlists, query) { it.title } }
+                        val shown = remember(addable, query) { filterPlaylists(addable, query) { it.title } }
                         if (shown.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.no_playlists_match, query.trim()),

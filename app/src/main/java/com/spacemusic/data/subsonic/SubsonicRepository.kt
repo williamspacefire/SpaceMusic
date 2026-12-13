@@ -12,6 +12,7 @@ import com.spacemusic.data.subsonic.SubsonicAlbum
 import com.spacemusic.data.subsonic.SubsonicGenre
 import com.spacemusic.data.subsonic.SubsonicArtistIndex
 import com.spacemusic.data.subsonic.SubsonicPlaylist
+import com.spacemusic.data.smartplaylist.SmartPlaylists
 import com.spacemusic.data.subsonic.SubsonicSong
 import com.spacemusic.data.model.BrowseType
 import com.spacemusic.data.model.DetailPage
@@ -531,8 +532,29 @@ object SubsonicRepository {
                 subtitle = playlistSubtitle(playlist),
                 thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
                 browseIdOverride = playlistBrowseId(playlist.id),
+                smart = SmartPlaylists.isOnServer(playlist.id),
+            )
+        } + localUserPlaylists()
+
+    /**
+     * The smart playlists kept on this device, as the picker's list reads them
+     * — after the server's, since to every menu that renames, deletes or
+     * opens one they are the same kind of thing.
+     */
+    private fun localUserPlaylists(): List<UserPlaylist> =
+        SmartPlaylists.local.value.map { playlist ->
+            UserPlaylist(
+                playlistId = playlist.id,
+                title = playlist.name,
+                subtitle = "Smart playlist",
+                thumbnailUrl = null,
+                browseIdOverride = playlist.browseId,
+                smart = true,
             )
         }
+
+    /** "7 songs", "1 song" — the count a playlist card and row are subtitled with. */
+    private fun songsLabel(count: Int): String = "$count ${if (count == 1) "song" else "songs"}"
 
     /** The tracks of one of the server's playlists, as rows that play. */
     suspend fun serverPlaylistSongs(playlistId: String): List<Song> {
@@ -757,16 +779,55 @@ object SubsonicRepository {
     }
 
     private fun playlistShelf(subsonic: SubsonicClient, list: List<SubsonicPlaylist>): HomeShelf? {
-        val items = list.map { playlist ->
+        val items = list.map { playlist -> playlistCard(playlist, subsonic) }
+        return HomeShelf(title = LibraryPage.PLAYLISTS_SHELF, items = items).takeIf { items.isNotEmpty() }
+    }
+
+    /**
+     * The Library's Playlists shelf: the server's playlists, then the smart
+     * ones this device keeps — the two read as one list, because to whoever
+     * is browsing them they are.
+     */
+    private suspend fun libraryPlaylistShelf(subsonic: SubsonicClient, server: List<ShelfItem>): HomeShelf? {
+        val items = server + localSmartCards(subsonic)
+        return HomeShelf(title = LibraryPage.PLAYLISTS_SHELF, items = items).takeIf { items.isNotEmpty() }
+    }
+
+    /**
+     * A server playlist as a card, wherever one is listed — the Library and
+     * Home shelves, the artist page's Playlists row. One builder for them
+     * all, so a card says the same thing wherever it is drawn, including
+     * that a smart playlist is one: the card then wears the mark beside its
+     * name, and no menu offers to add a track to it.
+     */
+    private fun playlistCard(playlist: SubsonicPlaylist, subsonic: SubsonicClient) = ShelfItem(
+        title = playlist.name,
+        subtitle = playlistSubtitle(playlist),
+        thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
+        videoId = null,
+        browseId = playlistBrowseId(playlist.id),
+        isSmart = SmartPlaylists.isOnServer(playlist.id),
+    )
+
+    /**
+     * The smart playlists kept on this device, as cards for the Library's
+     * Playlists shelf — beside the server's, since to the listener they are
+     * the same kind of thing. Each is worked out to be counted, and wears
+     * the cover of its first track, a playlist having no art of its own.
+     */
+    private suspend fun localSmartCards(subsonic: SubsonicClient): List<ShelfItem> {
+        SmartPlaylists.ensureLoaded()
+        return SmartPlaylists.local.value.map { playlist ->
+            val songs = SmartPlaylists.songsOf(playlist)
             ShelfItem(
                 title = playlist.name,
-                subtitle = playlistSubtitle(playlist),
-                thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
+                subtitle = "Smart playlist · ${songsLabel(songs.size)}",
+                thumbnailUrl = songs.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it) },
                 videoId = null,
-                browseId = playlistBrowseId(playlist.id),
+                browseId = playlist.browseId,
+                isSmart = true,
             )
         }
-        return HomeShelf(title = LibraryPage.PLAYLISTS_SHELF, items = items).takeIf { items.isNotEmpty() }
     }
 
     /** The artists behind the albums played lately and most, each once. */
@@ -905,7 +966,11 @@ object SubsonicRepository {
      * router can tell which backend to ask without a second field.
      */
     suspend fun detailPage(browseId: String): Result<DetailPage> {
-        val remote = detailPageRemote(browseId).also { serverOnline.value = it.isSuccess }
+        val remote = detailPageRemote(browseId).also {
+            // A page worked out on this device says nothing about the server,
+            // so it must not un-grey the rows around it.
+            if (!browseId.startsWith(LOCAL_SMART_PREFIX)) serverOnline.value = it.isSuccess
+        }
         if (remote.isSuccess) return remote
         // Offline, or the page failed: the cache answers for what it holds.
         return detailPageFromCache(browseId)?.let { Result.success(it) } ?: remote
@@ -1012,6 +1077,7 @@ object SubsonicRepository {
         when {
             browseId.startsWith(ALBUM_PREFIX) -> albumPage(subsonic, key, browseId)
             browseId.startsWith(PLAYLIST_PREFIX) -> playlistPage(subsonic, key, browseId)
+            browseId.startsWith(LOCAL_SMART_PREFIX) -> localSmartPage(subsonic, key, browseId)
             browseId.startsWith(ARTIST_PREFIX) -> artistPage(subsonic, key, browseId)
             // The artist page's Liked songs wears the artist's own cover, not
             // the first track's sleeve the generic mix page would reach for.
@@ -1075,16 +1141,41 @@ object SubsonicRepository {
     ): DetailPage {
         val playlist = subsonic.playlist(browseId.removePrefix(PLAYLIST_PREFIX))
             ?: throw NoSuchElementException("playlist not found")
+        // The server evaluates a smart playlist's rules on the way to this
+        // answer — the list is whatever its rules hold right now. Its line
+        // under the title names what it is rather than counting: the header
+        // counts the tracks itself.
+        val smart = SmartPlaylists.isOnServer(playlist.id)
         return DetailPage(
             browseId = browseId,
             title = playlist.name,
-            subtitle = playlistSubtitle(playlist),
+            subtitle = if (smart) "Smart playlist" else playlistSubtitle(playlist),
             thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
             songs = UiState.Success(
                 playlist.entry.map { row -> SubsonicSongs.songOf(row, key, subsonic) },
             ),
             type = BrowseType.PLAYLIST,
             description = playlist.comment,
+        )
+    }
+
+    /**
+     * A smart playlist kept on this device: its tracks are the synced library
+     * run through its rules, here and now. No server is asked, which is the
+     * point of it — the one behind it has no rules of its own.
+     */
+    private suspend fun localSmartPage(subsonic: SubsonicClient, key: String, browseId: String): DetailPage {
+        SmartPlaylists.ensureLoaded()
+        val playlist = SmartPlaylists.localOf(browseId) ?: throw NoSuchElementException("no such smart playlist")
+        val rows = SmartPlaylists.songsOf(playlist)
+        return DetailPage(
+            browseId = browseId,
+            title = playlist.name,
+            subtitle = "Smart playlist",
+            thumbnailUrl = rows.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+            songs = UiState.Success(rows.map { row -> SubsonicSongs.songOf(row, key, subsonic) }),
+            type = BrowseType.PLAYLIST,
+            description = playlist.comment.ifBlank { null },
         )
     }
 
@@ -1268,13 +1359,7 @@ object SubsonicRepository {
                     HomeShelf(
                         title = "Playlists",
                         items = onPlaylists.map { playlist ->
-                            ShelfItem(
-                                title = playlist.name,
-                                subtitle = playlistSubtitle(playlist),
-                                thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
-                                videoId = null,
-                                browseId = playlistBrowseId(playlist.id),
-                            )
+                            playlistCard(playlist, subsonic)
                         },
                     ),
                 )
@@ -1758,13 +1843,7 @@ object SubsonicRepository {
                 HomeShelf(
                     title = "Favorite playlists",
                     items = favourites.map { playlist ->
-                        ShelfItem(
-                            title = playlist.name,
-                            subtitle = playlistSubtitle(playlist),
-                            thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
-                            videoId = null,
-                            browseId = playlistBrowseId(playlist.id),
-                        )
+                        playlistCard(playlist, subsonic)
                     },
                 )
             }
@@ -1775,20 +1854,7 @@ object SubsonicRepository {
         val subsonic = client() ?: return null
         val key = serverKey(subsonic)
         val shelves = listOfNotNull(
-            SubsonicLibraryCache.cachedPlaylists().takeIf { it.isNotEmpty() }?.let { playlists ->
-                HomeShelf(
-                    title = "Playlists",
-                    items = playlists.map { playlist ->
-                        ShelfItem(
-                            title = playlist.name,
-                            subtitle = playlistSubtitle(playlist),
-                            thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
-                            videoId = null,
-                            browseId = playlistBrowseId(playlist.id),
-                        )
-                    },
-                )
-            },
+            libraryPlaylistShelf(subsonic, SubsonicLibraryCache.cachedPlaylists().map { playlistCard(it, subsonic) }),
             SubsonicLibraryCache.cachedStarredArtists().takeIf { it.isNotEmpty() }?.let { favourites ->
                 HomeShelf(
                     title = "Favorite artists",
@@ -1841,22 +1907,7 @@ object SubsonicRepository {
             )
 
             val shelves = buildList {
-                playlists.await().takeIf { it.isNotEmpty() }?.let { list ->
-                    add(
-                        HomeShelf(
-                            title = "Playlists",
-                            items = list.map { playlist ->
-                                ShelfItem(
-                                    title = playlist.name,
-                                    subtitle = playlistSubtitle(playlist),
-                                    thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it) },
-                                    videoId = null,
-                                    browseId = playlistBrowseId(playlist.id),
-                                )
-                            },
-                        ),
-                    )
-                }
+                libraryPlaylistShelf(subsonic, playlists.await().map { playlistCard(it, subsonic) })?.let(::add)
                 starredArtists.await()
                     .takeIf { it.isNotEmpty() }
                     ?.let { favourites ->
@@ -2889,6 +2940,7 @@ object SubsonicRepository {
     val GENRE_PREFIX = SubsonicSongs.GENRE_PREFIX
     val MOOD_PREFIX = SubsonicSongs.MOOD_PREFIX
     val MIX_PREFIX = SubsonicSongs.MIX_PREFIX
+    val LOCAL_SMART_PREFIX = SubsonicSongs.LOCAL_SMART_PREFIX
 
     fun albumBrowseId(id: String) = SubsonicSongs.albumBrowseId(id)
     fun artistBrowseId(id: String) = SubsonicSongs.artistBrowseId(id)
@@ -2904,6 +2956,7 @@ object SubsonicRepository {
         browseId.startsWith(PLAYLIST_PREFIX) -> browseId.removePrefix(PLAYLIST_PREFIX)
         browseId.startsWith(GENRE_PREFIX) -> browseId.removePrefix(GENRE_PREFIX)
         browseId.startsWith(MOOD_PREFIX) -> browseId.removePrefix(MOOD_PREFIX)
+        browseId.startsWith(LOCAL_SMART_PREFIX) -> browseId.removePrefix(LOCAL_SMART_PREFIX)
         else -> null
     }
 
@@ -3137,13 +3190,22 @@ object SubsonicRepository {
             ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }.getOrNull()
 
+    /**
+     * A playlist's line under its name: its count and its owner, and that it
+     * is a smart one. Asked of `SmartPlaylists` rather than carried on the
+     * row — the Subsonic API has no way to say a playlist is smart, so the
+     * server's own list is the only place that knows.
+     */
+    private fun playlistSubtitle(songCount: Int, owner: String?, id: String): String =
+        (if (SmartPlaylists.isOnServer(id)) "Smart playlist · " else "") +
+            songsLabel(songCount) +
+            owner?.let { " · $it" }.orEmpty()
+
     private fun playlistSubtitle(playlist: SubsonicPlaylist): String =
-        "${playlist.songCount} ${if (playlist.songCount == 1) "song" else "songs"}" +
-            playlist.owner?.let { " · $it" }.orEmpty()
+        playlistSubtitle(playlist.songCount, playlist.owner, playlist.id)
 
     private fun playlistSubtitle(playlist: SubsonicPlaylistWithInfo): String =
-        "${playlist.songCount} ${if (playlist.songCount == 1) "song" else "songs"}" +
-            playlist.owner?.let { " · $it" }.orEmpty()
+        playlistSubtitle(playlist.songCount, playlist.owner, playlist.id)
 
     /** Cover art big enough for a page header. */
     private const val HEADER_ART = 600

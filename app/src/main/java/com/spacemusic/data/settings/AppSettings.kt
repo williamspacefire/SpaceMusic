@@ -243,6 +243,43 @@ object AppSettings {
         prefs.edit().putStringSet(KEY_FAVORITE_PLAYLISTS, next).apply()
     }
 
+    // ── Smart playlists ─────────────────────────────────────────────────
+
+    /**
+     * Navidrome's own-API session for a server — the token its `/api` calls
+     * ride on, see `NavidromeClient`. A credential like the password it is
+     * minted from, so it lives in the encrypted store and never in a backup.
+     */
+    fun nativeSession(serverId: String): String? = authStore.settingSecret("navidrome_session_$serverId")
+
+    fun setNativeSession(serverId: String, token: String?) =
+        authStore.setSettingSecret("navidrome_session_$serverId", token)
+
+    /**
+     * Who that session is for — the account's id and whether it is an admin —
+     * as the last sign-in answered. A cold start reuses the stored session
+     * without signing in, and who owns what is decided by these.
+     */
+    fun nativeAccount(serverId: String): Pair<String, Boolean>? =
+        prefs.getString("native_account_$serverId", null)?.split('|')?.takeIf { it.size == 2 }
+            ?.let { it[0] to (it[1] == "1") }
+
+    fun setNativeAccount(serverId: String, userId: String, isAdmin: Boolean) {
+        prefs.edit().putString("native_account_$serverId", "$userId|${if (isAdmin) 1 else 0}").apply()
+    }
+
+    /**
+     * Whether a server has the API smart playlists need — null until it has
+     * answered once. Kept so the Library can offer them the right way before
+     * the server has been asked again this launch; see `SmartPlaylists`.
+     */
+    fun smartPlaylistsOnServer(serverId: String): Boolean? =
+        prefs.getString("smart_playlists_server_$serverId", null)?.toBooleanStrictOrNull()
+
+    fun setSmartPlaylistsOnServer(serverId: String, value: Boolean) {
+        prefs.edit().putString("smart_playlists_server_$serverId", value.toString()).apply()
+    }
+
     val audioQualityWifi = MutableStateFlow(AudioQuality.LOSSLESS)
     // Mobile data is rationed, and Medium is the compromise the default
     // build makes for it: best available without the lossless spend.

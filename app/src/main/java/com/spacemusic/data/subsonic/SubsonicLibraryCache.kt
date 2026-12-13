@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.spacemusic.data.model.TopPick
+import com.spacemusic.data.smartplaylist.SmartPlaylistRecord
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
@@ -70,6 +71,8 @@ object SubsonicLibraryCache {
     val starredChanged = MutableStateFlow(0)
     val starredArtistsChanged = MutableStateFlow(0)
     @Volatile private var playlists: List<SubsonicPlaylist> = emptyList()
+    /** The server's smart playlists as its own API last described them — see `SmartPlaylists`. */
+    @Volatile private var smartPlaylists: List<SmartPlaylistRecord> = emptyList()
     private val songsByPlaylist = java.util.concurrent.ConcurrentHashMap<String, List<SubsonicSong>>()
     @Volatile private var genres: List<String> = emptyList()
     @Volatile private var topPicks: List<TopPick> = emptyList()
@@ -88,6 +91,7 @@ object SubsonicLibraryCache {
     private val starredArtistsFile get() = File(folder, "starred-artists.json")
     private val starredAlbumsFile get() = File(folder, "starred-albums.json")
     private val playlistsFile get() = File(folder, "playlists.json")
+    private val smartPlaylistsFile get() = File(folder, "smart-playlists.json")
     private val genresFile get() = File(folder, "genres.json")
     private val topPicksFile get() = File(folder, "top-picks.json")
     private val ytArtistsFile get() = File(folder, "yt-artists.json")
@@ -180,6 +184,12 @@ object SubsonicLibraryCache {
                 }
                 if (mixAnswersFile.exists()) {
                     mixAnswers = json.decodeFromString(ListSerializer(MixAnswer.serializer()), mixAnswersFile.readText())
+                }
+                if (smartPlaylistsFile.exists()) {
+                    smartPlaylists = json.decodeFromString(
+                        ListSerializer(SmartPlaylistRecord.serializer()),
+                        smartPlaylistsFile.readText(),
+                    )
                 }
                 File(folder, "playlists-songs").listFiles().orEmpty().forEach { file ->
                     runCatching {
@@ -364,6 +374,18 @@ object SubsonicLibraryCache {
         lock.withLock {
             playlists = rows
             write(playlistsFile, encode(rows, SubsonicPlaylist.serializer()))
+        }
+    }
+
+    /**
+     * The server's smart playlists as its own API last listed them. The
+     * Subsonic list cannot say which playlists are smart, so without this the
+     * Library would forget it whenever the server can't be asked.
+     */
+    suspend fun storeSmartPlaylists(rows: List<SmartPlaylistRecord>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            smartPlaylists = rows
+            write(smartPlaylistsFile, encode(rows, SmartPlaylistRecord.serializer()))
         }
     }
 
@@ -584,6 +606,7 @@ object SubsonicLibraryCache {
     fun cachedStarredArtists(): List<SubsonicArtist> = starredArtists
     fun cachedStarredAlbums(): List<SubsonicAlbum> = starredAlbums
     fun cachedPlaylists(): List<SubsonicPlaylist> = playlists
+    fun cachedSmartPlaylists(): List<SmartPlaylistRecord> = smartPlaylists
     fun albumById(id: String): SubsonicAlbum? = albums.firstOrNull { it.id == id }
     fun artistById(id: String): SubsonicArtist? = artists.firstOrNull { it.id == id }
     fun albumsOfArtist(artistId: String): List<SubsonicAlbum> = albums.filter { it.artistId == artistId }

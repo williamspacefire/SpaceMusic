@@ -187,6 +187,7 @@ import com.spacemusic.ui.screens.LibraryReplayEntry
 import com.spacemusic.ui.screens.libraryDeviceItems
 import com.spacemusic.ui.screens.SPOTIFY_BROWSE_ID
 import com.spacemusic.ui.screens.libraryLinks
+import com.spacemusic.ui.screens.SmartPlaylistEditorScreen
 import com.spacemusic.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.spacemusic.ui.screens.ListenTogetherScreen
 import com.spacemusic.ui.screens.PartyServerEditor
@@ -1001,6 +1002,9 @@ private fun SpaceMusicApp(
     }
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playlistsLoading by viewModel.playlistsLoading.collectAsStateWithLifecycle()
+    // Which playlists are smart, and whether this account may edit each —
+    // the browse menu's Edit rules and its rename/delete gating read this.
+    val smartInfo by viewModel.smartInfo.collectAsStateWithLifecycle()
 
     // The Downloads page is a snapshot of the folder, taken when it was opened.
     // Saving a track or deleting one while it is on screen changes what belongs
@@ -2800,6 +2804,11 @@ private fun SpaceMusicApp(
                                     } else {
                                         null
                                     },
+                                    onNewSmartPlaylist = if (shelf.title == LibraryPage.PLAYLISTS_SHELF) {
+                                        { navigator.push(AppRoute.SmartPlaylist()) }
+                                    } else {
+                                        null
+                                    },
                                     contentPadding = listPadding,
                                 )
                             }
@@ -2807,6 +2816,22 @@ private fun SpaceMusicApp(
                             MoodGridPage(
                                 gridState = moodsGridState,
                                 onClick = playMood,
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute is AppRoute.SmartPlaylist) {
+                            SmartPlaylistEditorScreen(
+                                browseId = pageRoute.browseId,
+                                viewModel = viewModel,
+                                onOpen = { id, title ->
+                                    navigator.pop()
+                                    viewModel.openDetail(
+                                        browseId = id,
+                                        title = title,
+                                        subtitle = "",
+                                        thumbnailUrl = null,
+                                        type = BrowseType.PLAYLIST,
+                                    )
+                                },
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute is AppRoute.AiPlaylist) {
@@ -3533,6 +3558,7 @@ private fun SpaceMusicApp(
                                 // nothing; see [onBrowseLongPress].
                                 onShelfItemLongPress = onBrowseLongPress,
                                 onNewPlaylist = { creatingPlaylist = true },
+                                onNewSmartPlaylist = { navigator.push(AppRoute.SmartPlaylist()) },
                                 onShowAll = { shelf -> navigator.push(AppRoute.LibraryShowAll(shelf)) },
                                 replay = {
                                     LibraryReplayEntry(
@@ -3650,6 +3676,9 @@ private fun SpaceMusicApp(
                         is AppRoute.ArtistShelf -> route.shelf.title
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
                         is AppRoute.AiPlaylist -> stringResource(R.string.ai_playlists)
+                        is AppRoute.SmartPlaylist -> stringResource(
+                            if (route.browseId == null) R.string.new_smart_playlist else R.string.edit_smart_playlist,
+                        )
                         AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                         AppRoute.Sources -> stringResource(R.string.sources)
                         AppRoute.ListenTogether -> stringResource(R.string.listen_together)
@@ -4823,7 +4852,13 @@ private fun SpaceMusicApp(
             // lands.
             val playlist = target.browseId
                 ?.let { id -> playlists.firstOrNull { it.browseId == id } }
+            // A smart playlist's page knows which one it is, and whether this
+            // account may change it; its rules are the row the menus open.
+            val smart = smartInfo[target.browseId]
             val remote = target.browseId?.startsWith("local:") == false
+            // The library server's own pages are this server's, not YouTube
+            // Music's — a Share there would name an address that isn't it.
+            val shareable = remote && !SubsonicRepository.isSubsonicBrowseId(target.browseId.orEmpty())
             // Spotify playlists saved on this device ("local:playlist:sp_local_…")
             // carry real YouTube video ids, so they download like a remote
             // playlist — but they have no YouTube Music page, so Share stays
@@ -4926,7 +4961,7 @@ private fun SpaceMusicApp(
                 // and nobody asked for it) and off anything with no real
                 // browse id behind it.
                 onShare = target.browseId
-                    ?.takeIf { remote && (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST) }
+                    ?.takeIf { shareable && (target.type == BrowseType.ALBUM || target.type == BrowseType.PLAYLIST) }
                     ?.let { id ->
                         {
                             val url = if (target.type == BrowseType.PLAYLIST) {
@@ -4959,12 +4994,22 @@ private fun SpaceMusicApp(
                         browseActions = null
                     }
                 },
-                onRename = playlist?.let { p ->
-                    { name: String ->
+                onEditRules = smart?.takeIf { it.editable }?.let {
+                    {
                         browseActions = null
-                        viewModel.renamePlaylist(p, name)
+                        navigator.push(AppRoute.SmartPlaylist(target.browseId))
                     }
-                } ?: offlineEditable?.let { p ->
+                },
+                onRename = playlist
+                    // A smart playlist renames the same way — through its own
+                    // store or the server's API — when this account may.
+                    ?.takeIf { viewModel.mayEditPlaylist(it) }
+                    ?.let { p ->
+                        { name: String ->
+                            browseActions = null
+                            viewModel.renamePlaylist(p, name)
+                        }
+                    } ?: offlineEditable?.let { p ->
                     { name: String ->
                         browseActions = null
                         OfflinePlaylists.rename(p.browseId, name)
@@ -4977,12 +5022,14 @@ private fun SpaceMusicApp(
                         viewModel.retitleDetail(p.browseId, name.trim())
                     }
                 },
-                onDelete = playlist?.let { p ->
-                    {
-                        browseActions = null
-                        viewModel.deletePlaylist(p)
-                    }
-                } ?: offlineEditable?.let { p ->
+                onDelete = playlist
+                    ?.takeIf { viewModel.mayEditPlaylist(it) }
+                    ?.let { p ->
+                        {
+                            browseActions = null
+                            viewModel.deletePlaylist(p)
+                        }
+                    } ?: offlineEditable?.let { p ->
                     {
                         browseActions = null
                         // Its page has nothing left to show; take it away too.

@@ -203,4 +203,9 @@
     <string name="queue_add_all_to_playlist">Adicionar todas à playlist</string>
     <string name="mixes_yours">Seus mixes</string>
     <string name="mixes_none">Ainda não há mixes. Continue ouvindo e o YouTube Music criará alguns para você.</string>
+
+    <!-- Smart playlists -->
+    <string name="smart_playlist">Playlist inteligente</string>
+    <string name="new_smart_playlist">Nova playlist inteligente</string>
+    <string name="smart_playlist_tagline">Escolhe as músicas por regras</string>
 </resources>

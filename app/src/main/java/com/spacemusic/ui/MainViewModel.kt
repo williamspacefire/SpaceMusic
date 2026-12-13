@@ -11,6 +11,9 @@ import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRecents
 import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.subsonic.SubsonicSync
+import com.spacemusic.data.navidrome.PlaylistPatch
+import com.spacemusic.data.smartplaylist.SmartPlaylists
+import com.spacemusic.data.smartplaylist.SmartRules
 import com.spacemusic.data.model.TopPick
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -753,6 +756,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val cached = SubsonicRepository.serverPlaylistsCached()
                 if (cached.isNotEmpty()) _playlists.value = cached
             }
+            // Which of the server's playlists are smart, the Subsonic list
+            // can't say — only the server's own API can, so it is asked first
+            // and its answer is what the list below is read through.
+            runCatching { SmartPlaylists.detect() }
+            if (SmartPlaylists.onServer.value == true) runCatching { SmartPlaylists.refresh() }
             val server = SubsonicRepository.serverPlaylists()
             _playlists.value = server
             _playlistsLoading.value = false
@@ -1044,7 +1052,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val name = title.trim()
         if (name.isBlank() || name == playlist.title) return
         viewModelScope.launch {
-            if (SubsonicRepository.serverPlaylistRename(playlist.playlistId, name)) {
+            val local = SmartPlaylists.localOf(playlist.browseId)
+            val renamed = when {
+                // A smart playlist's name lives where its rules do: on this
+                // device, or on the server's own API.
+                local != null -> SmartPlaylists.updateLocal(local.id, name, local.comment, null) != null
+                playlist.smart && SmartPlaylists.isOnServer(playlist.playlistId) -> runCatching {
+                    SmartPlaylists.updateOnServer(playlist.playlistId, PlaylistPatch.empty().name(name))
+                }.isSuccess
+
+                else -> SubsonicRepository.serverPlaylistRename(playlist.playlistId, name)
+            }
+            if (renamed) {
                 setPlaylistTitle(playlist, name)
                 libraryStale = true
             }
@@ -1053,7 +1072,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deletePlaylist(playlist: UserPlaylist) {
         viewModelScope.launch {
-            if (SubsonicRepository.serverPlaylistDelete(playlist.playlistId)) {
+            val deleted = when {
+                SmartPlaylists.localOf(playlist.browseId) != null ->
+                    SmartPlaylists.deleteLocal(playlist.playlistId)
+
+                playlist.smart && SmartPlaylists.isOnServer(playlist.playlistId) -> runCatching {
+                    SmartPlaylists.deleteOnServer(playlist.playlistId)
+                }.isSuccess
+
+                else -> SubsonicRepository.serverPlaylistDelete(playlist.playlistId)
+            }
+            if (deleted) {
                 _playlists.value = _playlists.value
                     .filterNot { it.playlistId == playlist.playlistId }
                 // The card in the library tab, which is the surface the
@@ -1081,8 +1110,193 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun editablePlaylist(browseId: String?): UserPlaylist? {
         if (browseId == null || !SubsonicRepository.isSubsonicBrowseId(browseId)) return null
-        return _playlists.value.firstOrNull { it.browseId == browseId }
+        // A smart playlist's tracks are its rules' answer: there is no row
+        // to take out, and the server refuses the attempt.
+        return _playlists.value.firstOrNull { it.browseId == browseId }?.takeUnless { it.smart }
     }
+
+    /**
+     * Whether the account's menus may offer to rename and delete a playlist.
+     * Every ordinary playlist is; a smart one only for its owner or an admin,
+     * as the server decides it — and always one kept on this device.
+     */
+    fun mayEditPlaylist(playlist: UserPlaylist): Boolean =
+        !playlist.smart || (smartInfo.value[playlist.browseId]?.editable ?: false)
+
+    // ── Smart playlists ─────────────────────────────────────────────────
+
+    /** What an open smart playlist's page and menus need to know about it. */
+    data class SmartInfo(
+        /** The server holds it; false for one kept on this device. */
+        val onServer: Boolean,
+        /** Its rules — null when the stored ones couldn't be read. */
+        val rules: SmartRules?,
+        /** Whether this account may change it: always one of the device's own, the server's for its owner or an admin. */
+        val editable: Boolean,
+    )
+
+    /** Every smart playlist by browse id — a page's summary and a menu's "Edit rules" read this. */
+    val smartInfo: StateFlow<Map<String, SmartInfo>> =
+        combine(SmartPlaylists.server, SmartPlaylists.local) { server, local ->
+            server.values.associate { info ->
+                SubsonicRepository.playlistBrowseId(info.id) to SmartInfo(true, info.rules, info.editable)
+            } + local.associate { playlist ->
+                playlist.browseId to SmartInfo(false, SmartRules.parse(playlist.rules), true)
+            }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /** A smart playlist as the editor opens it: a blank one, or one that exists. */
+    data class SmartDraft(
+        /** Null for a playlist that doesn't exist yet. */
+        val browseId: String?,
+        val onServer: Boolean,
+        val name: String,
+        val comment: String,
+        val public: Boolean,
+        val rules: SmartRules,
+        val editable: Boolean,
+        /** The stored rules couldn't be read — the editor shows that and saves nothing over them. */
+        val unreadable: Boolean = false,
+    )
+
+    /**
+     * What the editor starts from. Asks the server first whether it holds
+     * smart playlists itself, since that is what decides where a new one is
+     * saved.
+     */
+    suspend fun smartDraft(browseId: String?): SmartDraft {
+        val onServer = SmartPlaylists.detect()
+        SmartPlaylists.ensureLoaded()
+        if (browseId == null) return SmartDraft(null, onServer, "", "", false, SmartRules.empty(), true)
+        SmartPlaylists.localOf(browseId)?.let { local ->
+            return SmartDraft(
+                browseId = browseId,
+                onServer = false,
+                name = local.name,
+                comment = local.comment,
+                public = false,
+                rules = SmartRules.parse(local.rules) ?: SmartRules.empty(),
+                editable = true,
+                unreadable = SmartRules.parse(local.rules) == null,
+            )
+        }
+        val info = SmartPlaylists.onServerOf(SubsonicRepository.entityOf(browseId).orEmpty())
+        return SmartDraft(
+            browseId = browseId,
+            onServer = true,
+            name = info?.record?.name.orEmpty(),
+            comment = info?.record?.comment.orEmpty(),
+            public = info?.record?.public == true,
+            rules = info?.rules ?: SmartRules.empty(),
+            editable = info?.editable == true,
+            unreadable = info == null || info.rules == null,
+        )
+    }
+
+    /**
+     * Saves what the editor holds — a playlist made or remade, on the server
+     * or on this device, wherever [draft] says it lives — and restates it
+     * everywhere it is drawn. Answers its page's browse id, or the failure.
+     */
+    fun saveSmartPlaylist(
+        draft: SmartDraft,
+        name: String,
+        comment: String,
+        public: Boolean,
+        rules: SmartRules,
+        onDone: (Result<String>) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val saved = runCatching {
+                val title = name.trim()
+                val id = draft.browseId
+                val playlistId = id?.let { SubsonicRepository.entityOf(it).orEmpty() }
+                when {
+                    draft.onServer && id == null ->
+                        SmartPlaylists.createOnServer(title, comment, public, rules).id
+                            .let(SubsonicRepository::playlistBrowseId)
+                            .also { publishSmartCard(it, title) }
+
+                    draft.onServer ->
+                        SmartPlaylists.updateOnServer(
+                            playlistId.orEmpty(),
+                            PlaylistPatch.empty().name(title).comment(comment).public(public).rules(rules.toJson()),
+                        ).also { publishSmartCard(id.orEmpty(), title) }.id.let(SubsonicRepository::playlistBrowseId)
+
+                    id == null ->
+                        SmartPlaylists.createLocal(title, comment, rules).browseId
+                            .also { publishSmartCard(it, title) }
+
+                    else ->
+                        checkNotNull(SmartPlaylists.updateLocal(playlistId.orEmpty(), title, comment, rules)).browseId
+                            .also { publishSmartCard(it, title) }
+                }
+            }
+            saved.onSuccess { browseId ->
+                // The rules are what decide the tracks: a page already open
+                // is showing the old answer.
+                refreshDetail(browseId)
+            }
+            onDone(saved)
+        }
+    }
+
+    /** Puts a smart playlist on every list it belongs to, newest first — the picker's and the Library's shelf. */
+    private fun publishSmartCard(browseId: String, title: String) {
+        _playlists.value = listOf(
+            UserPlaylist(
+                playlistId = SubsonicRepository.entityOf(browseId).orEmpty(),
+                title = title,
+                subtitle = "",
+                thumbnailUrl = null,
+                browseIdOverride = browseId,
+                smart = true,
+            ),
+        ) + _playlists.value.filterNot { it.browseId == browseId }
+        editPlaylistShelf { items ->
+            listOf(
+                ShelfItem(
+                    title = title,
+                    subtitle = "Smart playlist",
+                    thumbnailUrl = null,
+                    videoId = null,
+                    browseId = browseId,
+                    isSmart = true,
+                ),
+            ) + items.filterNot { it.browseId == browseId }
+        }
+        libraryStale = true
+    }
+
+    /**
+     * Reads an open page again, leaving it as it is if the server can't be
+     * asked. For a smart playlist after its rules are saved — and for a
+     * device's own one, which is reworked out against the library each time.
+     */
+    fun refreshDetail(browseId: String) {
+        if (_detailStack.value.none { it.browseId == browseId }) return
+        viewModelScope.launch {
+            val page = SubsonicRepository.detailPage(browseId).getOrNull() ?: return@launch
+            _detailStack.value = _detailStack.value.map { existing ->
+                if (existing.browseId == browseId) page.mergedInto(existing) else existing
+            }
+        }
+    }
+
+    /** The server's page merged into the one on the stack: what it doesn't answer for stays. */
+    private fun DetailPage.mergedInto(existing: DetailPage): DetailPage = existing.copy(
+        songs = songs,
+        sections = sections,
+        // The server answer's latest-release card replaces the cache's, as
+        // its shelves just did.
+        topRelease = topRelease ?: existing.topRelease,
+        thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl,
+        title = title.ifBlank { existing.title },
+        subtitle = subtitle.ifBlank { existing.subtitle },
+        description = description,
+        monthlyListenerCount = monthlyListenerCount,
+        subscriberCountText = subscriberCountText,
+    )
 
     /**
      * Whether the library needs re-fetching. Set by every write above and
@@ -1124,6 +1338,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             SourceRegistry.configs.first { it.isNotEmpty() }
             if (libraryCatalogue()) {
                 loadLibrary()
+                // …and whether the server holds smart playlists itself, asked
+                // now so the Library has the answer by the time it is opened.
+                runCatching { SmartPlaylists.detect() }
             }
         }
         // The library's own plays, noted by the player: same staleness,
@@ -2216,23 +2433,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             _detailStack.value = _detailStack.value.map { existing ->
-                if (existing.browseId == browseId) {
-                    existing.copy(
-                        songs = page.songs,
-                        sections = page.sections,
-                        // The server answer's latest-release card replaces the
-                        // cache's, as its shelves just did.
-                        topRelease = page.topRelease ?: existing.topRelease,
-                        thumbnailUrl = page.thumbnailUrl ?: existing.thumbnailUrl,
-                        title = page.title.ifBlank { existing.title },
-                        subtitle = page.subtitle.ifBlank { existing.subtitle },
-                        description = page.description,
-                        monthlyListenerCount = page.monthlyListenerCount,
-                        subscriberCountText = page.subscriberCountText,
-                    )
-                } else {
-                    existing
-                }
+                if (existing.browseId == browseId) page.mergedInto(existing) else existing
             }
         }
     }

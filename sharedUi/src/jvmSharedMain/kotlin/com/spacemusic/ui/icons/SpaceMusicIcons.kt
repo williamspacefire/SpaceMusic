@@ -548,6 +548,56 @@ object SpaceMusicIcons {
     }
 
     /**
+     * A four-pointed sparkle — the mark a smart playlist wears: one whose
+     * tracks are chosen by rules rather than added by hand. Drawn filled, so
+     * it reads at the badge size it is shown at.
+     */
+    val Sparkle: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_sparkle",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                fill = stroke,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // The large sparkle, then the small one at its shoulder.
+                moveTo(11.15f, 2.6f)
+                curveTo(11.31f, 2.15f, 11.94f, 2.15f, 12.1f, 2.6f)
+                lineTo(13.36f, 7.02f)
+                curveTo(14.66f, 8.32f, 16.42f, 9.58f, 17.72f, 9.96f)
+                lineTo(21.14f, 10.83f)
+                curveTo(21.59f, 10.94f, 21.59f, 11.56f, 21.14f, 11.68f)
+                lineTo(17.72f, 12.55f)
+                curveTo(16.42f, 12.93f, 14.66f, 14.19f, 13.36f, 15.49f)
+                lineTo(12.1f, 19.91f)
+                curveTo(11.98f, 20.36f, 11.36f, 20.36f, 11.25f, 19.91f)
+                lineTo(9.98f, 15.49f)
+                curveTo(8.68f, 14.19f, 6.92f, 12.93f, 5.62f, 12.55f)
+                lineTo(2.2f, 11.68f)
+                curveTo(1.75f, 11.56f, 1.75f, 10.94f, 2.2f, 10.83f)
+                lineTo(5.62f, 9.96f)
+                curveTo(6.92f, 9.58f, 8.68f, 8.32f, 9.98f, 7.02f)
+                close()
+                moveTo(19.05f, 2.9f)
+                curveTo(19.19f, 2.52f, 19.73f, 2.52f, 19.87f, 2.9f)
+                lineTo(20.31f, 4.12f)
+                lineTo(21.53f, 4.56f)
+                curveTo(21.91f, 4.7f, 21.91f, 5.24f, 21.53f, 5.38f)
+                lineTo(20.31f, 5.82f)
+                lineTo(19.87f, 7.04f)
+                curveTo(19.73f, 7.42f, 19.19f, 7.42f, 19.05f, 7.04f)
+                lineTo(18.61f, 5.82f)
+                lineTo(17.39f, 5.38f)
+                curveTo(17.01f, 5.24f, 17.01f, 4.7f, 17.39f, 4.56f)
+                lineTo(18.61f, 4.12f)
+                close()
+            }
+        }.build()
+    }
+
+    /**
      * A tick — the other half of [Plus]. Saving something to the library swaps
      * one for the other in place, so the two are drawn on the same 14-unit span
      * and at the same weight; a tick sized to its own bounding box would jump.

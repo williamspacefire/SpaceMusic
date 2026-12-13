@@ -480,10 +480,16 @@ data class ShelfItem(
     val videoId: String?,
     val browseId: String?,
     /**
-     * A music-video upload rather than a catalogue track: widescreen art, and a
-     * picture the player can show. Drawn as a 16:9 card, as the web player does.
+     * A music-video upload rather than a catalogue track: widescreen art, and
+     * a picture the player can show. Drawn as a 16:9 card, as the web player does.
      */
     val isVideo: Boolean = false,
+    /**
+     * A smart playlist — one whose tracks are chosen by rules rather than
+     * added by hand. Its card wears the mark, and nothing offers to add a
+     * track to it. Set by whoever builds the card; see `SmartPlaylists`.
+     */
+    val isSmart: Boolean = false,
 )
 
 /**
@@ -794,6 +800,13 @@ data class UserPlaylist(
      * and dedup still speak [playlistId].
      */
     val browseIdOverride: String? = null,
+    /**
+     * A smart playlist: its tracks come from its rules, so there is nothing
+     * to add a song to and no row to take out — the picker leaves it out and
+     * the page's menus offer no such action. The server's and the device's
+     * own alike; see `SmartPlaylists`.
+     */
+    val smart: Boolean = false,
 ) {
     val browseId: String get() = browseIdOverride ?: "VL$playlistId"
 }

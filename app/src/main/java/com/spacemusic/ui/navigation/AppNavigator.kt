@@ -61,6 +61,14 @@ sealed interface AppRoute {
     /** The creator's modes — one AudioMuse feature each. */
     enum class AiPlaylistMode { SONG_PATH, PROMPT, FINGERPRINT }
 
+    /**
+     * The smart playlist editor. [browseId] null opens it blank, to make a
+     * new one; a smart playlist's own page opens it with that playlist's
+     * rules in it. Where the playlist is saved — the server, or this device —
+     * is decided when it opens, by what the server can hold.
+     */
+    data class SmartPlaylist(val browseId: String? = null) : AppRoute
+
     /** One category of Settings, opened from its row on the main Settings page. */
     data class SettingsSection(val category: SettingsCategory) : AppRoute
 

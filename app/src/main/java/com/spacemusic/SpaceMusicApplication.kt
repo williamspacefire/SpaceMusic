@@ -127,6 +127,7 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
             SubsonicScrobbler.init(this)
             ScrobbleHistoryImporter.init(this)
             SubsonicLibraryCache.init(this)
+            com.spacemusic.data.smartplaylist.SmartPlaylists.init(this)
             // The offline library reads itself to memory beside the first
             // frame rather than in front of it: metadata is the fast part
             // and what Home first draws on; the songs follow.
