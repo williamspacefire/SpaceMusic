@@ -120,6 +120,25 @@ object SourceResolver {
     }
 
     /**
+     * [request] as a download puts it to a source of [kind].
+     *
+     * Only the listener's own server hears this differently. `Best` — the High
+     * rung — was written for sources whose best is a 320, and a library server
+     * answers it with the file as stored: High, chosen for its ~8MB a track,
+     * produced the 35MB FLAC that Lossless asks for. So the rung is put to it
+     * as the ceiling it is everywhere else — see [requestForLibrary] — and a
+     * 320 transcode comes back, or the file itself where that is already
+     * thinner. Standard's ceiling and Lossless need no translation, and no
+     * other kind is touched: its `Best` is still its own best.
+     */
+    internal fun forDownloadFrom(kind: SourceKind, request: StreamRequest): StreamRequest =
+        if (kind == SourceKind.SUBSONIC && request == StreamRequest.Best) {
+            requestForLibrary(AudioQuality.HIGH)
+        } else {
+            request
+        }
+
+    /**
      * @param uri a `spacemusic://source?...` URI as built by [SourceRegistry.trackUri].
      * @param held the rendition a library track's cache entry already holds,
      *   when the caller knows of one. Re-opens of a track — a seek, a retry
@@ -261,7 +280,7 @@ object SourceResolver {
             if (source is AddonSource) {
                 source.stream(trackId, request, stereoOnly = mixOf(sourceQuality) == MIX_STEREO)
             } else {
-                source.stream(trackId, request)
+                source.stream(trackId, forDownloadFrom(source.kind, request))
             }
         }?.copy(sourceConfigId = source.configId)
     }
@@ -415,6 +434,11 @@ object SourceResolver {
      * Opus when nothing lossy does: a FLAC from the user's own addon is a better
      * answer to "best audio on offer" than a transcode from somewhere else.
      *
+     * The listener's own server is the one source asked for something else:
+     * put to it as `Best`, that request comes back as the stored file, which
+     * for a library holding FLAC is Lossless under another name. It is asked
+     * for the library's own High rung instead — see [forDownloadFrom].
+     *
      * ### The floor, and why a lossy answer can still lose to YouTube
      *
      * A lossy candidate is only kept if it beats [YOUTUBE_BEST_AAC_KBPS] — the
@@ -517,10 +541,12 @@ object SourceResolver {
                 // say so. Nothing is refused for being more than asked: there
                 // is no cheaper source to fall back to, and [isBetter] ranks a
                 // genuine lossless answer over a lossy one wherever it came
-                // from.
+                // from. The listener's own server is the one asked for the
+                // rung rather than for its best — see [forDownloadFrom].
                 StreamRequest.Best,
                 waitForAll = true,
                 strictLength = strictLength,
+                ask = { source -> forDownloadFrom(source.kind, StreamRequest.Best) },
                 refine = { _, stream -> keep(stream) },
                 timeoutMs = budgetMs,
             )
@@ -675,6 +701,8 @@ object SourceResolver {
         driftSec: Int = UPGRADE_DRIFT_SEC,
         lengthLater: (suspend () -> Int?)? = null,
         checkFileLength: Boolean = false,
+        /** [request] as each source should hear it — every one the same, unless told otherwise. */
+        ask: (MusicSource) -> StreamRequest = { request },
         refine: suspend (MusicSource, SourceStream) -> SourceStream? = { _, stream -> stream },
         timeoutMs: Long? = null,
         accept: (MusicSource, SourceStream) -> Boolean = { _, _ -> true },
@@ -687,7 +715,7 @@ object SourceResolver {
                     source to matchAndStream(
                         source,
                         target,
-                        request,
+                        ask(source),
                         waitForAll,
                         strictLength,
                         requireSharedArtist,

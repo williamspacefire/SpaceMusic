@@ -123,12 +123,12 @@ enum class DownloadQuality(
     /** Whether a source's bit-exact file is worth keeping, or a transcode will do. */
     val keepsLossless: Boolean,
 ) {
-    STANDARD(128, "Standard", "~128 kbps Opus · fits more on the device", "~4 MB", false),
-    HIGH(Int.MAX_VALUE, "High", "Best audio on offer; source quality first", "~8 MB", false),
+    STANDARD(128, "Standard", "~128 kbps AAC · fits more on the device", "~4 MB", false),
+    HIGH(Int.MAX_VALUE, "High", "Up to 320 kbps AAC; source quality first", "~8 MB", false),
     LOSSLESS(
         Int.MAX_VALUE,
         "Lossless",
-        "Bit-exact if a source has it, best Opus if not",
+        "Bit-exact if a source has it, best lossy if not",
         "~35 MB",
         true,
     ),

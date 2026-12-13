@@ -56,6 +56,33 @@ class AudioQualityCeilingTest {
         assertEquals(StreamRequest.Capped(64), SourceResolver.requestForLibrary(AudioQuality.LOW))
     }
 
+    /**
+     * High, put to the listener's server, is the same 320 kbps rung it is when
+     * streamed. Asked for "your best" it came back as the stored file — the
+     * 35MB FLAC that Lossless asks for — because a library server's best is
+     * whatever it holds. No other rung and no other source hears it differently.
+     */
+    @Test
+    fun `a high download asks the listener's server for its 320 rung`() {
+        assertEquals(
+            StreamRequest.Capped(320),
+            SourceResolver.forDownloadFrom(SourceKind.SUBSONIC, StreamRequest.Best),
+        )
+        // Standard's ceiling and Lossless are already the server's own words for it.
+        assertEquals(
+            StreamRequest.Capped(128),
+            SourceResolver.forDownloadFrom(SourceKind.SUBSONIC, StreamRequest.Capped(128)),
+        )
+        assertEquals(
+            StreamRequest.Lossless,
+            SourceResolver.forDownloadFrom(SourceKind.SUBSONIC, StreamRequest.Lossless),
+        )
+        // And every other kind is still asked for its best, whatever that is.
+        SourceKind.entries.filter { it != SourceKind.SUBSONIC }.forEach { kind ->
+            assertEquals(kind.name, StreamRequest.Best, SourceResolver.forDownloadFrom(kind, StreamRequest.Best))
+        }
+    }
+
     @Test
     fun `a lower rung never permits a source a higher one skips`() {
         val rungs = AudioQuality.entries
