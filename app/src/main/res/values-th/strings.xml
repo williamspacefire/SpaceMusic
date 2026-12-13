@@ -1693,4 +1693,7 @@
     <string name="smart_field_filetype">ประเภทไฟล์</string>
     <string name="smart_field_filepath">เส้นทางไฟล์</string>
     <string name="smart_field_size">ขนาดไฟล์</string>
+    <string name="smart_choose_value">เลือกค่า</string>
+    <string name="smart_search_value">ค้นหาค่า</string>
+    <string name="smart_no_matches">ไม่มีรายการที่ตรง</string>
 </resources>

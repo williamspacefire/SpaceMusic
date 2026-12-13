@@ -1688,4 +1688,7 @@
     <string name="smart_field_filetype">文件类型</string>
     <string name="smart_field_filepath">文件路径</string>
     <string name="smart_field_size">文件大小</string>
+    <string name="smart_choose_value">选择值</string>
+    <string name="smart_search_value">搜索值</string>
+    <string name="smart_no_matches">无匹配</string>
 </resources>

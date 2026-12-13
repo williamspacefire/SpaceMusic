@@ -1674,4 +1674,7 @@
     <string name="smart_field_filetype">Dosya türü</string>
     <string name="smart_field_filepath">Dosya yolu</string>
     <string name="smart_field_size">Dosya boyutu</string>
+    <string name="smart_choose_value">Değer seç</string>
+    <string name="smart_search_value">Değer ara</string>
+    <string name="smart_no_matches">Eşleşme yok</string>
 </resources>

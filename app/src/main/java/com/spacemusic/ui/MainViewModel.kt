@@ -14,6 +14,15 @@ import com.spacemusic.data.subsonic.SubsonicSync
 import com.spacemusic.data.navidrome.PlaylistPatch
 import com.spacemusic.data.smartplaylist.SmartPlaylists
 import com.spacemusic.data.smartplaylist.SmartRules
+import com.spacemusic.data.smartplaylist.RuleExpression
+import com.spacemusic.data.smartplaylist.RuleField
+import com.spacemusic.data.smartplaylist.RuleFields
+import com.spacemusic.data.smartplaylist.RuleMatch
+import com.spacemusic.data.smartplaylist.RuleOperator
+import com.spacemusic.data.smartplaylist.RuleValueKind
+import com.spacemusic.data.smartplaylist.SmartRuleTree
+import com.spacemusic.data.smartplaylist.SortKey
+import kotlinx.serialization.json.JsonPrimitive
 import com.spacemusic.data.model.TopPick
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
@@ -1144,6 +1153,267 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 playlist.browseId to SmartInfo(false, SmartRules.parse(playlist.rules), true)
             }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+
+    /**
+     * The smart playlist editor's whole form, held here rather than on the
+     * screen: the field, condition and value windows are composed by the
+     * host, over the page, and they apply their picks through these methods.
+     * A screen-owned form would have made the host's windows blind to it.
+     */
+    data class SmartEditorState(
+        val browseId: String?,
+        val onServer: Boolean,
+        val name: String,
+        val comment: String,
+        val public: Boolean,
+        val root: RuleExpression.Group,
+        val sortKeys: List<SortKey>,
+        val limitCount: String,
+        val limitPercent: String,
+        val offset: String,
+        val refresh: String,
+        val locked: Boolean,
+        val unreadable: Boolean,
+    ) {
+        val editing: Boolean get() = browseId != null
+
+        /** The rules as they stand, as the save sends them. */
+        val rules: SmartRules
+            get() = SmartRules(
+                root = root,
+                sort = sortKeys,
+                limit = limitCount.toIntOrNull() ?: 0,
+                limitPercent = limitPercent.toIntOrNull()?.coerceIn(0, 100) ?: 0,
+                offset = offset.toIntOrNull() ?: 0,
+                refreshDelay = refresh.takeIf { it.isNotBlank() },
+            )
+    }
+
+    private val _smartEditor = MutableStateFlow<SmartEditorState?>(null)
+    val smartEditor: kotlinx.coroutines.flow.StateFlow<SmartEditorState?> = _smartEditor.asStateFlow()
+
+    /** The picker window the editor asked the host for, if any. */
+    private val _smartPicker = MutableStateFlow<com.spacemusic.ui.screens.SmartPickerRequest?>(null)
+    val smartPicker: kotlinx.coroutines.flow.StateFlow<com.spacemusic.ui.screens.SmartPickerRequest?> = _smartPicker.asStateFlow()
+
+    fun requestSmartPicker(request: com.spacemusic.ui.screens.SmartPickerRequest) {
+        _smartPicker.value = request
+    }
+
+    fun dismissSmartPicker() {
+        _smartPicker.value = null
+    }
+
+    /** Opens the editor blank, or on the smart playlist [browseId] names. */
+    fun openSmartEditor(browseId: String?) {
+        viewModelScope.launch {
+            val draft = smartDraft(browseId)
+            _smartEditor.value = SmartEditorState(
+                browseId = draft.browseId,
+                onServer = draft.onServer,
+                name = draft.name,
+                comment = draft.comment,
+                public = draft.public,
+                root = draft.rules.root,
+                sortKeys = draft.rules.sort,
+                limitCount = draft.rules.limit.takeIf { it > 0 }?.toString().orEmpty(),
+                limitPercent = draft.rules.limitPercent.takeIf { it > 0 }?.toString().orEmpty(),
+                offset = draft.rules.offset.takeIf { it > 0 }?.toString().orEmpty(),
+                refresh = draft.rules.refreshDelay.orEmpty(),
+                locked = draft.unreadable || !draft.editable,
+                unreadable = draft.unreadable,
+            )
+        }
+    }
+
+    fun closeSmartEditor() {
+        _smartEditor.value = null
+    }
+
+    private fun updateSmartEditor(transform: (SmartEditorState) -> SmartEditorState) {
+        _smartEditor.value = _smartEditor.value?.let(transform)
+    }
+
+    /** Sets one rule's field; its operator and value start over for the new kind. */
+    fun smartEditorSetField(path: List<Int>?, sortIndex: Int, isSort: Boolean, field: RuleField) = updateSmartEditor { state ->
+        if (isSort) {
+            state.copy(sortKeys = state.sortKeys.toMutableList().also { list ->
+                while (list.size <= sortIndex) list += SmartRules.DEFAULT_SORT
+                list[sortIndex] = SortKey(field.id, descending = list[sortIndex].descending)
+            })
+        } else {
+            path?.let { path ->
+                val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+                val operator = field.operators.firstOrNull { it == current.operator } ?: field.operators.first()
+                state.copy(
+                    root = SmartRuleTree.setAt(
+                        state.root,
+                        path,
+                        current.copy(field = field.id, operator = operator, value = SmartRuleTree.defaultValueFor(operator, field)),
+                    ),
+                )
+            } ?: state
+        }
+    }
+
+    fun smartEditorSetCustomField(path: List<Int>, name: String) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        val field = RuleField.custom(name)
+        state.copy(
+            root = SmartRuleTree.setAt(
+                state.root,
+                path,
+                current.copy(field = field.id, value = SmartRuleTree.defaultValueFor(field.operators.first(), field)),
+            ),
+        )
+    }
+
+    fun smartEditorSetOperator(path: List<Int>, operator: RuleOperator) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        state.copy(
+            root = SmartRuleTree.setAt(
+                state.root,
+                path,
+                current.copy(operator = operator, value = SmartRuleTree.defaultValueFor(operator, RuleFields.of(current.field))),
+            ),
+        )
+    }
+
+    fun smartEditorSetPlaylistReference(path: List<Int>, playlistId: String) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        state.copy(root = SmartRuleTree.setAt(state.root, path, current.copy(field = "id", value = JsonPrimitive(playlistId))))
+    }
+
+    fun smartEditorSetValue(path: List<Int>, text: String) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        state.copy(root = SmartRuleTree.setAt(state.root, path, current.copy(value = JsonPrimitive(text))))
+    }
+
+    fun smartEditorToggleValueFlag(path: List<Int>, flag: Boolean) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        state.copy(root = SmartRuleTree.setAt(state.root, path, current.copy(value = JsonPrimitive(flag))))
+    }
+
+    fun smartEditorTypeValue(path: List<Int>, text: String) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        val field = RuleFields.of(current.field)
+        val filtered = when (field?.kind) {
+            RuleValueKind.NUMBER -> text.filter { c -> c.isDigit() || c == '.' || c == '-' }
+            else -> text
+        }
+        state.copy(root = SmartRuleTree.setAt(state.root, path, current.copy(value = JsonPrimitive(filtered))))
+    }
+
+    fun smartEditorSetRangeBound(path: List<Int>, low: String, high: String) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        state.copy(root = SmartRuleTree.setAt(state.root, path, current.copy(value = SmartRuleTree.rangeValue(low, high))))
+    }
+
+    fun smartEditorSetDays(path: List<Int>, text: String) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        state.copy(root = SmartRuleTree.setAt(state.root, path, current.copy(value = JsonPrimitive(text.filter(Char::isDigit)))))
+    }
+
+    fun smartEditorSetDateText(path: List<Int>, text: String) = updateSmartEditor { state ->
+        val current = SmartRuleTree.at(state.root, path) as? RuleExpression.Condition ?: return@updateSmartEditor state
+        state.copy(root = SmartRuleTree.setAt(state.root, path, current.copy(value = JsonPrimitive(text))))
+    }
+
+    fun smartEditorAddRule() = updateSmartEditor { state ->
+        state.copy(root = state.root.copy(items = state.root.items + SmartRuleTree.defaultCondition()))
+    }
+
+    fun smartEditorAddGroup() = updateSmartEditor { state ->
+        if (SmartRuleTree.depth(state.root) >= 3) state else state.copy(
+            root = state.root.copy(items = state.root.items + RuleExpression.Group(RuleMatch.ANY, listOf(SmartRuleTree.defaultCondition()))),
+        )
+    }
+
+    fun smartEditorRemoveRule(path: List<Int>) = updateSmartEditor { state ->
+        state.copy(root = SmartRuleTree.removeAt(state.root, path))
+    }
+
+    fun smartEditorSetGroup(path: List<Int>, group: RuleExpression.Group) = updateSmartEditor { state ->
+        state.copy(root = SmartRuleTree.setAt(state.root, path, group))
+    }
+
+    fun smartEditorSetMatch(any: Boolean) = updateSmartEditor { state ->
+        state.copy(root = state.root.copy(match = if (any) RuleMatch.ANY else RuleMatch.ALL))
+    }
+
+    fun smartEditorSetSortDirection(index: Int, descending: Boolean) = updateSmartEditor { state ->
+        state.copy(sortKeys = state.sortKeys.toMutableList().also { it[index] = state.sortKeys[index].copy(descending = descending) })
+    }
+
+    fun smartEditorRemoveSort(index: Int) = updateSmartEditor { state ->
+        state.copy(sortKeys = state.sortKeys.filterIndexed { i, _ -> i != index })
+    }
+
+    fun smartEditorSetName(value: String) = updateSmartEditor { it.copy(name = value) }
+    fun smartEditorSetComment(value: String) = updateSmartEditor { it.copy(comment = value) }
+    fun smartEditorSetPublic(value: Boolean) = updateSmartEditor { it.copy(public = value) }
+    fun smartEditorSetLimitCount(value: String) = updateSmartEditor { it.copy(limitCount = value.filter(Char::isDigit), limitPercent = "") }
+    fun smartEditorSetLimitPercent(value: String) = updateSmartEditor { it.copy(limitPercent = value.filter(Char::isDigit).take(3), limitCount = "") }
+    fun smartEditorSetLimitNone() = updateSmartEditor { it.copy(limitCount = "", limitPercent = "") }
+    fun smartEditorSetOffset(value: String) = updateSmartEditor { it.copy(offset = value.filter(Char::isDigit)) }
+    fun smartEditorSetRefresh(value: String) = updateSmartEditor { it.copy(refresh = value) }
+
+    /** The live match count for a device's own playlist — the editor's figure. */
+    val smartEditorMatches: kotlinx.coroutines.flow.StateFlow<Int?> =
+        _smartEditor
+            .map { state -> state?.takeUnless { it.onServer }?.rules }
+            .map { rules ->
+                if (rules == null) {
+                    null
+                } else {
+                    kotlinx.coroutines.delay(350)
+                    SmartPlaylists.matching(rules)
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /**
+     * Saves the editor's form — a playlist made or remade, on the server or
+     * on this device — and restates it everywhere it is drawn.
+     */
+    fun saveSmartEditor(onOpen: (String, String) -> Unit) {
+        val state = _smartEditor.value ?: return
+        viewModelScope.launch {
+            val saved = runCatching {
+                when {
+                    state.onServer && state.browseId == null ->
+                        SmartPlaylists.createOnServer(state.name.trim(), state.comment, state.public, state.rules)
+                            .let { SubsonicRepository.playlistBrowseId(it.id) }
+
+                    state.onServer ->
+                        SmartPlaylists.updateOnServer(
+                            SubsonicRepository.entityOf(state.browseId.orEmpty()).orEmpty(),
+                            PlaylistPatch.empty().name(state.name.trim()).comment(state.comment).public(state.public)
+                                .rules(state.rules.toJson()),
+                        ).id.let(SubsonicRepository::playlistBrowseId)
+
+                    state.browseId == null ->
+                        SmartPlaylists.createLocal(state.name.trim(), state.comment, state.rules).browseId
+
+                    else ->
+                        checkNotNull(
+                            SmartPlaylists.updateLocal(
+                                SubsonicRepository.entityOf(state.browseId.orEmpty()).orEmpty(),
+                                state.name.trim(),
+                                state.comment,
+                                state.rules,
+                            ),
+                        ).browseId
+                }
+            }
+            saved.onSuccess { browseId ->
+                publishSmartCard(browseId, state.name.trim())
+                refreshDetail(browseId)
+                _smartEditor.value = null
+                onOpen(browseId, state.name.trim())
+            }
+        }
+    }
 
     /** A smart playlist as the editor opens it: a blank one, or one that exists. */
     data class SmartDraft(

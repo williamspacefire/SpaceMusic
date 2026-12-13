@@ -1687,4 +1687,7 @@
     <string name="smart_field_filetype">Tipe file</string>
     <string name="smart_field_filepath">Lokasi file</string>
     <string name="smart_field_size">Ukuran file</string>
+    <string name="smart_choose_value">Pilih nilai</string>
+    <string name="smart_search_value">Cari nilai</string>
+    <string name="smart_no_matches">Tidak ada yang cocok</string>
 </resources>

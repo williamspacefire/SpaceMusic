@@ -1717,4 +1717,7 @@
     <string name="smart_field_filetype">फ़ाइल का प्रकार</string>
     <string name="smart_field_filepath">फ़ाइल पाथ</string>
     <string name="smart_field_size">फ़ाइल का आकार</string>
+    <string name="smart_choose_value">मान चुनें</string>
+    <string name="smart_search_value">मान खोजें</string>
+    <string name="smart_no_matches">कोई मेल नहीं</string>
 </resources>

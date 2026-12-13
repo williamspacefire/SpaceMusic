@@ -1689,4 +1689,7 @@
     <string name="smart_field_filetype">ファイル形式</string>
     <string name="smart_field_filepath">ファイルパス</string>
     <string name="smart_field_size">ファイルサイズ</string>
+    <string name="smart_choose_value">値を選択</string>
+    <string name="smart_search_value">値を検索</string>
+    <string name="smart_no_matches">一致なし</string>
 </resources>

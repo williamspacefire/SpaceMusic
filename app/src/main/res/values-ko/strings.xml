@@ -1559,4 +1559,7 @@
     <string name="smart_field_filetype">파일 형식</string>
     <string name="smart_field_filepath">파일 경로</string>
     <string name="smart_field_size">파일 크기</string>
+    <string name="smart_choose_value">값 선택</string>
+    <string name="smart_search_value">값 검색</string>
+    <string name="smart_no_matches">일치 없음</string>
 </resources>

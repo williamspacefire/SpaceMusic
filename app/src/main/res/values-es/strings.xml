@@ -1695,4 +1695,7 @@
     <string name="smart_field_filetype">Tipo de archivo</string>
     <string name="smart_field_filepath">Ruta del archivo</string>
     <string name="smart_field_size">Tamaño del archivo</string>
+    <string name="smart_choose_value">Elegir un valor</string>
+    <string name="smart_search_value">Buscar valores</string>
+    <string name="smart_no_matches">Sin resultados</string>
 </resources>

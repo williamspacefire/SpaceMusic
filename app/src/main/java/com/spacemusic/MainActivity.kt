@@ -128,6 +128,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.spacemusic.auth.DiscordLoginScreen
 import com.spacemusic.auth.SpotifyLoginScreen
@@ -188,6 +189,8 @@ import com.spacemusic.ui.screens.libraryDeviceItems
 import com.spacemusic.ui.screens.SPOTIFY_BROWSE_ID
 import com.spacemusic.ui.screens.libraryLinks
 import com.spacemusic.ui.screens.SmartPlaylistEditorScreen
+import com.spacemusic.ui.components.SmartPickerSheet
+import com.spacemusic.ui.screens.SmartPickerRequest
 import com.spacemusic.ui.screens.CACHE_FOLDER_BROWSE_ID
 import com.spacemusic.ui.screens.ListenTogetherScreen
 import com.spacemusic.ui.screens.PartyServerEditor
@@ -1005,6 +1008,11 @@ private fun SpaceMusicApp(
     // Which playlists are smart, and whether this account may edit each —
     // the browse menu's Edit rules and its rename/delete gating read this.
     val smartInfo by viewModel.smartInfo.collectAsStateWithLifecycle()
+    // The smart editor's picker windows, composed here over the page — the
+    // add-to-playlist sheet's spot — because a window hung off the route's
+    // own composition proved unreliable.
+    val smartPicker by viewModel.smartPicker.collectAsState()
+    val deviceSmartPlaylists by com.spacemusic.data.smartplaylist.SmartPlaylists.local.collectAsState()
 
     // The Downloads page is a snapshot of the folder, taken when it was opened.
     // Saving a track or deleting one while it is on screen changes what belongs
@@ -2819,9 +2827,11 @@ private fun SpaceMusicApp(
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute is AppRoute.SmartPlaylist) {
+                            LaunchedEffect(pageRoute) { viewModel.openSmartEditor(pageRoute.browseId) }
                             SmartPlaylistEditorScreen(
                                 browseId = pageRoute.browseId,
                                 viewModel = viewModel,
+                                onRequest = viewModel::requestSmartPicker,
                                 onOpen = { id, title ->
                                     navigator.pop()
                                     viewModel.openDetail(
@@ -4774,6 +4784,17 @@ private fun SpaceMusicApp(
                         )
                     }
                 },
+            )
+        }
+
+        smartPicker?.let { request ->
+            SmartPickerSheet(
+                request = request,
+                viewModel = viewModel,
+                playlists = playlists,
+                devicePlaylists = deviceSmartPlaylists,
+                onRequest = viewModel::requestSmartPicker,
+                onDismiss = viewModel::dismissSmartPicker,
             )
         }
 

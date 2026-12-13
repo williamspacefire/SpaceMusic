@@ -1727,4 +1727,7 @@
     <string name="smart_field_filetype">סוג קובץ</string>
     <string name="smart_field_filepath">נתיב הקובץ</string>
     <string name="smart_field_size">גודל הקובץ</string>
+    <string name="smart_choose_value">בחר ערך</string>
+    <string name="smart_search_value">חפש ערכים</string>
+    <string name="smart_no_matches">אין התאמות</string>
 </resources>

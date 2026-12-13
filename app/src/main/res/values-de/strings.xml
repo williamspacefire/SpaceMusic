@@ -1718,4 +1718,7 @@
     <string name="smart_field_filetype">Dateityp</string>
     <string name="smart_field_filepath">Dateipfad</string>
     <string name="smart_field_size">Dateigröße</string>
+    <string name="smart_choose_value">Wert auswählen</string>
+    <string name="smart_search_value">Werte suchen</string>
+    <string name="smart_no_matches">Keine Treffer</string>
 </resources>

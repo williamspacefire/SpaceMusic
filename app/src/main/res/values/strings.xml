@@ -1596,4 +1596,7 @@
     <string name="smart_field_filetype">File type</string>
     <string name="smart_field_filepath">File path</string>
     <string name="smart_field_size">File size</string>
+    <string name="smart_choose_value">Choose a value</string>
+    <string name="smart_search_value">Search values</string>
+    <string name="smart_no_matches">No matches</string>
 </resources>

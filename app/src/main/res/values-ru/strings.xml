@@ -1763,4 +1763,7 @@
     <string name="smart_field_filetype">Тип файла</string>
     <string name="smart_field_filepath">Путь к файлу</string>
     <string name="smart_field_size">Размер файла</string>
+    <string name="smart_choose_value">Выбрать значение</string>
+    <string name="smart_search_value">Поиск значений</string>
+    <string name="smart_no_matches">Нет совпадений</string>
 </resources>

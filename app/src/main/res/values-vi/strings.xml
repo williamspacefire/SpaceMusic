@@ -1627,4 +1627,7 @@
     <string name="smart_field_filetype">Loại tệp</string>
     <string name="smart_field_filepath">Đường dẫn tệp</string>
     <string name="smart_field_size">Kích thước tệp</string>
+    <string name="smart_choose_value">Chọn giá trị</string>
+    <string name="smart_search_value">Tìm giá trị</string>
+    <string name="smart_no_matches">Không khớp</string>
 </resources>

@@ -1769,4 +1769,7 @@
     <string name="smart_field_filetype">Typ pliku</string>
     <string name="smart_field_filepath">Ścieżka pliku</string>
     <string name="smart_field_size">Rozmiar pliku</string>
+    <string name="smart_choose_value">Wybierz wartość</string>
+    <string name="smart_search_value">Szukaj wartości</string>
+    <string name="smart_no_matches">Brak wyników</string>
 </resources>

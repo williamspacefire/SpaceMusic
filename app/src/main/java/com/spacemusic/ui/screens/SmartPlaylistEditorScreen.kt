@@ -11,15 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -27,25 +23,20 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,44 +44,72 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.collectAsState
 import com.spacemusic.R
-import com.spacemusic.data.model.UserPlaylist
 import com.spacemusic.data.smartplaylist.RuleExpression
 import com.spacemusic.data.smartplaylist.RuleField
-import com.spacemusic.data.smartplaylist.RuleFieldGroup
 import com.spacemusic.data.smartplaylist.RuleFields
 import com.spacemusic.data.smartplaylist.RuleMatch
 import com.spacemusic.data.smartplaylist.RuleOperator
 import com.spacemusic.data.smartplaylist.RuleValueKind
 import com.spacemusic.data.smartplaylist.SmartPlaylists
-import com.spacemusic.data.smartplaylist.SmartRules
-import com.spacemusic.data.smartplaylist.SortKey
-import com.spacemusic.ui.components.ActionRow
+import com.spacemusic.data.smartplaylist.SmartRuleTree
 import com.spacemusic.ui.components.IosSwitch
 import com.spacemusic.ui.components.PAGE_GUTTER
 import com.spacemusic.ui.components.PillSegmentedControl
 import com.spacemusic.ui.components.PillTextField
-import com.spacemusic.ui.components.SheetHeading
 import com.spacemusic.ui.icons.SfIcons
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.material3.rememberModalBottomSheetState
-import kotlinx.coroutines.delay
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonPrimitive
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+
+/**
+ * What a rule row asks the host to open a window for. The windows themselves
+ * are composed by the host, over the page — the same arrangement as the
+ * add-to-playlist sheet, which is why it works — because a window hung off a
+ * route's own composition proved unreliable.
+ */
+sealed interface SmartPickerRequest {
+    /**
+     * Which field a rule ([path]) or a sort key ([sortIndex]) orders by;
+     * [allowRandom] is the sort key's extra option. A null [path] names a
+     * sort key.
+     */
+    data class Field(
+        val onServer: Boolean,
+        val allowRandom: Boolean,
+        val path: List<Int>? = null,
+        val sortIndex: Int = 0,
+    ) : SmartPickerRequest
+
+    /** A tag named by hand, exactly as the server stores it. */
+    data class Custom(val path: List<Int>) : SmartPickerRequest
+
+    /** How one field's value is read. */
+    data class Operator(val path: List<Int>, val fieldId: String) : SmartPickerRequest
+
+    /** The playlist a rule looks inside. */
+    data class Playlist(val path: List<Int>) : SmartPickerRequest
+
+    /** The value of a rule, searched over the listener's own library. */
+    data class Value(val path: List<Int>, val fieldId: String) : SmartPickerRequest
+}
 
 /**
  * The smart playlist editor: the rules a playlist is picked by, its order and
- * its size, drawn from the forms this app uses everywhere else.
+ * its size.
  *
- * Where the playlist lands was decided before this composable ran — see
- * `MainViewModel.smartDraft`. A server that holds smart playlists itself
+ * Where the playlist lands was decided when the editor opened — see
+ * `MainViewModel.openSmartEditor`. A server that holds smart playlists itself
  * stores and evaluates them (Navidrome's own API, the one the Subsonic API
  * has no equivalent of); one that doesn't leaves the playlist on this device,
  * worked out against the synced library, and the editor then shows how many
  * tracks match as it is typed into.
+ *
+ * The form lives in the view model (`MainViewModel.smartEditor`), so the
+ * pickers — field, condition, value, playlist — can be windows composed by
+ * the host over this page and still apply their picks here. The value window
+ * searches the listener's own library: artists answer "artist", albums answer
+ * "album", "year" offers only the years the library actually holds. Booleans
+ * are a Yes/No selector; nothing asks to be typed blind that the library
+ * could have answered.
  *
  * The rules are written and read in the server's own format, so a playlist
  * made here is understood by every other client of that server, and one made
@@ -101,14 +120,15 @@ fun SmartPlaylistEditorScreen(
     /** The playlist being edited, as a browse id — null to make a new one. */
     browseId: String?,
     viewModel: com.spacemusic.ui.MainViewModel,
+    /** Unused — the editor asks through the view model. Kept for the host's call shape. */
+    onRequest: (SmartPickerRequest) -> Unit = {},
     /** Opens what was saved, as the playlist page it now is, under its name. */
     onOpen: (String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    var draft by remember { mutableStateOf<com.spacemusic.ui.MainViewModel.SmartDraft?>(null) }
-    LaunchedEffect(browseId) { draft = viewModel.smartDraft(browseId) }
-    val loaded = draft
+    val state by viewModel.smartEditor.collectAsState()
+    val loaded = state
     if (loaded == null) {
         Column(
             modifier
@@ -121,101 +141,44 @@ fun SmartPlaylistEditorScreen(
         }
         return
     }
+    // The form belongs to the view model, which outlives this page; leaving
+    // the page (back) closes the form, whether a save already did or not.
+    DisposableEffect(Unit) {
+        onDispose { viewModel.closeSmartEditor() }
+    }
     SmartPlaylistEditorContent(
-        draft = loaded,
+        state = loaded,
         viewModel = viewModel,
+        onRequest = onRequest,
         onOpen = onOpen,
         contentPadding = contentPadding,
         modifier = modifier,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SmartPlaylistEditorContent(
-    draft: com.spacemusic.ui.MainViewModel.SmartDraft,
+    state: com.spacemusic.ui.MainViewModel.SmartEditorState,
     viewModel: com.spacemusic.ui.MainViewModel,
+    onRequest: (SmartPickerRequest) -> Unit,
     onOpen: (String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
-    var name by rememberSaveable { mutableStateOf(draft.name) }
-    var comment by rememberSaveable { mutableStateOf(draft.comment) }
-    var public by rememberSaveable { mutableStateOf(draft.public) }
-    var root by remember { mutableStateOf(draft.rules.root) }
-    var sortKeys by remember { mutableStateOf(draft.rules.sort) }
-    var limitCount by remember(draft.rules.limit) {
-        mutableStateOf(draft.rules.limit.takeIf { it > 0 }?.toString().orEmpty())
-    }
-    var limitPercent by remember(draft.rules.limitPercent) {
-        mutableStateOf(draft.rules.limitPercent.takeIf { it > 0 }?.toString().orEmpty())
-    }
-    var offset by remember(draft.rules.offset) {
-        mutableStateOf(draft.rules.offset.takeIf { it > 0 }?.toString().orEmpty())
-    }
-    var refresh by remember(draft.rules.refreshDelay) { mutableStateOf(draft.rules.refreshDelay.orEmpty()) }
+    val locked = state.locked
+    var error by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
 
-    val onServer = draft.onServer
-    val editing = draft.browseId != null
-    val locked = draft.unreadable || !draft.editable
-    var saving by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Int?>(null) }
+    // How many tracks match as it stands — worked out on this device, so only
+    // a device's own playlist has an honest figure.
+    val matches by viewModel.smartEditorMatches.collectAsState()
 
-    // Pickers, one at a time over the form.
-    var fieldAsk by remember { mutableStateOf<FieldAsk?>(null) }
-    var operatorAsk by remember { mutableStateOf<OperatorAsk?>(null) }
-    var playlistAsk by remember { mutableStateOf<PlaylistAsk?>(null) }
-    var customFieldAsk by remember { mutableStateOf<List<Int>?>(null) }
-
-    // What a rule's "in playlist" names, once it has chosen — every playlist
+    // What an "in playlist" rule names, once it has chosen — every playlist
     // this account holds, by the id its rules carry.
-    val accountPlaylists by viewModel.playlists.collectAsStateWithLifecycle()
-    val devicePlaylists by SmartPlaylists.local.collectAsStateWithLifecycle()
+    val accountPlaylists by viewModel.playlists.collectAsState()
+    val devicePlaylists by SmartPlaylists.local.collectAsState()
     val playlistNames = remember(accountPlaylists, devicePlaylists) {
         accountPlaylists.associate { it.playlistId to it.title } +
             devicePlaylists.associate { it.id to it.name }
-    }
-
-    fun place(ask: FieldAsk, field: RuleField) {
-        if (ask.isSort) {
-            sortKeys = sortKeys.toMutableList().also { list ->
-                while (list.size <= ask.sortIndex) list += SmartRules.DEFAULT_SORT
-                list[ask.sortIndex] = SortKey(field.id, descending = list[ask.sortIndex].descending)
-            }
-        } else {
-            ask.path?.let { path ->
-                val current = at(root, path) as? RuleExpression.Condition ?: return
-                val operator = field.operators.firstOrNull { it == current.operator } ?: field.operators.first()
-                root = setAt(
-                    root,
-                    path,
-                    // A field of another kind reads a value another way: the
-                    // operator and its value start over together.
-                    current.copy(field = field.id, operator = operator, value = defaultValueFor(operator, field)),
-                )
-            }
-        }
-    }
-
-    val rulesSoFar = remember(root, sortKeys, limitCount, limitPercent, offset, refresh) {
-        SmartRules(
-            root = root,
-            sort = sortKeys,
-            limit = limitCount.toIntOrNull() ?: 0,
-            limitPercent = limitPercent.toIntOrNull()?.coerceIn(0, 100) ?: 0,
-            offset = offset.toIntOrNull() ?: 0,
-            refreshDelay = refresh.takeIf { it.isNotBlank() },
-        )
-    }
-    // How many tracks match as it stands — worked out on this device, so only
-    // a device's own playlist has an honest figure.
-    val matches by produceState<Int?>(null, rulesSoFar) {
-        if (onServer) {
-            value = null
-        } else {
-            delay(350)
-            value = SmartPlaylists.matching(rulesSoFar)
-        }
     }
 
     Column(
@@ -228,18 +191,18 @@ private fun SmartPlaylistEditorContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(
-            text = stringResource(if (onServer) R.string.smart_server_picks else R.string.smart_device_picks),
+            text = stringResource(if (state.onServer) R.string.smart_server_picks else R.string.smart_device_picks),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
         )
 
-        if (draft.unreadable) {
+        if (state.unreadable) {
             Text(
                 text = stringResource(R.string.smart_unreadable),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.error,
             )
-        } else if (!draft.editable) {
+        } else if (locked) {
             Text(
                 text = stringResource(R.string.smart_not_editable),
                 style = MaterialTheme.typography.bodyMedium,
@@ -248,24 +211,24 @@ private fun SmartPlaylistEditorContent(
         }
 
         PillTextField(
-            value = name,
-            onValueChange = { name = it },
+            value = state.name,
+            onValueChange = viewModel::smartEditorSetName,
             placeholder = stringResource(R.string.name),
             enabled = !locked,
         )
         PillTextField(
-            value = comment,
-            onValueChange = { comment = it },
+            value = state.comment,
+            onValueChange = viewModel::smartEditorSetComment,
             placeholder = stringResource(R.string.smart_description_hint),
             enabled = !locked,
         )
-        if (onServer && !locked) {
+        if (state.onServer && !locked) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .clickable { public = !public }
+                    .clickable { viewModel.smartEditorSetPublic(!state.public) }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -282,7 +245,7 @@ private fun SmartPlaylistEditorContent(
                     )
                 }
                 Spacer(Modifier.width(12.dp))
-                IosSwitch(checked = public, onCheckedChange = { public = it })
+                IosSwitch(checked = state.public, onCheckedChange = { viewModel.smartEditorSetPublic(it) })
             }
         }
 
@@ -293,27 +256,34 @@ private fun SmartPlaylistEditorContent(
                     stringResource(R.string.smart_match_all),
                     stringResource(R.string.smart_match_any),
                 ),
-                selectedIndex = if (root.match == RuleMatch.ALL) 0 else 1,
-                onSelect = { match -> root = root.copy(match = if (match == 0) RuleMatch.ALL else RuleMatch.ANY) },
+                selectedIndex = if (state.root.match == RuleMatch.ANY) 1 else 0,
+                onSelect = { match -> viewModel.smartEditorSetMatch(match == 1) },
             )
         }
         RulesTree(
-            group = root,
+            group = state.root,
             locked = locked,
             path = emptyList(),
+            onServer = state.onServer,
             names = playlistNames,
-            onGroup = { path, group -> root = setAt(root, path, group) },
-            onCondition = { path, condition -> root = setAt(root, path, condition) },
-            onRemove = { path -> root = removeAt(root, path) },
-            onPickField = { fieldAsk = it },
-            onPickOperator = { operatorAsk = it },
-            onPickPlaylist = { playlistAsk = it },
+            onGroup = viewModel::smartEditorSetGroup,
+            onRemove = viewModel::smartEditorRemoveRule,
+            onPick = onRequest,
+            edit = { smartEdit ->
+                when (smartEdit) {
+                    is SmartEdit.Type -> viewModel.smartEditorTypeValue(smartEdit.path, smartEdit.text)
+                    is SmartEdit.Flag -> viewModel.smartEditorToggleValueFlag(smartEdit.path, smartEdit.value)
+                    is SmartEdit.Days -> viewModel.smartEditorSetDays(smartEdit.path, smartEdit.text)
+                    is SmartEdit.Date -> viewModel.smartEditorSetDateText(smartEdit.path, smartEdit.text)
+                    is SmartEdit.Range -> viewModel.smartEditorSetRangeBound(smartEdit.path, smartEdit.low, smartEdit.high)
+                }
+            },
         )
         if (!locked) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(
                     selected = false,
-                    onClick = { root = root.copy(items = root.items + defaultCondition()) },
+                    onClick = viewModel::smartEditorAddRule,
                     label = {
                         Icon(SfIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
@@ -323,10 +293,10 @@ private fun SmartPlaylistEditorContent(
                 FilterChip(
                     selected = false,
                     onClick = {
-                        if (depth(root) >= MAX_DEPTH) {
+                        if (SmartRuleTree.depth(state.root) >= MAX_DEPTH) {
                             error = R.string.smart_nesting_limit
                         } else {
-                            root = root.copy(items = root.items + RuleExpression.Group(RuleMatch.ANY, listOf(defaultCondition())))
+                            viewModel.smartEditorAddGroup()
                         }
                     },
                     label = {
@@ -339,21 +309,19 @@ private fun SmartPlaylistEditorContent(
         }
 
         SectionCaption(stringResource(R.string.smart_order))
-        sortKeys.forEachIndexed { index, key ->
+        state.sortKeys.forEachIndexed { index, key ->
             SortRow(
                 key = key,
                 locked = locked,
-                onDirection = { descending ->
-                    sortKeys = sortKeys.toMutableList().also { it[index] = key.copy(descending = descending) }
-                },
-                onPickField = { fieldAsk = FieldAsk(path = null, sortIndex = index, isSort = true) },
-                onRemove = { sortKeys = sortKeys.filterIndexed { i, _ -> i != index } },
+                onDirection = { descending -> viewModel.smartEditorSetSortDirection(index, descending) },
+                onPickField = { onRequest(SmartPickerRequest.Field(state.onServer, allowRandom = true, sortIndex = index)) },
+                onRemove = { viewModel.smartEditorRemoveSort(index) },
             )
         }
         if (!locked) {
             FilterChip(
                 selected = false,
-                onClick = { fieldAsk = FieldAsk(path = null, sortIndex = sortKeys.size, isSort = true) },
+                onClick = { viewModel.requestSmartPicker(SmartPickerRequest.Field(state.onServer, allowRandom = true, sortIndex = state.sortKeys.size)) },
                 label = {
                     Icon(SfIcons.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -380,51 +348,40 @@ private fun SmartPlaylistEditorContent(
                     stringResource(R.string.smart_limit_percent),
                 ),
                 selectedIndex = when {
-                    limitCount.isNotBlank() -> 1
-                    limitPercent.isNotBlank() -> 2
+                    state.limitCount.isNotBlank() -> 1
+                    state.limitPercent.isNotBlank() -> 2
                     else -> 0
                 },
                 onSelect = { which ->
                     when (which) {
-                        0 -> {
-                            limitCount = ""
-                            limitPercent = ""
-                        }
-
-                        1 -> {
-                            limitPercent = ""
-                            if (limitCount.isBlank()) limitCount = "25"
-                        }
-
-                        else -> {
-                            limitCount = ""
-                            if (limitPercent.isBlank()) limitPercent = "10"
-                        }
+                        0 -> viewModel.smartEditorSetLimitNone()
+                        1 -> viewModel.smartEditorSetLimitCount(state.limitCount.ifBlank { "25" })
+                        else -> viewModel.smartEditorSetLimitPercent(state.limitPercent.ifBlank { "10" })
                     }
                 },
                 enabled = !locked,
                 modifier = Modifier.weight(1f),
             )
         }
-        if (limitCount.isNotBlank() || limitPercent.isNotBlank() || offset.isNotBlank()) {
+        if (state.limitCount.isNotBlank() || state.limitPercent.isNotBlank() || state.offset.isNotBlank()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                if (limitCount.isNotBlank()) {
+                if (state.limitCount.isNotBlank()) {
                     PillTextField(
-                        value = limitCount,
-                        onValueChange = { limitCount = it.filter(Char::isDigit) },
+                        value = state.limitCount,
+                        onValueChange = viewModel::smartEditorSetLimitCount,
                         placeholder = stringResource(R.string.smart_limit_count),
                         enabled = !locked,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f),
                     )
                 }
-                if (limitPercent.isNotBlank()) {
+                if (state.limitPercent.isNotBlank()) {
                     PillTextField(
-                        value = limitPercent,
-                        onValueChange = { limitPercent = it.filter(Char::isDigit).take(3) },
+                        value = state.limitPercent,
+                        onValueChange = viewModel::smartEditorSetLimitPercent,
                         placeholder = stringResource(R.string.smart_limit_percent),
                         enabled = !locked,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -432,8 +389,8 @@ private fun SmartPlaylistEditorContent(
                     )
                 }
                 PillTextField(
-                    value = offset,
-                    onValueChange = { offset = it.filter(Char::isDigit) },
+                    value = state.offset,
+                    onValueChange = viewModel::smartEditorSetOffset,
                     placeholder = stringResource(R.string.smart_skip),
                     enabled = !locked,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -441,7 +398,7 @@ private fun SmartPlaylistEditorContent(
                 )
             }
         }
-        if (onServer && !locked) {
+        if (state.onServer && !locked) {
             SectionCaption(stringResource(R.string.smart_refresh))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
@@ -451,8 +408,8 @@ private fun SmartPlaylistEditorContent(
                     "1w" to "1 w",
                 ).forEach { (value, label) ->
                     FilterChip(
-                        selected = refresh == value,
-                        onClick = { refresh = value },
+                        selected = state.refresh == value,
+                        onClick = { viewModel.smartEditorSetRefresh(value) },
                         label = { Text(label) },
                     )
                 }
@@ -468,9 +425,9 @@ private fun SmartPlaylistEditorContent(
             )
         }
 
-        error?.let {
+        if (error != 0) {
             Text(
-                text = stringResource(it),
+                text = stringResource(error),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,
             )
@@ -479,124 +436,32 @@ private fun SmartPlaylistEditorContent(
         Button(
             onClick = {
                 error = when {
-                    name.isBlank() -> R.string.smart_needs_name
-                    root.items.isEmpty() -> R.string.smart_needs_rule
-                    !valuesComplete(root) -> R.string.smart_invalid_value
-                    !datesValid(root) -> R.string.smart_invalid_date
-                    else -> null
+                    state.name.isBlank() -> R.string.smart_needs_name
+                    state.root.items.isEmpty() -> R.string.smart_needs_rule
+                    !SmartRuleTree.valuesComplete(state.root) -> R.string.smart_invalid_value
+                    !SmartRuleTree.datesValid(state.root) -> R.string.smart_invalid_date
+                    else -> 0
                 }
-                if (error == null && !saving) {
-                    saving = true
-                    viewModel.saveSmartPlaylist(draft, name, comment.trim(), public, rulesSoFar) { result ->
-                        saving = false
-                        result.onSuccess { id -> onOpen(id, name.trim()) }
-                            .onFailure { error = R.string.smart_save_failed }
-                    }
-                }
+                if (error == 0 && !locked) viewModel.saveSmartEditor(onOpen)
             },
-            enabled = !locked && !saving,
+            enabled = !locked,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            if (saving) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(18.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.creator_working))
-            } else {
-                Text(
-                    stringResource(
-                        when {
-                            locked -> R.string.close
-                            editing -> R.string.save_name
-                            else -> R.string.create_playlist
-                        },
-                    ),
-                )
-            }
+            Text(
+                stringResource(
+                    when {
+                        locked -> R.string.close
+                        state.editing -> R.string.save_name
+                        else -> R.string.create_playlist
+                    },
+                ),
+            )
         }
-    }
-
-    fieldAsk?.let { ask ->
-        FieldPickerSheet(
-            onServer = onServer,
-            allowRandom = ask.isSort,
-            onPick = {
-                place(ask, it)
-                fieldAsk = null
-            },
-            onCustom = {
-                if (!ask.isSort) customFieldAsk = ask.path
-                fieldAsk = null
-            },
-            onDismiss = { fieldAsk = null },
-        )
-    }
-    customFieldAsk?.let { path ->
-        CustomFieldSheet(
-            onPick = { typed ->
-                val current = at(root, path) as? RuleExpression.Condition
-                if (current != null) {
-                    val field = RuleField.custom(typed)
-                    root = setAt(
-                        root,
-                        path,
-                        current.copy(field = field.id, value = defaultValueFor(field.operators.first(), field)),
-                    )
-                }
-                customFieldAsk = null
-            },
-            onDismiss = { customFieldAsk = null },
-        )
-    }
-    operatorAsk?.let { ask ->
-        OperatorPickerSheet(
-            field = RuleFields.of((at(root, ask.path) as? RuleExpression.Condition)?.field.orEmpty()),
-            onPick = { operator ->
-                operatorAsk = null
-                val current = at(root, ask.path) as? RuleExpression.Condition ?: return@OperatorPickerSheet
-                root = setAt(
-                    root,
-                    ask.path,
-                    // A value read one way isn't a value read another: an
-                    // operator that takes none clears it, one that takes two
-                    // starts over.
-                    current.copy(operator = operator, value = defaultValueFor(operator, RuleFields.of(current.field))),
-                )
-            },
-            onDismiss = { operatorAsk = null },
-        )
-    }
-    playlistAsk?.let { ask ->
-        PlaylistChooseSheet(
-            playlists = accountPlaylists,
-            local = devicePlaylists,
-            onPick = { chosen ->
-                playlistAsk = null
-                val current = at(root, ask.path) as? RuleExpression.Condition ?: return@PlaylistChooseSheet
-                root = setAt(root, ask.path, current.copy(field = "id", value = JsonPrimitive(chosen.playlistId)))
-            },
-            onDismiss = { playlistAsk = null },
-        )
     }
 }
 
 /** How deep one group may nest in another — what stays readable on a phone. */
 private const val MAX_DEPTH = 3
-
-/** What a field picker was opened for — a rule's field, or a sort key's. */
-private data class FieldAsk(
-    /** The rule's path in the tree, or null when this names a sort key's field. */
-    val path: List<Int>?,
-    val sortIndex: Int,
-    val isSort: Boolean,
-)
-
-private data class OperatorAsk(val path: List<Int>)
-
-private data class PlaylistAsk(val path: List<Int>)
 
 /** A caption above a control row — the AI creator's section marks. */
 @Composable
@@ -614,33 +479,32 @@ private fun SectionCaption(text: String) {
 /**
  * The rules as they stand, drawn as the tree they are: one group's rows, a
  * nested group indented under its parent. Every edit restates the whole tree
- * through the callbacks, with the path of what changed.
+ * through the view model, with the path of what changed.
  */
 @Composable
 private fun RulesTree(
     group: RuleExpression.Group,
     locked: Boolean,
     path: List<Int>,
+    onServer: Boolean,
     names: Map<String, String>,
     onGroup: (List<Int>, RuleExpression.Group) -> Unit,
-    onCondition: (List<Int>, RuleExpression.Condition) -> Unit,
     onRemove: (List<Int>) -> Unit,
-    onPickField: (FieldAsk) -> Unit,
-    onPickOperator: (OperatorAsk) -> Unit,
-    onPickPlaylist: (PlaylistAsk) -> Unit,
+    onPick: (SmartPickerRequest) -> Unit,
+    edit: (SmartEdit) -> Unit,
 ) {
     group.items.forEachIndexed { index, item ->
         val here = path + index
         when (item) {
             is RuleExpression.Condition -> ConditionRow(
                 condition = item,
+                rulePath = here,
+                onServer = onServer,
                 locked = locked,
                 indent = path.size,
                 names = names,
-                onChange = { onCondition(here, it) },
-                onPickField = { onPickField(FieldAsk(here, 0, false)) },
-                onPickOperator = { onPickOperator(OperatorAsk(here)) },
-                onPickPlaylist = { onPickPlaylist(PlaylistAsk(here)) },
+                onPick = onPick,
+                edit = { edit(it.addressedTo(here)) },
                 onRemove = { onRemove(here) },
             )
 
@@ -671,7 +535,7 @@ private fun RulesTree(
                         }
                     }
                 }
-                RulesTree(item, locked, here, names, onGroup, onCondition, onRemove, onPickField, onPickOperator, onPickPlaylist)
+                RulesTree(item, locked, here, onServer, names, onGroup, onRemove, onPick, edit)
             }
         }
     }
@@ -681,13 +545,13 @@ private fun RulesTree(
 @Composable
 private fun ConditionRow(
     condition: RuleExpression.Condition,
+    rulePath: List<Int>,
+    onServer: Boolean,
     locked: Boolean,
     indent: Int,
     names: Map<String, String>,
-    onChange: (RuleExpression.Condition) -> Unit,
-    onPickField: () -> Unit,
-    onPickOperator: () -> Unit,
-    onPickPlaylist: () -> Unit,
+    onPick: (SmartPickerRequest) -> Unit,
+    edit: (SmartEdit) -> Unit,
     onRemove: () -> Unit,
 ) {
     val field = RuleFields.of(condition.field)
@@ -700,13 +564,13 @@ private fun ConditionRow(
     ) {
         SlotButton(
             text = field?.label ?: condition.field,
-            onClick = onPickField,
+            onClick = { onPick(SmartPickerRequest.Field(onServer, allowRandom = false, path = rulePath)) },
             enabled = !locked,
             modifier = Modifier.width(112.dp),
         )
         SlotButton(
             text = operatorLabel(condition.operator),
-            onClick = onPickOperator,
+            onClick = { onPick(SmartPickerRequest.Operator(rulePath, condition.field)) },
             enabled = !locked,
             modifier = Modifier.width(104.dp),
         )
@@ -715,8 +579,9 @@ private fun ConditionRow(
             field = field,
             locked = locked,
             playlistName = condition.text?.let(names::get),
-            onChange = onChange,
-            onPickPlaylist = onPickPlaylist,
+            onPickPlaylist = { onPick(SmartPickerRequest.Playlist(rulePath)) },
+            onPickValue = { onPick(SmartPickerRequest.Value(rulePath, condition.field)) },
+            edit = { edit(it.addressedTo(rulePath)) },
             modifier = Modifier.weight(1f),
         )
         if (!locked) {
@@ -732,6 +597,40 @@ private fun ConditionRow(
     }
 }
 
+/**
+ * One value edit, addressed to [SmartEdit.path] — the one channel a rule's
+ * value speaks to the view model through, however the value is asked for.
+ */
+sealed interface SmartEdit {
+    data class Type(val text: String, val path: List<Int> = emptyList()) : SmartEdit
+    data class Flag(val value: Boolean, val path: List<Int> = emptyList()) : SmartEdit
+    data class Days(val text: String, val path: List<Int> = emptyList()) : SmartEdit
+    data class Date(val text: String, val path: List<Int> = emptyList()) : SmartEdit
+    data class Range(val low: String, val high: String, val path: List<Int> = emptyList()) : SmartEdit
+}
+
+/** Addresses [this] to the rule at [path] — how a row speaks for itself. */
+private fun SmartEdit.addressedTo(path: List<Int>): SmartEdit = when (this) {
+    is SmartEdit.Type -> copy(path = path)
+    is SmartEdit.Flag -> copy(path = path)
+    is SmartEdit.Days -> copy(path = path)
+    is SmartEdit.Date -> copy(path = path)
+    is SmartEdit.Range -> copy(path = path)
+}
+
+/**
+ * The fields whose values are worth a search over the listener's own library
+ * — anything else reads free text, and a playlist reference is its own picker.
+ */
+private val SEARCHABLE_VALUE_FIELDS = setOf("artist", "albumartist", "album", "genre", "year", "filetype")
+
+private val SEARCHABLE_OPERATORS = setOf(
+    RuleOperator.IS,
+    RuleOperator.IS_NOT,
+    RuleOperator.CONTAINS,
+    RuleOperator.DOES_NOT_CONTAIN,
+)
+
 /** A value the rule reads against, in the form its kind asks for. */
 @Composable
 private fun ConditionValue(
@@ -739,12 +638,14 @@ private fun ConditionValue(
     field: RuleField?,
     locked: Boolean,
     playlistName: String?,
-    onChange: (RuleExpression.Condition) -> Unit,
     onPickPlaylist: () -> Unit,
+    onPickValue: () -> Unit,
+    edit: (SmartEdit) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val text = (condition.value as? JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
-    val number = (condition.value as? JsonPrimitive)?.content.orEmpty()
+    val text = (condition.value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content.orEmpty()
+    val number = (condition.value as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty()
+
     when {
         // A playlist reference opens the chooser, and names what it chose.
         condition.operator == RuleOperator.IN_PLAYLIST || condition.operator == RuleOperator.NOT_IN_PLAYLIST -> {
@@ -765,13 +666,13 @@ private fun ConditionValue(
         ) {
             FilterChip(
                 selected = condition.flag == true,
-                onClick = { onChange(condition.copy(value = JsonPrimitive(true))) },
+                onClick = { edit(SmartEdit.Flag(true)) },
                 enabled = !locked,
                 label = { Text(stringResource(R.string.smart_yes)) },
             )
             FilterChip(
                 selected = condition.flag == false,
-                onClick = { onChange(condition.copy(value = JsonPrimitive(false))) },
+                onClick = { edit(SmartEdit.Flag(false)) },
                 enabled = !locked,
                 label = { Text(stringResource(R.string.smart_no)) },
             )
@@ -786,7 +687,7 @@ private fun ConditionValue(
             ) {
                 PillTextField(
                     value = number,
-                    onValueChange = { onChange(condition.copy(value = JsonPrimitive(it.filter(Char::isDigit)))) },
+                    onValueChange = { edit(SmartEdit.Days(it)) },
                     placeholder = "30",
                     enabled = !locked,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -803,8 +704,8 @@ private fun ConditionValue(
             Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val bounds = condition.range
                 PillTextField(
-                    value = (bounds.getOrNull(0) as? JsonPrimitive)?.content.orEmpty(),
-                    onValueChange = { onChange(condition.copy(value = rangeValue(it, (bounds.getOrNull(1) as? JsonPrimitive)?.content))) },
+                    value = (bounds.getOrNull(0) as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty(),
+                    onValueChange = { edit(SmartEdit.Range(it, (bounds.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty())) },
                     placeholder = stringResource(R.string.smart_from),
                     enabled = !locked,
                     keyboardOptions = if (field?.kind == RuleValueKind.NUMBER) {
@@ -815,8 +716,8 @@ private fun ConditionValue(
                     modifier = Modifier.weight(1f),
                 )
                 PillTextField(
-                    value = (bounds.getOrNull(1) as? JsonPrimitive)?.content.orEmpty(),
-                    onValueChange = { onChange(condition.copy(value = rangeValue((bounds.getOrNull(0) as? JsonPrimitive)?.content, it))) },
+                    value = (bounds.getOrNull(1) as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty(),
+                    onValueChange = { edit(SmartEdit.Range((bounds.getOrNull(0) as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty(), it)) },
                     placeholder = stringResource(R.string.smart_to),
                     enabled = !locked,
                     keyboardOptions = if (field?.kind == RuleValueKind.NUMBER) {
@@ -829,31 +730,23 @@ private fun ConditionValue(
             }
 
         // A day, written the way the server stores one.
-        field?.kind == RuleValueKind.DATE -> {
-            // The keystrokes live here while they are typed, as the name
-            // field's do: the tree is immutable, and rebuilding it whole per
-            // keystroke costs the field the IME's commit in the frame the
-            // state has not reached yet.
-            var typed by remember(condition.field, condition.operator) { mutableStateOf(text) }
-            PillTextField(
-                value = typed,
-                onValueChange = {
-                    typed = it
-                    onChange(condition.copy(value = JsonPrimitive(it)))
-                },
-                placeholder = stringResource(R.string.smart_date_hint),
-                enabled = !locked,
-                modifier = modifier,
-            )
-        }
+        field?.kind == RuleValueKind.DATE -> PillTextField(
+            value = text,
+            onValueChange = { edit(SmartEdit.Date(it)) },
+            placeholder = stringResource(R.string.smart_date_hint),
+            enabled = !locked,
+            modifier = modifier,
+        )
 
         field?.kind == RuleValueKind.NUMBER -> {
-            var typed by remember(condition.field, condition.operator) { mutableStateOf(number) }
+            var typed by androidx.compose.runtime.remember(condition.operator) {
+                androidx.compose.runtime.mutableStateOf(number)
+            }
             PillTextField(
                 value = typed,
                 onValueChange = {
                     typed = it
-                    onChange(condition.copy(value = JsonPrimitive(it.filter { c -> c.isDigit() || c == '.' || c == '-' })))
+                    edit(SmartEdit.Type(it))
                 },
                 placeholder = "1999",
                 enabled = !locked,
@@ -862,18 +755,45 @@ private fun ConditionValue(
             )
         }
 
+        // Text — with a magnifier beside it, for the fields the library can
+        // answer: search "Tool" and tap the artist, "198" and tap a year the
+        // library actually holds.
         else -> {
-            var typed by remember(condition.field, condition.operator) { mutableStateOf(text) }
-            PillTextField(
-                value = typed,
-                onValueChange = {
-                    typed = it
-                    onChange(condition.copy(value = JsonPrimitive(it)))
-                },
-                placeholder = stringResource(R.string.smart_condition),
-                enabled = !locked,
-                modifier = modifier,
-            )
+            // The keystrokes live here while they are typed, as the name
+            // field's do: the tree is immutable, and rebuilding it whole per
+            // keystroke costs the field the IME's commit in the frame the
+            // state has not reached yet.
+            var typed by androidx.compose.runtime.remember(condition.field, condition.operator) {
+                androidx.compose.runtime.mutableStateOf(text)
+            }
+            Row(
+                modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PillTextField(
+                    value = typed,
+                    onValueChange = {
+                        typed = it
+                        edit(SmartEdit.Type(it))
+                    },
+                    placeholder = stringResource(R.string.smart_condition),
+                    enabled = !locked,
+                    modifier = Modifier.weight(1f),
+                )
+                if (condition.field.lowercase() in SEARCHABLE_VALUE_FIELDS &&
+                    condition.operator in SEARCHABLE_OPERATORS && !locked
+                ) {
+                    IconButton(onClick = onPickValue, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            Icons.Rounded.Search,
+                            contentDescription = stringResource(R.string.smart_search_value),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -881,7 +801,7 @@ private fun ConditionValue(
 /** One sort key: the field it orders by, and which way. */
 @Composable
 private fun SortRow(
-    key: SortKey,
+    key: com.spacemusic.data.smartplaylist.SortKey,
     locked: Boolean,
     onDirection: (Boolean) -> Unit,
     onPickField: () -> Unit,
@@ -944,394 +864,6 @@ private fun SlotButton(text: String, onClick: () -> Unit, enabled: Boolean, modi
     }
 }
 
-// ── The pickers ─────────────────────────────────────────────────────────
-
-/** The field a rule or a sort key names: the catalog, grouped, with a search over it. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FieldPickerSheet(
-    onServer: Boolean,
-    allowRandom: Boolean,
-    onPick: (RuleField) -> Unit,
-    onCustom: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // Closed through the sheet state, not by dropping it from composition:
-    // a sheet lifted straight off recomposes its window away while its exit
-    // animation still runs, and the window then swallows every touch until
-    // the process restarts. The pickers of the playlist sheet avoid this the
-    // same way — see `PlaylistPickerSheet.closeAfter`.
-    val sheetState = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
-    var closing by remember { mutableStateOf(false) }
-    val closeAfter: (Runnable) -> Unit = { action ->
-        if (!closing) {
-            closing = true
-            action.run()
-            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-        }
-    }
-    var query by remember { mutableStateOf("") }
-    // A playlist the device works out can only be built from fields the
-    // device can read; one the server evaluates may name any of them.
-    val offered = remember(onServer, allowRandom) {
-        RuleFields.all
-            .filter { onServer || it.onDevice }
-            .let { list -> if (allowRandom) list + RANDOM_FIELD else list }
-    }
-    val shown = remember(query, offered) {
-        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) {
-            offered
-        } else {
-            offered.filter { field -> words.all { field.label.lowercase().contains(it) || field.id.contains(it) } }
-        }
-    }
-    val grouped = remember(shown) { shown.groupBy { it.group } }
-
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
-        ) {
-            SheetHeading(stringResource(R.string.smart_choose_field).uppercase())
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp, vertical = 8.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(11.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    Icons.Rounded.Search,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Box(Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.smart_find_field),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onBackground),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }, modifier = Modifier.size(24.dp)) {
-                        Icon(
-                            Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.clear),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 520.dp),
-                contentPadding = PaddingValues(bottom = 12.dp),
-            ) {
-                grouped.forEach { (group, fields) ->
-                    item(key = "group:${group.name}") {
-                        SheetHeading(groupTitle(group).uppercase())
-                    }
-                    items(fields, key = { it.id }) { field ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { closeAfter { onPick(field) } }
-                                .padding(horizontal = 22.dp, vertical = 11.dp),
-                        ) {
-                            Text(
-                                text = field.label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                    }
-                }
-                if (!allowRandom) {
-                    item(key = "custom") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { closeAfter { onCustom() } }
-                                .padding(horizontal = 22.dp, vertical = 11.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.smart_other_field),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** The pseudo-field a sort key can name: whatever order the server deals out. */
-private val RANDOM_FIELD = RuleField(
-    id = RuleFields.RANDOM,
-    kind = RuleValueKind.TEXT,
-    group = RuleFieldGroup.OTHER,
-    label = "Random",
-)
-
-/** The other field, named as the server stores it — a tag this catalog doesn't carry. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun CustomFieldSheet(onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    var typed by remember { mutableStateOf("") }
-    val sheetState = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
-    var closing by remember { mutableStateOf(false) }
-    val closeAfter: (Runnable) -> Unit = { action ->
-        if (!closing) {
-            closing = true
-            action.run()
-            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 28.dp)) {
-            Text(
-                text = stringResource(R.string.smart_other_field),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = stringResource(R.string.smart_other_field_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(14.dp))
-            PillTextField(
-                value = typed,
-                onValueChange = { typed = it },
-                placeholder = stringResource(R.string.smart_field),
-            )
-            Spacer(Modifier.height(14.dp))
-            Button(
-                onClick = { if (typed.isNotBlank()) closeAfter { onPick(typed) } },
-                enabled = typed.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.save_name))
-            }
-        }
-    }
-}
-
-/** The ways one field can be read, as rows of the actions sheet. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun OperatorPickerSheet(
-    field: RuleField?,
-    onPick: (RuleOperator) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
-    var closing by remember { mutableStateOf(false) }
-    val closeAfter: (Runnable) -> Unit = { action ->
-        if (!closing) {
-            closing = true
-            action.run()
-            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            SheetHeading(stringResource(R.string.smart_condition).uppercase())
-            (field?.operators ?: RuleOperator.entries).forEach { operator ->
-                ActionRow(icon = SfIcons.FilterAlt, label = operatorLabel(operator)) {
-                    closeAfter { onPick(operator) }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-    }
-}
-
-/** The playlist a rule looks inside — the server's and this device's alike. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun PlaylistChooseSheet(
-    playlists: List<UserPlaylist>,
-    local: List<SmartPlaylists.Local>,
-    onPick: (UserPlaylist) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val sheetState = rememberModalBottomSheetState()
-    val scope = rememberCoroutineScope()
-    var closing by remember { mutableStateOf(false) }
-    val closeAfter: (Runnable) -> Unit = { action ->
-        if (!closing) {
-            closing = true
-            action.run()
-            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-        }
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxWidth().padding(bottom = 24.dp)) {
-            SheetHeading(stringResource(R.string.smart_choose_playlist).uppercase())
-            LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
-                items(playlists, key = { it.playlistId }) { playlist ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { closeAfter { onPick(playlist) } }
-                            .padding(horizontal = 22.dp, vertical = 11.dp),
-                    ) {
-                        Text(
-                            text = playlist.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                items(local, key = { it.id }) { playlist ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { closeAfter { onPick(UserPlaylist(playlist.id, playlist.name, "", null, playlist.browseId)) } }
-                            .padding(horizontal = 22.dp, vertical = 11.dp),
-                    ) {
-                        Text(
-                            text = playlist.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-// ── Reading the tree ────────────────────────────────────────────────────
-
-private fun at(node: RuleExpression, path: List<Int>): RuleExpression = when {
-    path.isEmpty() -> node
-    node is RuleExpression.Group -> at(node.items[path.first()], path.drop(1))
-    else -> node
-}
-
-/** Restates [node] with [value] at [path]. Typed to [T]: the root keeps its kind. */
-private fun <T : RuleExpression> setAt(node: T, path: List<Int>, value: RuleExpression): T = when {
-    path.isEmpty() -> node
-    node is RuleExpression.Group -> {
-        val index = path.first()
-        @Suppress("UNCHECKED_CAST")
-        node.copy(items = node.items.mapIndexed { i, item -> if (i == index) setAt(item, path.drop(1), value) else item }) as T
-    }
-
-    else -> node
-}
-
-/** Restates [node] without the rule at [path]. Its root keeps its kind. */
-private fun <T : RuleExpression> removeAt(node: T, path: List<Int>): T {
-    if (path.size < 2) return node
-    val parent = path.dropLast(1)
-    val index = path.last()
-    val parentNode = at(node, parent) as? RuleExpression.Group ?: return node
-    return setAt(node, parent, parentNode.copy(items = parentNode.items.filterIndexed { i, _ -> i != index }))
-}
-
-/** How many groups a branch descends through. */
-private fun depth(node: RuleExpression): Int = when (node) {
-    is RuleExpression.Group -> 1 + (node.items.maxOfOrNull { child ->
-        (child as? RuleExpression.Group)?.let { depth(it) - 1 } ?: 0
-    } ?: 0)
-
-    else -> 0
-}
-
-/** The rule an "Add rule" tap starts: the field most rules ask about first. */
-private fun defaultCondition() = RuleExpression.Condition(
-    RuleOperator.CONTAINS,
-    "artist",
-    JsonPrimitive(""),
-)
-
-/** What a value starts as, for an operator — empty where empty is a valid ask. */
-private fun defaultValueFor(operator: RuleOperator, field: RuleField?) = when (operator) {
-    RuleOperator.IS_MISSING, RuleOperator.IS_PRESENT -> JsonPrimitive(true)
-    RuleOperator.BETWEEN -> JsonArray(listOf(JsonPrimitive(""), JsonPrimitive("")))
-    RuleOperator.IN_PLAYLIST, RuleOperator.NOT_IN_PLAYLIST -> JsonPrimitive("")
-    else -> when (field?.kind) {
-        RuleValueKind.BOOLEAN -> JsonPrimitive(true)
-        RuleValueKind.DATE -> JsonPrimitive(LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE))
-        else -> JsonPrimitive("")
-    }
-}
-
-/** One half of a range, written as `[low, high]` around whatever the other half holds. */
-private fun rangeValue(low: String?, high: String?) =
-    JsonArray(listOf(JsonPrimitive(low.orEmpty()), JsonPrimitive(high.orEmpty())))
-
-/** Every rule has the value its operator reads — nothing left blank. */
-private fun valuesComplete(node: RuleExpression): Boolean = when (node) {
-    is RuleExpression.Group -> node.items.all(::valuesComplete)
-    is RuleExpression.Condition -> when (node.operator) {
-        RuleOperator.IS_MISSING, RuleOperator.IS_PRESENT -> true
-        RuleOperator.IN_PLAYLIST, RuleOperator.NOT_IN_PLAYLIST -> !node.text.isNullOrBlank()
-        RuleOperator.IN_THE_LAST, RuleOperator.NOT_IN_THE_LAST -> node.number != null
-        RuleOperator.BETWEEN -> node.range.size == 2 && node.range.all { bound ->
-            (bound as? JsonPrimitive)?.content?.isNotBlank() == true
-        }
-
-        else -> when (RuleFields.of(node.field)?.kind) {
-            RuleValueKind.BOOLEAN -> node.flag != null
-            else -> !(node.value as? JsonPrimitive)?.content.isNullOrBlank()
-        }
-    }
-}
-
-/** The dates a rule names are dates. The server would refuse these; so does the editor. */
-private fun datesValid(node: RuleExpression): Boolean = when (node) {
-    is RuleExpression.Group -> node.items.all(::datesValid)
-    is RuleExpression.Condition -> {
-        val field = RuleFields.of(node.field) ?: return true
-        val asked = when (node.operator) {
-            RuleOperator.BEFORE, RuleOperator.AFTER -> listOf(node.value)
-            RuleOperator.BETWEEN -> node.range
-            else -> emptyList()
-        }
-        // A date-typed field reads its bounds as days; a numeric one does not.
-        val readsDays = field.kind == RuleValueKind.DATE || field.id.endsWith("played") ||
-            field.id.endsWith("loved") || field.id.endsWith("added") ||
-            field.id.endsWith("modified") || field.id.endsWith("rated")
-        if (!readsDays) {
-            true
-        } else {
-            asked.all { bound ->
-                val content = (bound as? JsonPrimitive)?.content
-                content.isNullOrBlank() || runCatching { LocalDate.parse(content.take(10)) }.isSuccess
-            }
-        }
-    }
-}
-
 @Composable
 private fun operatorLabel(operator: RuleOperator): String = stringResource(
     when (operator) {
@@ -1356,17 +888,17 @@ private fun operatorLabel(operator: RuleOperator): String = stringResource(
 )
 
 @Composable
-private fun groupTitle(group: RuleFieldGroup): String = stringResource(
+private fun groupTitle(group: com.spacemusic.data.smartplaylist.RuleFieldGroup): String = stringResource(
     when (group) {
-        RuleFieldGroup.TRACK -> R.string.smart_group_track
-        RuleFieldGroup.CREDITS -> R.string.smart_group_credits
-        RuleFieldGroup.LISTENING -> R.string.smart_group_listening
-        RuleFieldGroup.ALBUM -> R.string.smart_group_album
-        RuleFieldGroup.ARTIST -> R.string.smart_group_artist
-        RuleFieldGroup.AUDIO -> R.string.smart_group_audio
-        RuleFieldGroup.FILE -> R.string.smart_group_file
-        RuleFieldGroup.TAGS -> R.string.smart_group_tags
-        RuleFieldGroup.MUSICBRAINZ -> R.string.smart_group_musicbrainz
-        RuleFieldGroup.OTHER -> R.string.smart_group_other
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.TRACK -> R.string.smart_group_track
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.CREDITS -> R.string.smart_group_credits
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.LISTENING -> R.string.smart_group_listening
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.ALBUM -> R.string.smart_group_album
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.ARTIST -> R.string.smart_group_artist
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.AUDIO -> R.string.smart_group_audio
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.FILE -> R.string.smart_group_file
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.TAGS -> R.string.smart_group_tags
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.MUSICBRAINZ -> R.string.smart_group_musicbrainz
+        com.spacemusic.data.smartplaylist.RuleFieldGroup.OTHER -> R.string.smart_group_other
     },
 )
