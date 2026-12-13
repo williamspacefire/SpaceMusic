@@ -9,6 +9,10 @@ import android.provider.MediaStore
 import androidx.work.WorkManager
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
+import com.spacemusic.data.settings.DownloadQuality
+import com.spacemusic.data.subsonic.SubsonicLibraryCache
+import com.spacemusic.data.subsonic.SubsonicRepository
+import com.spacemusic.data.subsonic.SubsonicSongs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +32,18 @@ import java.util.concurrent.TimeUnit
  * an instrumentation run finishes, which also cancels its WorkManager jobs.
  * This receiver seeds the same work from a normal app process, so the host can
  * SIGKILL that process and leave the scheduler untouched.
+ *
+ * It also queues real downloads, for checking from a shell what each rung of
+ * the Download quality setting keeps — the Settings row and the song menu are
+ * both out of a shell's reach:
+ *
+ *     adb shell am broadcast \
+ *       -a com.spacemusic.debug.DOWNLOAD \
+ *       -n com.dev.spacemusic/com.spacemusic.download.DownloadTestReceiver \
+ *       --es track <server track id> --es rung HIGH   # STANDARD | HIGH | LOSSLESS
+ *
+ * The rung is written to the setting and left there. `--ez delete true` takes
+ * the track's download away again, the way the Downloads page does.
  */
 class DownloadTestReceiver : BroadcastReceiver() {
 
@@ -56,8 +72,40 @@ class DownloadTestReceiver : BroadcastReceiver() {
                     pending.finish()
                 }
             }
+            ACTION_DOWNLOAD -> {
+                // The queue is the download service's to drain, not this
+                // broadcast's to hold open.
+                pending.finish()
+                val track = intent.getStringExtra(EXTRA_TRACK)
+                val rung = intent.getStringExtra(EXTRA_RUNG)
+                val delete = intent.getBooleanExtra(EXTRA_DELETE, false)
+                scope.launch {
+                    val song = librarySong(track) ?: return@launch
+                    if (delete) {
+                        Downloads.delete(app, song.videoId)
+                    } else {
+                        rung?.let { named -> DownloadQuality.entries.firstOrNull { it.name == named } }
+                            ?.let(AppSettings::setDownloadQuality)
+                        Downloads.enqueue(app, song)
+                    }
+                }
+            }
             else -> pending.finish()
         }
+    }
+
+    /**
+     * One track of the synced library, by the server's own id — read off the
+     * cache, so a download asked for here is the one request made.
+     */
+    private suspend fun librarySong(trackId: String?): Song? {
+        val source = SubsonicRepository.activeSource() ?: return null
+        val client = source.client() ?: return null
+        // A process woken by this broadcast may not have read the library yet.
+        SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
+        val row = trackId?.let { id -> SubsonicLibraryCache.cachedSongs().firstOrNull { it.id == id } } ?: return null
+        return SubsonicSongs.songOf(row, source.config.id, client)
     }
 
     private suspend fun seed(context: Context) {
@@ -302,6 +350,11 @@ class DownloadTestReceiver : BroadcastReceiver() {
         const val ACTION_SEED = "com.spacemusic.debug.SEED_DOWNLOAD_DEATH_TEST"
         const val ACTION_VERIFY = "com.spacemusic.debug.VERIFY_DOWNLOAD_DEATH_TEST"
         const val ACTION_CLEAN = "com.spacemusic.debug.CLEAN_DOWNLOAD_DEATH_TEST"
+        const val ACTION_DOWNLOAD = "com.spacemusic.debug.DOWNLOAD"
+
+        private const val EXTRA_TRACK = "track"
+        private const val EXTRA_RUNG = "rung"
+        private const val EXTRA_DELETE = "delete"
 
         private const val VIDEO_ID = "bc-process-death-fixture"
         private const val EXTENSION = "wav"
