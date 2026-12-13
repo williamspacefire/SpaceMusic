@@ -14,9 +14,9 @@ import kotlin.math.sqrt
  * Where the two renditions of a handed-over track meet, cut to the sample.
  *
  * The continuation cannot begin where the old rendition ended. Compressed audio
- * only comes in whole frames — 26 ms of an MP3, 93 ms of a FLAC — so it lands on
+ * only comes in whole frames — 23 ms of an AAC, 93 ms of a FLAC — so it lands on
  * a frame boundary near there, and the two renditions do not even count from the
- * same place: an MP3 carries its encoder's run-in, a FLAC carries none. Taken as
+ * same place: an AAC carries its encoder's run-in, a FLAC carries none. Taken as
  * it lands, the song repeats or loses tens of milliseconds, which is heard as a
  * catch right at the change of quality.
  *

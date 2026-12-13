@@ -311,10 +311,13 @@ private suspend fun shareOpusFor(context: Context, song: Song): Pair<DataSource.
     // Read whole, to a file, before the export: the transformer cuts the
     // audio by seeking, and a stream over HTTP gave it nothing to seek
     // (and, through redirects, sometimes nothing at all) — the video came
-    // out silent. A local MP3 is seekable, and the download is the same
-    // request playback makes, a few megabytes made once per export.
+    // out silent. A local file is seekable, and the download is the same
+    // transcode the capped streams are made of, a few megabytes once per export.
     val url = SubsonicRepository.shareStreamUrl(song.videoId) ?: return null
-    val file = File(File(context.cacheDir, SHARE_FOLDER), SHARE_AUDIO_FILE_NAME)
+    val folder = File(context.cacheDir, SHARE_FOLDER)
+    // The MP3 this export used to read, left behind when the transcode moved on.
+    File(folder, "share-audio.mp3").delete()
+    val file = File(folder, SHARE_AUDIO_FILE_NAME)
     val ok = withContext(Dispatchers.IO) {
         runCatching {
             val response = Http.client.newCall(Request.Builder().url(url).build()).execute()
@@ -494,7 +497,7 @@ internal suspend fun saveVideoToGallery(context: Context, video: File, label: St
 
 private const val SHARE_FOLDER = "shared"
 /** One export's server audio, rewritten by the next export of the same track. */
-private const val SHARE_AUDIO_FILE_NAME = "share-audio.mp3"
+private const val SHARE_AUDIO_FILE_NAME = "share-audio.aac"
 private const val VIDEO_FILE_NAME = "lyrics.mp4"
 private const val VIDEO_MIME = "video/mp4"
 

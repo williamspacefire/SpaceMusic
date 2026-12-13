@@ -904,7 +904,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
 
     /**
      * The server's file for one library track, as a local copy for the
-     * analyser to measure: an MP3 the server transcodes, read whole so the
+     * analyser to measure: an AAC the server transcodes, read whole so the
      * decoder can seek it. The folder keeps the last few — each analysis
      * reads its file several times, and the next track's download drops the
      * oldest. Null when the server cannot be reached or asked.
@@ -920,7 +920,7 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
                 ?.sortedBy { it.lastModified() }
                 ?.dropLast(ANALYSIS_FILES - 1)
                 ?.forEach { it.delete() }
-            val file = File(folder, "${trackId.hashCode()}.mp3")
+            val file = File(folder, "${trackId.hashCode()}.aac")
             com.spacemusic.data.Http.client.newCall(
                 okhttp3.Request.Builder().url(url).build(),
             ).execute().use { delivered ->

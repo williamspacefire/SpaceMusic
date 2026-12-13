@@ -91,7 +91,7 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
      * any other row has no copy to cut from.
      *
      * A library track reads its own server, the way it is played from: the
-     * server's MP3 rendition downloaded whole to a clip file first, because
+     * server's AAC rendition downloaded whole to a clip file first, because
      * the same HTTP seek that silences the lyrics-share video silences these
      * players too. The download happens here, off the caller's card turn —
      * [prime] runs a card early, so the bytes land while the previous card
@@ -115,13 +115,13 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
     }
 
     /**
-     * The song's server MP3, downloaded whole to the story's clip folder and
+     * The song's server AAC, downloaded whole to the story's clip folder and
      * reused across cards; the same request the lyrics share makes, a few
      * megabytes made once per song. Null when the server can't answer.
      */
     private suspend fun serverClipFile(videoId: String): File? {
         val folder = File(context.cacheDir, CLIP_FOLDER)
-        val file = File(folder, videoId.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".mp3")
+        val file = File(folder, videoId.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".aac")
         if (file.length() > 0) return file
         val url = SubsonicRepository.shareStreamUrl(videoId) ?: return null
         val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {

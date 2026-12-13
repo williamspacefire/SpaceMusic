@@ -3065,15 +3065,20 @@ object SubsonicRepository {
 
     /**
      * A direct, playable URL for one of this library's tracks, transcoded by
-     * the server to MP3 — for a reader that has to decode whatever the
-     * library holds, where a FLAC or an exotic codec would not be guaranteed
-     * to. The lyrics share video cuts its audio from this, as playback's own
-     * stream comes from the same place.
+     * the server to AAC — for a reader that has to decode whatever the library
+     * holds, where a FLAC or an exotic codec would not be guaranteed to. The
+     * lyrics share video cuts its audio from this, and the Recap's clips and
+     * Automix's analysis read the same transcode.
+     *
+     * The format is the one every capped stream is asked for — the client's
+     * own [SubsonicClient.TRANSCODE_FORMAT], left unnamed here so this cannot
+     * pin a second codec while the rest of the app plays another. It did,
+     * to MP3, long after playback had moved on.
      */
     suspend fun shareStreamUrl(videoId: String): String? {
         val (source, trackId) = sourceOf(videoId) ?: return null
         val subsonic = source.client() ?: return null
-        return runCatching { subsonic.streamUrl(trackId, SHARE_KBPS, "mp3") }.getOrNull()
+        return runCatching { subsonic.streamUrl(trackId, SHARE_KBPS) }.getOrNull()
     }
 
     /**

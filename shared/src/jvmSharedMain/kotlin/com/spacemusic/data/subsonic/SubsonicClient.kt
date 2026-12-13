@@ -117,9 +117,9 @@ class SubsonicClient(
     /**
      * The playable stream for one track, at the quality [maxKbps] asks for.
      *
-     * With a ceiling the server transcodes, and [format] names what it
-     * transcodes to — MP3, which every player the app runs on decodes — rather
-     * than leaving it to the server's own default.
+     * With a ceiling the server transcodes, to [format] — which every
+     * transcode in the app leaves as [TRANSCODE_FORMAT] — rather than to the
+     * server's own default. Without one the file is played as stored.
      */
     fun streamUrl(trackId: String, maxKbps: Int? = null, format: String? = null): String = url(
         "stream.view",
