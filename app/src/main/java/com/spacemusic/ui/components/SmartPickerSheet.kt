@@ -482,17 +482,48 @@ private fun ValueContent(
                 value = (if (needle.isBlank()) types else types.filter { it.contains(needle) }).take(20)
             }
 
-            query.isBlank() -> value = null
-
-            else -> {
-                delay(400)
-                val filter = if (id == "album") SearchFilter.ALBUMS else SearchFilter.ARTISTS
-                value = SubsonicRepository.search(query, filter)
-                    .getOrDefault(emptyList())
-                    .filterIsInstance<SearchResult.Browse>()
-                    .map { it.item.title }
-                    .take(20)
+            // Artists and albums answer a typed search; before a single
+            // keystroke the window already offers a random draw from the
+            // synced library, so there is never an empty window to stare at.
+            id == "artist" || id == "albumartist" -> {
+                val needle = query.trim()
+                if (needle.isBlank()) {
+                    value = SubsonicLibraryCache.cachedArtists()
+                        .map { it.name }
+                        .distinct()
+                        .shuffled()
+                        .take(14)
+                } else {
+                    delay(400)
+                    value = SubsonicRepository.search(needle, SearchFilter.ARTISTS)
+                        .getOrDefault(emptyList())
+                        .filterIsInstance<SearchResult.Browse>()
+                        .map { it.item.title }
+                        .distinct()
+                        .take(20)
+                }
             }
+
+            id == "album" -> {
+                val needle = query.trim()
+                if (needle.isBlank()) {
+                    value = SubsonicLibraryCache.cachedAlbums()
+                        .map { it.name }
+                        .distinct()
+                        .shuffled()
+                        .take(14)
+                } else {
+                    delay(400)
+                    value = SubsonicRepository.search(needle, SearchFilter.ALBUMS)
+                        .getOrDefault(emptyList())
+                        .filterIsInstance<SearchResult.Browse>()
+                        .map { it.item.title }
+                        .distinct()
+                        .take(20)
+                }
+            }
+
+            else -> value = null
         }
     }
 
@@ -534,13 +565,13 @@ private fun ValueContent(
                 placeholder = stringResource(R.string.smart_search_value),
             )
             when {
-                values == null -> Row(
+                values == null && query.isNotBlank() -> Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
                 ) {
                     CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
                 }
 
-                values!!.isEmpty() -> Text(
+                values == null || values!!.isEmpty() -> Text(
                     text = stringResource(R.string.smart_no_matches),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -551,7 +582,7 @@ private fun ValueContent(
                     state = rememberLazyListState(),
                     contentPadding = WindowInsets.navigationBars.asPaddingValues(),
                 ) {
-                    items(values!!, key = { it }) { value ->
+                    items(values!!.distinct(), key = { it }) { value ->
                         PickerItemRow(value) { onPick(value) }
                     }
                 }

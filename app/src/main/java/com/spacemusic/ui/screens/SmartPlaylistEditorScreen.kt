@@ -647,23 +647,16 @@ private fun ConditionValue(
         // Presence asks nothing: the operator chosen is the whole ask.
         condition.operator == RuleOperator.IS_MISSING || condition.operator == RuleOperator.IS_PRESENT -> Spacer(modifier)
 
-        field?.kind == RuleValueKind.BOOLEAN -> Row(
-            modifier,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            FilterChip(
-                selected = condition.flag == true,
-                onClick = { edit(SmartEdit.Flag(true)) },
-                enabled = !locked,
-                label = { Text(stringResource(R.string.smart_yes)) },
-            )
-            FilterChip(
-                selected = condition.flag == false,
-                onClick = { edit(SmartEdit.Flag(false)) },
-                enabled = !locked,
-                label = { Text(stringResource(R.string.smart_no)) },
-            )
-        }
+        field?.kind == RuleValueKind.BOOLEAN -> PillSegmentedControl(
+            options = listOf(
+                stringResource(R.string.smart_yes),
+                stringResource(R.string.smart_no),
+            ),
+            selectedIndex = if (condition.flag == false) 1 else 0,
+            onSelect = { which -> edit(SmartEdit.Flag(which == 1)) },
+            enabled = !locked,
+            modifier = modifier,
+        )
 
         // Days back from today, counted as the server counts them.
         condition.operator == RuleOperator.IN_THE_LAST || condition.operator == RuleOperator.NOT_IN_THE_LAST ->
