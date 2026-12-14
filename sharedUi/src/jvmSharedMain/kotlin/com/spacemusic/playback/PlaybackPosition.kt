@@ -48,6 +48,16 @@ class PlaybackPosition {
     var isPlaying by mutableStateOf<Boolean?>(null)
         private set
 
+    /**
+     * How far the player holds the track buffered to, from the same reading as
+     * [positionMs]. The seek bar draws it as the gray stretch ahead of the
+     * playhead — how much of the song is already here against how much is
+     * still on the network. Producers that have no answer leave it alone: the
+     * bar reads it as nothing buffered rather than as a fact.
+     */
+    var bufferedMs by mutableLongStateOf(0L)
+        private set
+
     /** Only publish a new seek identity together with its landing position, never the old reading. */
     internal var sampledSeeks by mutableIntStateOf(0)
         private set
@@ -73,14 +83,22 @@ class PlaybackPosition {
      * Records a reading of the playhead and when it was taken. Pass
      * [sampledAtNanos] when the reading was made somewhere else and handed over
      * — the desktop's audio thread — so it carries the moment it was true and
-     * not the moment it arrived.
+     * not the moment it arrived. [bufferedMs] is kept from the previous reading
+     * unless a producer that knows it hands it in — the sentinel is a value no
+     * real position can take.
      */
-    fun report(positionMs: Long, sampledAtNanos: Long = System.nanoTime(), isPlaying: Boolean? = null) {
+    fun report(
+        positionMs: Long,
+        sampledAtNanos: Long = System.nanoTime(),
+        isPlaying: Boolean? = null,
+        bufferedMs: Long = Long.MIN_VALUE,
+    ) {
         // An observer still running in paused UI state must see that a new sample is already playing.
         Snapshot.withMutableSnapshot {
             this.positionMs = positionMs
             this.sampledAtNanos = sampledAtNanos
             this.isPlaying = isPlaying
+            if (bufferedMs != Long.MIN_VALUE) this.bufferedMs = bufferedMs
             sampledSeeks = seeks
         }
     }

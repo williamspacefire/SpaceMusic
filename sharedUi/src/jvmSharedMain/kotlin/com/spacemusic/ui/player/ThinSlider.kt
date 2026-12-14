@@ -80,6 +80,19 @@ fun ThinSlider(
      * unplayed bar so the mix is visible before it arrives.
      */
     transitionWindow: ClosedFloatingPointRange<Float>? = null,
+    /**
+     * How much of the track the player already holds, as a fraction of its
+     * duration, read in here — not taken as a value — so the buffer's edge
+     * moving costs a redraw, not a recomposition. Drawn as [bufferedColor]
+     * under the played fill: the visible stretch is the gray between the
+     * playhead and where the download ends, YouTube's way of saying how much
+     * of the song is still on the network. Nothing when the caller has no
+     * answer — the volume and lyrics-offset bars, which are not about a
+     * track at all.
+     */
+    buffered: (() -> Float)? = null,
+    /** The gray of the buffered stretch; between the track and the played fill. */
+    bufferedColor: Color = Color.White.copy(alpha = 0.45f),
     idleHeight: Dp = 7.dp,
     activeHeight: Dp = 12.dp,
     activeColor: Color = Color.White.copy(alpha = 0.92f),
@@ -202,6 +215,22 @@ fun ThinSlider(
                     )
                 }
             }
+            // The buffered stretch, under the played fill: drawn from the bar's
+            // start so the capsule stays whole, with the fill covering the
+            // played part of it — the eye reads only the gray between the
+            // playhead and the buffer's edge. Kept out of the two whole-bar
+            // treatments (an Automix blend's pulse and a version swap's sheen),
+            // whose fills are translucent and would smear it through.
+            buffered?.takeIf { mixPulse?.active != true && !sheenVisible }?.let { read ->
+                val to = read().coerceIn(0f, 1f)
+                if (to > value.coerceIn(0f, 1f) + BUFFER_SLIVER_FRACTION) {
+                    drawRoundRect(
+                        color = bufferedColor,
+                        size = Size(size.width * to, size.height),
+                        cornerRadius = radius,
+                    )
+                }
+            }
             // While a blend runs the whole bar is the fill, outgoing song and
             // incoming alike, and it is the fill's opacity that carries the mix:
             // brightest on each beat, easing down between them over the unplayed
@@ -252,6 +281,9 @@ fun ThinSlider(
 }
 
 private const val SHEEN_BAND_FRACTION = 0.34f
+
+/** Smallest buffer edge that draws: shorter than this is a flicker, not a stretch. */
+private const val BUFFER_SLIVER_FRACTION = 0.002f
 
 /** Share of the Automix window each feathered end takes, before the limits below. */
 private const val WINDOW_FEATHER_SHARE = 0.4f

@@ -221,6 +221,12 @@ internal fun PlayerScrubber(
      */
     shown: () -> Float,
     durationMs: Long,
+    /**
+     * How far the player holds the track buffered to, read in here like
+     * [shown] — the bar draws it as the gray stretch ahead of the playhead,
+     * so a glance says how much of the song is still on the network.
+     */
+    bufferedMs: () -> Long,
     /** An analysed Automix handoff, drawn as a travelling sheen. */
     mixing: Boolean,
     transitionWindow: ClosedFloatingPointRange<Float>?,
@@ -248,6 +254,10 @@ internal fun PlayerScrubber(
             mixing = mixing,
             mixPulse = mixPulse,
             transitionWindow = transitionWindow,
+            buffered = {
+                if (durationMs > 0L) bufferedMs().toFloat() / durationMs else 0f
+            },
+            bufferedColor = ink?.buffered ?: Color.White.copy(alpha = 0.45f),
             vibrant = ink != null,
             activeColor = ink?.active ?: Color.White.copy(alpha = 0.92f),
             inactiveColor = ink?.inactive ?: Color.White.copy(alpha = 0.26f),
@@ -976,8 +986,11 @@ private fun sliderChromeInk(): Color =
 /** The unplayed track's share of [SliderChromeInk]. */
 private const val SLIDER_TRACK_ALPHA = 0.6f
 
-/** Played, unplayed and the Automix window, in the bars' ink. */
-private data class SliderInk(val active: Color, val inactive: Color, val marker: Color)
+/** The buffered stretch's share of [SliderChromeInk]: between the track and the played fill. */
+private const val SLIDER_BUFFERED_ALPHA = 0.72f
+
+/** Played, unplayed, buffered and the Automix window, in the bars' ink. */
+private data class SliderInk(val active: Color, val inactive: Color, val marker: Color, val buffered: Color)
 
 /** Null where the bars are drawn as they always were. */
 @Composable
@@ -988,6 +1001,7 @@ private fun sliderInk(): SliderInk? =
             // Enough of the cover to read as track, well short of the played part.
             inactive = sliderChromeInk().copy(alpha = SLIDER_TRACK_ALPHA),
             marker = sliderChromeInk().copy(alpha = 0.75f),
+            buffered = sliderChromeInk().copy(alpha = SLIDER_BUFFERED_ALPHA),
         )
     } else {
         null
