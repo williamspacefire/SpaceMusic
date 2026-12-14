@@ -179,6 +179,112 @@ object RenditionSplice {
 }
 
 /**
+ * Whether a waiting handover's continuation is on course to hold the song
+ * through its cut.
+ *
+ * The question the fixed deadline used to answer with a clock is really a
+ * question about rates. What decides the seam is how far ahead of the
+ * playhead the continuation's bytes are — its *lead* — and whether that lead
+ * will still cover the cut plus its margin when the playhead arrives there.
+ * The lead starts at the landing probe, one second, and moves at the
+ * difference of two rates: the network's, filling the continuation, against
+ * the song's, spending it. A link that delivers the rendition a shade faster
+ * than it is heard builds the lead forever and will cover any cut; a link a
+ * shade slower spends the probe lead and stalls wherever the playhead
+ * catches it.
+ *
+ * So the forecast samples that lead as the loop polls, reads its slope, and
+ * projects it to the cut:
+ *
+ *  - **The lead is already below the margin** — the playhead is eating the
+ *    hole the continuation is about to be. No projection needed; the seam is
+ *    not coming.
+ *  - **Projected below the margin** — the rates say the playhead reaches the
+ *    cut before the continuation covers it. Given up early, while there is
+ *    still enough of the old buffer left for the lesser rendition to be
+ *    fetched and land without a stop.
+ *  - **Projected to cover it** — waited for, *however long the buffer
+ *    lasts*. The fixed eight-second deadline used to give up here — on
+ *    handovers whose lead was flat and healthy, merely needing more of the
+ *    song than the clock allowed — and that re-aim is what left whole
+ *    tracks playing out on the lesser rendition after a flip.
+ *
+ * Purely arithmetic, so the phone's own link rates can be replayed in tests.
+ */
+internal class SeamForecast {
+
+    /** What the loop should do next, as of the last [forecast]. */
+    enum class Verdict {
+        /** Keep waiting: the seam is on course, or not yet knowable. */
+        KEEP,
+
+        /** Give the handover up: the cut will not be covered. */
+        GIVE_UP,
+    }
+
+    private var firstSlackUs = C.TIME_UNSET
+    private var firstAtMs = 0L
+    private var lastSlackUs = C.TIME_UNSET
+    private var lastAtMs = 0L
+
+    /**
+     * Records where the continuation's lead stood at [nowMs]: [bufferedUs]
+     * against [positionUs], both of them the player's own reading of that
+     * instant.
+     */
+    fun sample(positionUs: Long, bufferedUs: Long, nowMs: Long) {
+        val slackUs = bufferedUs - positionUs
+        if (firstSlackUs == C.TIME_UNSET) {
+            firstSlackUs = slackUs
+            firstAtMs = nowMs
+        } else if (nowMs - firstAtMs > WINDOW_MS) {
+            // The slope is read over a window that slides once it is this
+            // wide: a rate averaged since the flip would carry the resolve
+            // and the connect inside it, seconds of loading nothing, and
+            // read a link that has since settled as one that cannot keep up.
+            firstSlackUs = lastSlackUs
+            firstAtMs = lastAtMs
+        }
+        lastSlackUs = slackUs
+        lastAtMs = nowMs
+    }
+
+    /**
+     * Whether a continuation whose lead stands at [lastSlackUs] will still
+     * hold the song through [cutUs] when the playhead — at [positionUs] —
+     * gets there. `null` until samples a [WINDOW_MS] window wide have given
+     * the slope something to stand on; the caller keeps its own fixed
+     * deadline for that stretch.
+     */
+    fun forecast(cutUs: Long, positionUs: Long): Verdict? {
+        val slackUs = lastSlackUs
+        if (slackUs == C.TIME_UNSET) return null
+        if (slackUs < NEW_READY_MARGIN_US) return Verdict.GIVE_UP
+        if (lastAtMs - firstAtMs < WINDOW_MS || firstSlackUs == C.TIME_UNSET) return null
+        val rateUsPerMs = (lastSlackUs - firstSlackUs).toDouble() / (lastAtMs - firstAtMs).toDouble()
+        val remainingMs = ((cutUs - positionUs) / 1_000L).coerceAtLeast(0L)
+        val projectedUs = slackUs + (rateUsPerMs * remainingMs).toLong()
+        return if (projectedUs < NEW_READY_MARGIN_US + PROJECTION_SLACK_US) {
+            Verdict.GIVE_UP
+        } else {
+            Verdict.KEEP
+        }
+    }
+
+    companion object {
+        /** How far apart two lead samples must be before the slope means anything. */
+        const val WINDOW_MS = 1_000L
+
+        /**
+         * Room over the coverage margin the projection insists on. A rate
+         * read from the last second answers for the next ten; a quarter of a
+         * second of doubt on top of the margin absorbs the difference.
+         */
+        const val PROJECTION_SLACK_US = 250_000L
+    }
+}
+
+/**
  * Every media source the player owns, wrapped so a playing track can be cut
  * short and its continuation started mid-way — the two moves a
  * [RenditionHandover] makes, neither of which rebuilds the period that is

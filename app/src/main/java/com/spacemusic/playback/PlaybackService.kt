@@ -1370,7 +1370,7 @@ class PlaybackService : MediaLibraryService() {
                         val held = SourceResolver.renditionOf(dataSpec.uri)
                             ?: servingRendition[AudioCache.cacheKeyOf(dataSpec.uri)]
                             ?: AppSettings.effectiveAudioQuality
-                        SourceResolver.resolve(dataSpec.uri, held = held).also { noteRendition(dataSpec.uri, held) }
+                        resolveWithFlipRetries(dataSpec.uri, held)
                     }
                 } ?: throw java.io.IOException(
                     "No enabled source could serve ${dataSpec.uri.getQueryParameter("n")}",
@@ -1439,7 +1439,7 @@ class PlaybackService : MediaLibraryService() {
         mediaSourceFactory = DefaultMediaSourceFactory(
             AudioCache.playbackFactory(defaultDataSourceFactory),
             DsdExtractorsFactory(),
-        )
+        ).setLoadErrorHandlingPolicy(HandoverLoadErrorPolicy())
         // Each player owns its own set of media sources, so each gets its own
         // wrapper around the factory — see [SpliceMediaSourceFactory].
         mainSplices = SpliceMediaSourceFactory(mediaSourceFactory!!)
@@ -3687,6 +3687,43 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * Resolves [uri] at [held], giving an empty answer a second chance while
+     * the network is fresh.
+     *
+     * A resolve answers `null` when no enabled source could serve the track —
+     * and, on the heels of a network change, when the server simply failed to
+     * answer: DNS not yet switched, a captive portal mid-handshake, a route
+     * that does not exist for another beat. [SourceResolver] cannot tell the
+     * two apart (a source that throws costs the source its turn, and the
+     * failure is swallowed into `null`), so the difference is taken here from
+     * the clock: within [RESOLVE_RETRY_WINDOW_MS] of a flip, an empty answer
+     * is retried — evenly, a few seconds, then the ordinary
+     * "nothing could serve this" is thrown and the loader's own retry policy
+     * takes the next shift.
+     */
+    private suspend fun resolveWithFlipRetries(uri: Uri, held: AudioQuality): SourceStream? {
+        var tries = 0
+        while (true) {
+            val stream = SourceResolver.resolve(uri, held = held)
+            if (stream != null) {
+                noteRendition(uri, held)
+                return stream
+            }
+            tries += 1
+            val sinceFlip = SystemClock.elapsedRealtime() - networkFlippedAtMs
+            if (tries >= RESOLVE_RETRY_MAX_TRIES || sinceFlip > RESOLVE_RETRY_WINDOW_MS) {
+                TrackLog.w(
+                    "SpaceMusic",
+                    "resolve empty after $tries tries (flip ${sinceFlip}ms ago) — giving up to the loader",
+                )
+                return null
+            }
+            TrackLog.d("SpaceMusic", "resolve empty ${sinceFlip}ms after a network flip — retrying")
+            delay(RESOLVE_RETRY_DELAY_MS)
+        }
+    }
+
+    /**
      * The rendition a decoded stream is, read off the decoder's own format.
      *
      * For a track the cache holds whole, which made no request on its way to
@@ -3726,6 +3763,14 @@ class PlaybackService : MediaLibraryService() {
      * [offerStartHandover].
      */
     private var tracksFetchedBeforeTheFlip = 0
+
+    /**
+     * When the network's rendition last changed, as [SystemClock
+     * .elapsedRealtime]. The resolve reads it to know whether an empty answer
+     * is the fresh network failing its first knock or the track really not
+     * being there — see the playback resolver's retry window.
+     */
+    @Volatile private var networkFlippedAtMs = 0L
 
     private fun noteReportedPosition(live: Player) {
         reportedBy = live
@@ -3856,7 +3901,10 @@ class PlaybackService : MediaLibraryService() {
         )
         // From here on the network may carry another rendition than it did,
         // and whatever read-ahead fetched before it did may be the old one's.
-        if (!quiet) tracksFetchedBeforeTheFlip = HANDOVER_FETCHED_AHEAD_TRACKS
+        if (!quiet) {
+            tracksFetchedBeforeTheFlip = HANDOVER_FETCHED_AHEAD_TRACKS
+            networkFlippedAtMs = SystemClock.elapsedRealtime()
+        }
         // A flip landing while an earlier one is still waiting for its seam
         // only re-aims the continuation that is loading. The old buffer is
         // still the old buffer; what follows it is whoever's network this is now.
@@ -3915,7 +3963,19 @@ class PlaybackService : MediaLibraryService() {
             own != null && own != C.TIME_END_OF_SOURCE -> own / 1_000L
             else -> live.bufferedPosition
         }
-        val farMs = endMs - HANDOVER_EDGE_MS
+        // The better rendition takes the song over inside a bounded window
+        // past the playhead, not wherever the old buffer happens to end. A
+        // track buffered whole would otherwise put its seam minutes out, and
+        // the seam only ever moves where the continuation leads the playhead —
+        // a lead a marginal link builds too slowly to ever arrive — so the
+        // unbounded cut turned "as soon as it can carry the song" into most of
+        // the song on the lesser rendition, then a give-up. See
+        // [HANDOVER_EAGER_WINDOW_MS] and [SeamForecast].
+        val farMs = if (eager) {
+            minOf(endMs - HANDOVER_EDGE_MS, position + HANDOVER_EAGER_WINDOW_MS)
+        } else {
+            endMs - HANDOVER_EDGE_MS
+        }
         val left = farMs - position
         // A seam rides on the queue: the new network's rendition is the item
         // after this one. Where the queue cannot carry one, a flip opens the
@@ -4025,13 +4085,18 @@ class PlaybackService : MediaLibraryService() {
      * The same watching gives the handover up. A network that cannot carry
      * the better rendition as fast as the song plays would stall the track
      * where the old buffer runs out; seen in time, what follows the old
-     * buffer is the old rendition again — see [reaimHandover].
+     * buffer is the old rendition again — see [reaimHandover]. What "in
+     * time" means is [SeamForecast]'s to say: the continuation's lead over
+     * the playhead, projected to the cut, and not a fixed number of seconds
+     * before it, which gave up on handovers a shade-slower-than-the-song
+     * link was about to carry through.
      */
     private suspend fun drawTheSeamNearer(flip: RenditionHandover, live: ExoPlayer) {
         val mediaId = flip.mediaId
         var lastReadUs = C.TIME_UNSET
         var lastReadAt = 0L
         var largestStepUs = 0L
+        val forecast = SeamForecast()
         // Only while there is a seam to draw: re-aimed to an equal or lesser
         // rendition, the handover is an ordinary one again, at its far cut.
         // And only while the track runs — nothing moves while it is paused,
@@ -4069,15 +4134,46 @@ class PlaybackService : MediaLibraryService() {
                     return
                 }
             }
-            if (positionNow(live) + HANDOVER_LAST_CALL_MS >= flip.farCutUs / 1_000L && !flip.newCoversCut()) {
-                TrackLog.d(
-                    "SpaceMusic",
-                    "network flip: $mediaId goes on as ${flip.from.name} — the ${flip.to.name} stream " +
-                        "could not reach ${flip.farCutUs / 1000}ms in time",
-                    about = mediaId,
-                )
-                reaimHandover(live, flip, flip.from)
-                return
+            if (flip.newCoversCut()) {
+                // Already holding the song past the cut: the queue will walk
+                // into the continuation and the sink will cut it in. The
+                // forecast has nothing to say about a seam that is safe.
+                delay(HANDOVER_POLL_MS)
+                continue
+            }
+            val positionMs = positionNow(live)
+            val bufferedUs = flip.newBufferedUs
+            if (bufferedUs == C.TIME_UNSET) {
+                // Nothing of the continuation has ever arrived: no rate is
+                // knowable, so the clock decides as it always did. The window
+                // a continuation opens inside is short, and one that has
+                // loaded nothing by the deadline is not loading.
+                if (positionMs + HANDOVER_LAST_CALL_MS >= flip.farCutUs / 1_000L) {
+                    TrackLog.d(
+                        "SpaceMusic",
+                        "network flip: $mediaId goes on as ${flip.from.name} — the ${flip.to.name} stream " +
+                            "has loaded nothing towards ${flip.farCutUs / 1000}ms in time",
+                        about = mediaId,
+                    )
+                    reaimHandover(live, flip, flip.from)
+                    return
+                }
+            } else {
+                forecast.sample(positionMs * 1_000L, bufferedUs, SystemClock.elapsedRealtime())
+                when (forecast.forecast(flip.cutUs, positionMs * 1_000L)) {
+                    SeamForecast.Verdict.GIVE_UP -> {
+                        TrackLog.d(
+                            "SpaceMusic",
+                            "network flip: $mediaId goes on as ${flip.from.name} — the ${flip.to.name} stream " +
+                                "will not hold the song to ${flip.cutUs / 1000}ms (buffered to " +
+                                "${bufferedUs / 1000}ms, playing at ${positionMs}ms)",
+                            about = mediaId,
+                        )
+                        reaimHandover(live, flip, flip.from)
+                        return
+                    }
+                    else -> {}
+                }
             }
             delay(HANDOVER_POLL_MS)
         }
@@ -8482,12 +8578,51 @@ class PlaybackService : MediaLibraryService() {
         /**
          * How long before the old buffer runs out a better rendition that has
          * not reached it is given up on — enough for the old stream to be
-         * opened again and carry the song on without a gap.
+         * opened again and carry the song on without a gap. The deadline that
+         * used to be the only give-up test, it now applies only to a handover
+         * whose continuation has never buffered anything at all; one that is
+         * loading is judged by [SeamForecast] instead, which waits out links
+         * the clock used to rule out.
          */
         const val HANDOVER_LAST_CALL_MS = 8_000L
 
+        /**
+         * How far past the playhead an eager handover's far cut is allowed to
+         * sit — the whole width of the window in which the better rendition
+         * takes the song over on a link it can barely outpace.
+         *
+         * The seam only moves where the continuation *leads* the playhead by
+         * the clearance and the headroom, and on a link delivering the better
+         * rendition at about the speed the song is heard, that lead never
+         * builds: it starts at the landing probe, one second, and grows at
+         * the difference of two rates that are nearly equal. Against a far
+         * cut at the end of the whole buffered file — minutes away on a track
+         * buffered whole — the seam then waits out most of the song, and the
+         * give-up at its end re-aimed the handover to the lesser rendition,
+         * which the listener heard as "the quality never updates". Capping
+         * the window bounds that wait: the old rendition plays at most this
+         * long past the flip before the song moves to the better one, which
+         * a link needs only to roughly match the song's own pace to cover.
+         */
+        const val HANDOVER_EAGER_WINDOW_MS = 15_000L
+
         /** How often an eager handover looks at the renderer and the continuation. */
         const val HANDOVER_POLL_MS = 100L
+
+        /**
+         * How long after a network change a resolve that came back empty is
+         * worth trying again, and how it is spaced. The first resolve of the
+         * new network's rendition races the network itself — DNS, routing and
+         * captive portals all answer their first knock with a failure — and
+         * `null` here says only that the attempt failed, not that the track
+         * is unplayable. Retried on a short, even clock while the window
+         * lasts; a server that is really down is not made slower by it, since
+         * a dead network fails a resolve no faster than its connect timeout,
+         * well past the window.
+         */
+        const val RESOLVE_RETRY_WINDOW_MS = 12_000L
+        private const val RESOLVE_RETRY_DELAY_MS = 400L
+        private const val RESOLVE_RETRY_MAX_TRIES = 12
 
         /**
          * How long after a track begins before it is looked at for a rendition
