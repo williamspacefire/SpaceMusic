@@ -984,10 +984,15 @@ private fun sliderChromeInk(): Color =
     if (LocalChromeSoftened.current) SoftenedSliderInk else SliderChromeInk
 
 /** The unplayed track's share of [SliderChromeInk]. */
-private const val SLIDER_TRACK_ALPHA = 0.6f
+private const val SLIDER_TRACK_ALPHA = 0.48f
 
-/** The buffered stretch's share of [SliderChromeInk]: between the track and the played fill. */
-private const val SLIDER_BUFFERED_ALPHA = 0.72f
+/**
+ * The buffered stretch's share of [SliderChromeInk]: between the track and the
+ * played fill, and far enough from both that the three read as three — at the
+ * old 0.72 it sat 0.12 above the track and 0.28 under the played fill, which
+ * over bright artwork read as one continuous bar.
+ */
+private const val SLIDER_BUFFERED_ALPHA = 0.62f
 
 /** Played, unplayed, buffered and the Automix window, in the bars' ink. */
 private data class SliderInk(val active: Color, val inactive: Color, val marker: Color, val buffered: Color)
