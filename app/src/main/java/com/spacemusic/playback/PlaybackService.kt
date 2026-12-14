@@ -8491,16 +8491,26 @@ class PlaybackService : MediaLibraryService() {
         const val SINK_STALL_CHECKS = 4
 
         /**
-         * ~25 minutes at 160kbps, or — the case that matters — ~75 seconds of
-         * lossless FLAC *ahead of the playhead* after the back buffer has taken
-         * its 30s share of the ceiling. At the old 8MB the back buffer alone
-         * was ~6.8MB of that lossless budget, leaving a few seconds of
-         * read-ahead: precisely the runway a Wi-Fi↔mobile-data handover eats
-         * while the dead socket fails, the retry backs off and the fresh
-         * network resolves, so the playhead caught up and the listener heard a
-         * second-long stall mid-song.
+         * A whole lossless track, and then some: ~7 minutes of 24-bit FLAC,
+         * ~13 of 16-bit — the read-ahead carries the song to its end while it
+         * plays, which is also the whole of it landing in [AudioCache] before
+         * it is over. That is what the buffered stretch on the seek bar
+         * measures, and what a next play of the track opens from without a
+         * network.
+         *
+         * A ceiling and not an open door because the allocator's pool keeps
+         * the peak it reached for the rest of the process: this number is the
+         * playback memory this app can grow to, and a library's rare
+         * longest-sleeve epic simply stops at it and finishes as played — the
+         * bar showing near-complete rather than complete. The 30s kept behind
+         * the playhead below shares this ceiling, as does the runway a
+         * Wi-Fi↔mobile-data handover eats while the dead socket fails and the
+         * fresh network resolves — at the old 8MB that runway was nearly the
+         * whole budget, which is why the ceiling was first lifted, and at 24
+         * it stopped at two minutes of FLAC: heard as the buffer bar never
+         * reaching the end of the song.
          */
-        const val FAR_BUFFER_BYTES = 24 * 1024 * 1024
+        const val FAR_BUFFER_BYTES = 96 * 1024 * 1024
 
         /**
          * A short nudge backwards, and no more: this shares the byte ceiling
