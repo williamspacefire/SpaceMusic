@@ -1772,4 +1772,6 @@
     <string name="smart_choose_value">Wybierz wartość</string>
     <string name="smart_search_value">Szukaj wartości</string>
     <string name="smart_no_matches">Brak wyników</string>
+    <string name="smart_type_value">Wpisz wartość</string>
+    <string name="smart_apply">Zastosuj</string>
 </resources>

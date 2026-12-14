@@ -1599,4 +1599,6 @@
     <string name="smart_choose_value">Choose a value</string>
     <string name="smart_search_value">Search values</string>
     <string name="smart_no_matches">No matches</string>
+    <string name="smart_type_value">Type a value</string>
+    <string name="smart_apply">Apply</string>
 </resources>

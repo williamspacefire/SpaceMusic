@@ -1562,4 +1562,6 @@
     <string name="smart_choose_value">값 선택</string>
     <string name="smart_search_value">값 검색</string>
     <string name="smart_no_matches">일치 없음</string>
+    <string name="smart_type_value">값 입력</string>
+    <string name="smart_apply">적용</string>
 </resources>

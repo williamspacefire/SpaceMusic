@@ -618,19 +618,6 @@ private fun SmartEdit.addressedTo(path: List<Int>): SmartEdit = when (this) {
     is SmartEdit.Range -> copy(path = path)
 }
 
-/**
- * The fields whose values are worth a search over the listener's own library
- * — anything else reads free text, and a playlist reference is its own picker.
- */
-private val SEARCHABLE_VALUE_FIELDS = setOf("artist", "albumartist", "album", "genre", "year", "filetype")
-
-private val SEARCHABLE_OPERATORS = setOf(
-    RuleOperator.IS,
-    RuleOperator.IS_NOT,
-    RuleOperator.CONTAINS,
-    RuleOperator.DOES_NOT_CONTAIN,
-)
-
 /** A value the rule reads against, in the form its kind asks for. */
 @Composable
 private fun ConditionValue(
@@ -755,48 +742,21 @@ private fun ConditionValue(
             )
         }
 
-        // Text — with a magnifier beside it, for the fields the library can
-        // answer: search "Tool" and tap the artist, "198" and tap a year the
-        // library actually holds.
-        else -> {
-            // The keystrokes live here while they are typed, as the name
-            // field's do: the tree is immutable, and rebuilding it whole per
-            // keystroke costs the field the IME's commit in the frame the
-            // state has not reached yet.
-            var typed by androidx.compose.runtime.remember(condition.field, condition.operator) {
-                androidx.compose.runtime.mutableStateOf(text)
-            }
-            Row(
-                modifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                PillTextField(
-                    value = typed,
-                    onValueChange = {
-                        typed = it
-                        edit(SmartEdit.Type(it))
-                    },
-                    placeholder = stringResource(R.string.smart_condition),
-                    enabled = !locked,
-                    modifier = Modifier.weight(1f),
-                )
-                if (condition.field.lowercase() in SEARCHABLE_VALUE_FIELDS &&
-                    condition.operator in SEARCHABLE_OPERATORS && !locked
-                ) {
-                    IconButton(onClick = onPickValue, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            Icons.Rounded.Search,
-                            contentDescription = stringResource(R.string.smart_search_value),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-        }
+        // Text — the whole slot is the way in: tapping it opens the value
+        // window, where the listener types the value by hand or searches the
+        // library's own (artists for "artist", the years the library holds
+        // for "year", …). The slot reads the rule's stored value — no local
+        // copy to go stale, which is exactly how a search pick once failed
+        // to land.
+        else -> SlotButton(
+            text = text.ifBlank { stringResource(R.string.smart_choose_value) },
+            onClick = onPickValue,
+            enabled = !locked,
+            modifier = modifier,
+        )
     }
 }
+
 
 /** One sort key: the field it orders by, and which way. */
 @Composable

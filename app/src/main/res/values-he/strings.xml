@@ -1730,4 +1730,6 @@
     <string name="smart_choose_value">בחר ערך</string>
     <string name="smart_search_value">חפש ערכים</string>
     <string name="smart_no_matches">אין התאמות</string>
+    <string name="smart_type_value">הקלד ערך</string>
+    <string name="smart_apply">החל</string>
 </resources>

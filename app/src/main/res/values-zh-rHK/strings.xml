@@ -1691,4 +1691,6 @@
     <string name="smart_choose_value">選擇值</string>
     <string name="smart_search_value">搜尋值</string>
     <string name="smart_no_matches">無相符</string>
+    <string name="smart_type_value">輸入值</string>
+    <string name="smart_apply">套用</string>
 </resources>

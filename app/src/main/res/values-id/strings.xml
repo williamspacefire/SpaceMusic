@@ -1690,4 +1690,6 @@
     <string name="smart_choose_value">Pilih nilai</string>
     <string name="smart_search_value">Cari nilai</string>
     <string name="smart_no_matches">Tidak ada yang cocok</string>
+    <string name="smart_type_value">Ketik nilai</string>
+    <string name="smart_apply">Terapkan</string>
 </resources>

@@ -1720,4 +1720,6 @@
     <string name="smart_choose_value">मान चुनें</string>
     <string name="smart_search_value">मान खोजें</string>
     <string name="smart_no_matches">कोई मेल नहीं</string>
+    <string name="smart_type_value">मान लिखें</string>
+    <string name="smart_apply">लागू करें</string>
 </resources>

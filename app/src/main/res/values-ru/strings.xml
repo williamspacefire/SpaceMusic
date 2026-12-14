@@ -1766,4 +1766,6 @@
     <string name="smart_choose_value">Выбрать значение</string>
     <string name="smart_search_value">Поиск значений</string>
     <string name="smart_no_matches">Нет совпадений</string>
+    <string name="smart_type_value">Введите значение</string>
+    <string name="smart_apply">Применить</string>
 </resources>

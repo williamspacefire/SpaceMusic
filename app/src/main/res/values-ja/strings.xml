@@ -1692,4 +1692,6 @@
     <string name="smart_choose_value">値を選択</string>
     <string name="smart_search_value">値を検索</string>
     <string name="smart_no_matches">一致なし</string>
+    <string name="smart_type_value">値を入力</string>
+    <string name="smart_apply">適用</string>
 </resources>

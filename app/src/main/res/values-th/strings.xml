@@ -1696,4 +1696,6 @@
     <string name="smart_choose_value">เลือกค่า</string>
     <string name="smart_search_value">ค้นหาค่า</string>
     <string name="smart_no_matches">ไม่มีรายการที่ตรง</string>
+    <string name="smart_type_value">พิมพ์ค่า</string>
+    <string name="smart_apply">ใช้</string>
 </resources>

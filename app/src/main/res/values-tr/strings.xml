@@ -1677,4 +1677,6 @@
     <string name="smart_choose_value">Değer seç</string>
     <string name="smart_search_value">Değer ara</string>
     <string name="smart_no_matches">Eşleşme yok</string>
+    <string name="smart_type_value">Bir değer yazın</string>
+    <string name="smart_apply">Uygula</string>
 </resources>

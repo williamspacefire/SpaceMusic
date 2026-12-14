@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -436,19 +438,22 @@ private fun PlaylistContent(
 }
 
 /**
- * Real values from the listener's library, as the field asks: artists for
- * "artist", albums for "album", the years the library holds for "year",
- * its genres for "genre", the file types it stores for "filetype". What the
- * library can list comes up on its own; what needs a query (artists, albums)
- * answers as it is typed.
+ * The value of a rule, in one window: type it by hand, or search the
+ * listener's own library as the field asks — artists for "artist", albums
+ * for "album", the years the library holds for "year", its genres for
+ * "genre", the file types it stores for "filetype". What the library can
+ * list comes up on its own; what needs a query (artists, albums) answers
+ * as it is typed. Either way the pick lands the same.
  */
 @Composable
 private fun ValueContent(
     fieldId: String,
     onPick: (String) -> Unit,
 ) {
-    var query by remember { mutableStateOf("") }
     val id = fieldId.lowercase()
+    val searchable = id in SEARCHABLE_VALUE_IDS
+    var manual by remember { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
     val values by produceState<List<String>?>(null, fieldId, query) {
         when {
             id == "genre" -> {
@@ -490,42 +495,75 @@ private fun ValueContent(
             }
         }
     }
-    PickerSearch(
-        query = query,
-        onQueryChange = { query = it },
-        placeholder = stringResource(R.string.smart_search_value),
-    )
-    when {
-        values == null && !isListable(id) -> Text(
-            text = stringResource(R.string.smart_search_value),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-        )
 
-        values == null -> Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+    Column(Modifier.fillMaxWidth().imePadding()) {
+        // The manual way in, first: every field can be typed, searchable or not.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            PillTextField(
+                value = manual,
+                onValueChange = { manual = it },
+                placeholder = stringResource(R.string.smart_type_value),
+                modifier = Modifier.weight(1f),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+                ),
+                keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+                    onDone = { if (manual.isNotBlank()) onPick(manual) },
+                ),
+            )
+            androidx.compose.material3.Button(
+                onClick = { if (manual.isNotBlank()) onPick(manual) },
+                enabled = manual.isNotBlank(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(stringResource(R.string.smart_apply))
+            }
         }
 
-        values!!.isEmpty() -> Text(
-            text = stringResource(R.string.smart_no_matches),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
-        )
+        if (searchable) {
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+            PickerSearch(
+                query = query,
+                onQueryChange = { query = it },
+                placeholder = stringResource(R.string.smart_search_value),
+            )
+            when {
+                values == null -> Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp),
+                ) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                }
 
-        else -> LazyColumn(
-            state = rememberLazyListState(),
-            contentPadding = WindowInsets.navigationBars.asPaddingValues(),
-        ) {
-            items(values!!, key = { it }) { value ->
-                PickerItemRow(value) { onPick(value) }
+                values!!.isEmpty() -> Text(
+                    text = stringResource(R.string.smart_no_matches),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                )
+
+                else -> LazyColumn(
+                    state = rememberLazyListState(),
+                    contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+                ) {
+                    items(values!!, key = { it }) { value ->
+                        PickerItemRow(value) { onPick(value) }
+                    }
+                }
             }
+        } else {
+            Spacer(Modifier.height(WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()))
         }
     }
 }
+
+/** The fields whose value the library can list outright or search for. */
+private val SEARCHABLE_VALUE_IDS = setOf("artist", "albumartist", "album", "genre", "year", "filetype")
 
 /** The fields whose list the library holds outright, no query needed. */
 private fun isListable(id: String): Boolean = id in setOf("genre", "year", "filetype")

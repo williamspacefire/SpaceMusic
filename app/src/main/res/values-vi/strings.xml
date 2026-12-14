@@ -1630,4 +1630,6 @@
     <string name="smart_choose_value">Chọn giá trị</string>
     <string name="smart_search_value">Tìm giá trị</string>
     <string name="smart_no_matches">Không khớp</string>
+    <string name="smart_type_value">Nhập giá trị</string>
+    <string name="smart_apply">Áp dụng</string>
 </resources>
