@@ -535,6 +535,7 @@
     <string name="enter_token_to_enable">Enter a token to enable</string>
     <string name="got_it">Got it</string>
     <string name="pause">Pause</string>
+    <string name="resume">Resume</string>
     <string name="shuffle_on">Shuffle on</string>
     <string name="shuffle_off">Shuffle off</string>
     <string name="audio_pipeline">Audio Pipeline</string>
@@ -1094,6 +1095,8 @@
     <string name="export_compatible_downloads">Export compatible downloads</string>
     <string name="sync_downloaded_playlists">Keep playlists updated</string>
     <string name="sync_downloaded_playlists_subtitle">Checks twice a day and downloads songs newly added to your downloaded playlists</string>
+    <string name="download_liked_songs">Download liked songs</string>
+    <string name="download_liked_songs_subtitle">Downloads your liked songs and every song you like from now on</string>
     <string name="playlist_sync_ask_title">New songs in %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">Tap to download</string>
     <string name="playlist_sync_done_title">Added to %1$s: %2$d</string>

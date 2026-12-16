@@ -111,6 +111,13 @@ class PlaylistSyncTest {
     }
 
     @Test
+    fun `the liked songs are their own pass, never read off YouTube`() {
+        // No colon in the id, so only the liked-collection check itself keeps
+        // the playlists pass from asking YouTube for "VLndliked".
+        assertNull(PlaylistSync.syncableBrowseId(record(Downloads.LIKED_COLLECTION_ID, "a", "b")))
+    }
+
+    @Test
     fun `deleting a release keeps the tracks another release lists`() {
         val collections = mapOf(
             "one" to record("one", "a", "b", "c"),

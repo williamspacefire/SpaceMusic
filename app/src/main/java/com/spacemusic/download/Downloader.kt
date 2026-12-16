@@ -85,6 +85,10 @@ object Downloader {
 
             while (true) {
                 coroutineContext.ensureActive()
+                // The pause the download surfaces offer lands here, between
+                // writes: the socket stays open and the file continues where it
+                // stopped, so resuming costs nothing already fetched.
+                Downloads.awaitUnpaused()
                 val read = source.read(buffer)
                 if (read == -1) break
                 sink.write(buffer, 0, read)

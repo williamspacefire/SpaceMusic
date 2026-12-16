@@ -204,6 +204,7 @@ fun DownloadManagerPage(
 ) {
     val context = LocalContext.current
     val session by DownloadSession.state.collectAsStateWithLifecycle()
+    val paused by Downloads.paused.collectAsStateWithLifecycle()
     // Newest ask last, the order the queue will actually reach them in.
     val items = remember(session.items) { session.items.sortedBy { it.sequence } }
 
@@ -236,6 +237,11 @@ fun DownloadManagerPage(
                         modifier = Modifier.weight(1f),
                     )
                     if (session.busy) {
+                        TextButton(
+                            onClick = { Downloads.setPaused(!paused) },
+                        ) {
+                            Text(if (paused) stringResource(R.string.resume) else stringResource(R.string.pause))
+                        }
                         TextButton(
                             onClick = {
                                 // Only what is still going. Cancelling a finished

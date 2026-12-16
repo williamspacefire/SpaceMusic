@@ -309,6 +309,7 @@
     <string name="enter_token_to_enable">Введите токен, чтобы включить</string>
     <string name="got_it">Понятно</string>
     <string name="pause">Пауза</string>
+    <string name="resume">Продолжить</string>
     <string name="shuffle_on">Перемешивание включено</string>
     <string name="shuffle_off">Перемешивание выключено</string>
     <string name="mono">Моно</string>
@@ -874,6 +875,8 @@
     <string name="export_compatible_downloads">Экспорт совместимых загрузок</string>
     <string name="sync_downloaded_playlists">Обновлять плейлисты</string>
     <string name="sync_downloaded_playlists_subtitle">Проверяет дважды в день и загружает новые песни в загруженных плейлистах</string>
+    <string name="download_liked_songs">Скачивать понравившиеся треки</string>
+    <string name="download_liked_songs_subtitle">Скачивает понравившиеся треки и каждый трек, который вам понравится в дальнейшем</string>
     <string name="playlist_sync_ask_title">Новые песни в «%1$s»: %2$d</string>
     <string name="playlist_sync_ask_text">Нажмите, чтобы загрузить</string>
     <string name="playlist_sync_done_title">Добавлено в «%1$s»: %2$d</string>

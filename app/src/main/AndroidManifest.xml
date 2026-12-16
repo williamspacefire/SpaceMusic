@@ -558,6 +558,16 @@
             android:name=".download.PlaylistSyncApproval"
             android:exported="false" />
 
+        <!-- The tap on the standing sync-progress notification's Cancel. -->
+        <receiver
+            android:name=".download.PlaylistSyncCancel"
+            android:exported="false" />
+
+        <!-- The tap on any download surface's Pause. See Downloads.paused. -->
+        <receiver
+            android:name=".download.DownloadPauseReceiver"
+            android:exported="false" />
+
         <!--
           WorkManager comes up on first use instead of at every launch, since the
           one thing using it is a setting that is off by default.

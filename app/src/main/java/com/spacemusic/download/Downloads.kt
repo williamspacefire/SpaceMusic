@@ -37,6 +37,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
@@ -412,6 +413,27 @@ object Downloads {
     }
 
     /**
+     * The queue's hold, for the pause the download surfaces offer: no track
+     * starts, and one in flight stops writing at its next read — [awaitUnpaused]
+     * is what both wait on. The connections stay open, so resuming continues the
+     * file where it stopped rather than fetching it again.
+     *
+     * Session-scoped like the queue itself: a process death un-pauses, since the
+     * restart also drains the queue the pause was holding.
+     */
+    private val _paused = MutableStateFlow(false)
+    val paused: StateFlow<Boolean> = _paused.asStateFlow()
+
+    fun setPaused(value: Boolean) {
+        _paused.value = value
+    }
+
+    /** Waits out the pause; every download loop reads this between writes. */
+    suspend fun awaitUnpaused() {
+        _paused.first { !it }
+    }
+
+    /**
      * Fetch [songs] here and now, for a caller with no window to start
      * [DownloadService] from: Android refuses a background job that, so
      * [PlaylistSync] does the work inside the job itself instead.
@@ -660,6 +682,10 @@ object Downloads {
      * would take it out of that release as well.
      */
     suspend fun deleteCollection(context: Context, id: String): Boolean {
+        // Deleting the liked songs while they are kept downloaded would have
+        // the next check fetch every one of them again. Taking them off the
+        // device says the listener no longer wants that, so it ends here.
+        if (id == LIKED_COLLECTION_ID) AppSettings.setDownloadLikedSongs(false)
         var any = false
         tracksOnlyIn(id, _collections.value, _saved.value)
             .forEach { videoId -> if (delete(context, videoId)) any = true }
@@ -703,6 +729,15 @@ object Downloads {
      * its own.
      */
     const val PLAYLIST_PREFIX = "local:playlist:"
+
+    /**
+     * The id the downloaded starred-songs collection is filed under while
+     * [AppSettings.downloadLikedSongs] keeps them coming — the server's
+     * starred list, kept in step by [PlaylistSync]. No colon, so it can never
+     * be mistaken for one of the namespaced page ids the rest of the app
+     * builds, and `nd` so it reads as the server's own.
+     */
+    const val LIKED_COLLECTION_ID = "ndliked"
 
     /** The page id for the release recorded under [id]. */
     fun pageIdFor(id: String): String = PLAYLIST_PREFIX + id
@@ -784,9 +819,12 @@ object Downloads {
             val map = update(_collections.value)
             _collections.value = map
             if (::prefs.isInitialized) {
-                prefs.edit()
-                    .putString(KEY_SAVED_COLLECTIONS, json.encodeToString(collectionSerializer, map))
-                    .apply()
+                runCatching {
+                    prefs.edit()
+                        .putString(KEY_SAVED_COLLECTIONS, json.encodeToString(collectionSerializer, map))
+                        .apply()
+                }.onFailure { Log.w(TAG, "collections not persisted: ${it.message}", it) }
+                Log.d(TAG, "collections write attempted: ${map.size} records")
             }
         }
     }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -82,6 +83,14 @@ class DownloadService : Service() {
             Downloads.active.value.keys.toList().forEach(Downloads::cancel)
             supervisor.cancelAll()
             return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_PAUSE || intent?.action == ACTION_RESUME) {
+            // A hold, not a stop: the workers keep their tracks and the files
+            // keep what they had written. Reposted here rather than left to the
+            // progress reflection, which has nothing new in `active` to see.
+            Downloads.setPaused(intent.action == ACTION_PAUSE)
+            postNotification()
         }
 
         // Records the id even when a drain is already running — see
@@ -152,12 +161,13 @@ class DownloadService : Service() {
         }
     }
 
-    /** Repost as the running track advances, slowly enough not to thrash the shade. */
+    /** Repost as the running track advances, and whenever the hold flips. */
     private suspend fun reflectProgress() {
-        Downloads.active.collect {
-            postNotification()
-            delay(PROGRESS_REFRESH_MS)
-        }
+        Downloads.active.combine(Downloads.paused) { active, _ -> active }
+            .collect {
+                postNotification()
+                delay(PROGRESS_REFRESH_MS)
+            }
     }
 
     override fun onDestroy() {
@@ -196,6 +206,7 @@ class DownloadService : Service() {
         val active = Downloads.active.value
         val runningStates = active.values.filterIsInstance<DownloadState.Running>()
         val waiting = active.count { it.value is DownloadState.Queued }
+        val paused = Downloads.paused.value
 
         // Several tracks are in flight, so the bar is the average across them
         // rather than any one track's — a bar that jumped backwards every time
@@ -208,10 +219,16 @@ class DownloadService : Service() {
 
         val song = current
         val title = when {
+            paused -> "Paused"
             runningStates.size > 1 -> "Downloading ${runningStates.size} songs"
             else -> song?.title ?: "Downloading"
         }
         val text = when {
+            paused -> when {
+                waiting > 0 -> "$waiting queued · $song"
+                song == null -> "Tap to continue"
+                else -> song.artist
+            }
             runningStates.size > 1 && waiting > 0 -> "$waiting more queued"
             runningStates.size > 1 -> song?.title.orEmpty()
             song == null -> "Starting"
@@ -225,18 +242,26 @@ class DownloadService : Service() {
             Intent(this, DownloadService::class.java).setAction(ACTION_CANCEL_ALL),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        val hold = PendingIntent.getService(
+            this,
+            1,
+            Intent(this, DownloadService::class.java)
+                .setAction(if (paused) ACTION_RESUME else ACTION_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_logo)
             .setContentTitle(title)
             .setContentText(text)
             // Indeterminate until something has a length to measure against.
-            .setProgress(100, percent, runningStates.isEmpty())
+            .setProgress(100, percent, paused || runningStates.isEmpty())
             .setOngoing(true)
             .setSilent(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .addAction(0, if (paused) "Resume" else "Pause", hold)
             .addAction(0, "Cancel", cancel)
             .build()
     }
@@ -264,6 +289,10 @@ class DownloadService : Service() {
         const val NOTIFICATION_ID = 0x8175
 
         const val ACTION_CANCEL_ALL = "com.spacemusic.download.CANCEL_ALL"
+
+        /** The hold: workers keep their tracks, files keep what they wrote. */
+        const val ACTION_PAUSE = "com.spacemusic.download.PAUSE"
+        const val ACTION_RESUME = "com.spacemusic.download.RESUME"
 
         /** Four updates a second is smooth; the shade coalesces anything faster anyway. */
         const val PROGRESS_REFRESH_MS = 250L

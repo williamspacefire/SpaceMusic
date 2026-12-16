@@ -315,6 +315,7 @@
     <string name="enter_token_to_enable">ป้อนโทเคนเพื่อเปิดใช้งาน</string>
     <string name="got_it">เข้าใจแล้ว</string>
     <string name="pause">หยุดชั่วคราว</string>
+    <string name="resume">ดำเนินการต่อ</string>
     <string name="shuffle_on">เปิดสุ่มเล่น</string>
     <string name="shuffle_off">ปิดสุ่มเล่น</string>
     <string name="mono">โมโน</string>
@@ -1065,6 +1066,8 @@
     <string name="export_compatible_downloads">Export compatible downloads</string>
     <string name="sync_downloaded_playlists">อัปเดตเพลย์ลิสต์อยู่เสมอ</string>
     <string name="sync_downloaded_playlists_subtitle">ตรวจสอบวันละสองครั้งและดาวน์โหลดเพลงใหม่ในเพลย์ลิสต์ที่ดาวน์โหลดไว้</string>
+    <string name="download_liked_songs">ดาวน์โหลดเพลงที่ชอบ</string>
+    <string name="download_liked_songs_subtitle">ดาวน์โหลดเพลงที่คุณชอบ และทุกเพลงที่คุณกดชอบนับจากนี้</string>
     <string name="playlist_sync_ask_title">เพลงใหม่ใน %1$s: %2$d</string>
     <string name="playlist_sync_ask_text">แตะเพื่อดาวน์โหลด</string>
     <string name="playlist_sync_done_title">เพิ่มไปยัง %1$s แล้ว: %2$d</string>

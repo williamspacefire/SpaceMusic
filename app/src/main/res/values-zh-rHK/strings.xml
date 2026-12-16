@@ -294,6 +294,7 @@
     <string name="enter_token_to_enable">輸入令牌以啟用</string>
     <string name="got_it">知道了</string>
     <string name="pause">暫停</string>
+    <string name="resume">繼續</string>
     <string name="shuffle_on">隨機播放已開啟</string>
     <string name="shuffle_off">隨機播放已關閉</string>
     <string name="mono">單聲道</string>
@@ -825,6 +826,8 @@
     <string name="export_compatible_downloads">匯出相容的下載</string>
     <string name="sync_downloaded_playlists">保持播放清單更新</string>
     <string name="sync_downloaded_playlists_subtitle">每天檢查兩次，並下載已下載播放清單中新加入的歌曲</string>
+    <string name="download_liked_songs">下載喜歡的歌曲</string>
+    <string name="download_liked_songs_subtitle">下載你喜歡的音樂，以及之後你喜歡的每首歌曲</string>
     <string name="playlist_sync_ask_title">%1$s 有新歌曲：%2$d</string>
     <string name="playlist_sync_ask_text">輕觸即可下載</string>
     <string name="playlist_sync_done_title">已新增至 %1$s：%2$d</string>
