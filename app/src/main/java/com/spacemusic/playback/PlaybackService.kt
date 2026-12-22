@@ -382,6 +382,21 @@ class PlaybackService : MediaLibraryService() {
     private var crossfade: CrossfadeController? = null
 
     /**
+     * One load control for every player this service ever builds, the initial
+     * pair and each rebuilt one. The allocator inside it is the process's only
+     * playback memory pool — Media3 hands every player its own filtering view
+     * over the one allocator and does the per-player bookkeeping itself — and
+     * sharing it is what keeps the pool from doubling: the allocator's pool
+     * keeps the peak it reached, and two players each owning a load control
+     * each kept their own whole-song read-ahead. At a crossfade or a network
+     * handoff the fresh pair grew its pool while the retiring pair still held
+     * its own, and two or three whole-song read-aheads at once pushed a long
+     * listening session past the heap — the transition OOMs the release has
+     * been dying of.
+     */
+    private val sharedLoadControl: DefaultLoadControl by lazy { farBufferingLoadControl() }
+
+    /**
      * What the players currently in hand were built for.
      *
      * Read at construction rather than per buffer because it decides whether
@@ -3167,7 +3182,7 @@ class PlaybackService : MediaLibraryService() {
     ): ExoPlayer = ExoPlayer.Builder(this)
         .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness, splices))
         .setMediaSourceFactory(splices)
-        .setLoadControl(farBufferingLoadControl())
+        .setLoadControl(sharedLoadControl)
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
         .setHandleAudioBecomingNoisy(ownsSession)
         // Keeps the CPU awake while this player is playing. Normal output gets
@@ -8499,18 +8514,31 @@ class PlaybackService : MediaLibraryService() {
          * network.
          *
          * A ceiling and not an open door because the allocator's pool keeps
-         * the peak it reached for the rest of the process: this number is the
-         * playback memory this app can grow to, and a library's rare
-         * longest-sleeve epic simply stops at it and finishes as played — the
-         * bar showing near-complete rather than complete. The 30s kept behind
-         * the playhead below shares this ceiling, as does the runway a
+         * the peak it reached for the rest of the process — one pool, shared
+         * by every player this service builds ([sharedLoadControl]) — so this
+         * number is the playback memory this app can grow to, and a library's
+         * rare longest-sleeve epic simply stops at it and finishes as played —
+         * the bar showing near-complete rather than complete. The 30s kept
+         * behind the playhead below shares this ceiling, as does the runway a
          * Wi-Fi↔mobile-data handover eats while the dead socket fails and the
          * fresh network resolves — at the old 8MB that runway was nearly the
          * whole budget, which is why the ceiling was first lifted, and at 24
          * it stopped at two minutes of FLAC: heard as the buffer bar never
          * reaching the end of the song.
+         *
+         * Scaled to the heap the app actually has, and no bigger: a quarter
+         * of it, under the 96MB a 512MB-heap device keeps whole. The fixed 96
+         * ate over a third of a 256MB heap before the image cache and the rest
+         * of the app had their say, and a long listening session died of
+         * OutOfMemoryError at track transitions — the transitions were where
+         * the pool grew past what the GC could spare. At a quarter, a 256MB
+         * heap holds 64MB — ~9 minutes of 16-bit FLAC, whole for nearly every
+         * song — and a 512MB one still gets the full ceiling.
          */
-        const val FAR_BUFFER_BYTES = 96 * 1024 * 1024
+        val FAR_BUFFER_BYTES: Int by lazy {
+            val heap = Runtime.getRuntime().maxMemory()
+            (heap / 4).toInt().coerceIn(24 * 1024 * 1024, 96 * 1024 * 1024)
+        }
 
         /**
          * A short nudge backwards, and no more: this shares the byte ceiling
