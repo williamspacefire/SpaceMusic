@@ -4,6 +4,7 @@ import com.spacemusic.auth.AuthStore
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.subsonic.SubsonicClient
+import com.spacemusic.data.subsonic.SubsonicSong
 import com.spacemusic.data.subsonic.SubsonicSongs
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -140,7 +141,23 @@ class SubsonicSource(
      * transcode at that rate, and everything else asks for the file as
      * stored.
      */
-    override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? {
+    override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? =
+        stream(trackId, request, known = null)
+
+    /**
+     * [stream], described from [known] — the track's row as the library sync
+     * holds it — instead of asking the server for it first. For downloads,
+     * which read the format off the file itself and ask for hundreds in a row,
+     * and for a network handover, whose next request is the audio or nothing.
+     *
+     * [offsetSec] begins a transcode part-way — see [SubsonicClient.streamUrl].
+     */
+    suspend fun stream(
+        trackId: String,
+        request: StreamRequest,
+        known: SubsonicSong?,
+        offsetSec: Long? = null,
+    ): SourceStream? {
         val client = client() ?: return null
         val maxKbps = when (request) {
             is StreamRequest.Capped -> request.maxKbps
@@ -148,10 +165,10 @@ class SubsonicSource(
         }
         // The row's own declared format, for the picker's ranking — read
         // fresh so a file the library re-scanned is described as it now is.
-        val row = runCatching { client.call("getSong.view", listOf("id" to trackId)).song }
+        val row = known ?: runCatching { client.call("getSong.view", listOf("id" to trackId)).song }
             .getOrNull()
         val stream = try {
-            val url = client.streamUrl(trackId, maxKbps)
+            val url = client.streamUrl(trackId, maxKbps, offsetSec = offsetSec)
             // What the server will serve, not only what it holds: under a
             // ceiling a file thicker than it is transcoded, and describing
             // that stream as the stored FLAC had the picker and the readout

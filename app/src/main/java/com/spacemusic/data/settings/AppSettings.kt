@@ -325,6 +325,20 @@ object AppSettings {
     val wifiOnlyDownloads = MutableStateFlow(true)
 
     /**
+     * How many songs are fetched at once — see `Downloads.transferLimit`.
+     *
+     * The Subsonic API sets no limit and Navidrome has none for files served as
+     * stored; what it can limit is transcoding, which costs the server a
+     * process each. So this goes well past the four it used to be fixed at, and
+     * the converted qualities keep a ceiling of their own.
+     */
+    val simultaneousDownloads = MutableStateFlow(DEFAULT_SIMULTANEOUS_DOWNLOADS)
+
+    /** What [simultaneousDownloads] can be set to. */
+    val SIMULTANEOUS_DOWNLOADS = listOf(1, 2, 3, 4, 6, 8, 10)
+    private const val DEFAULT_SIMULTANEOUS_DOWNLOADS = 4
+
+    /**
      * Keep ordinary downloads in Music/SpaceMusic where other music apps can see
      * them. Off (the default) keeps downloads in this app's private storage.
      * HLS downloads always stay private because they are a playlist package,
@@ -1161,6 +1175,8 @@ object AppSettings {
         migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
+        simultaneousDownloads.value = prefs.getInt(KEY_SIMULTANEOUS_DOWNLOADS, DEFAULT_SIMULTANEOUS_DOWNLOADS)
+            .coerceIn(SIMULTANEOUS_DOWNLOADS.first(), SIMULTANEOUS_DOWNLOADS.last())
         artworkHighQuality.value = prefs.getBoolean(KEY_ARTWORK_HIGH_QUALITY, false)
         artworkHighQualityWifi.value = prefs.getBoolean(KEY_ARTWORK_HIGH_QUALITY_WIFI, true)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
@@ -1424,22 +1440,39 @@ object AppSettings {
      */
     private fun watchConnection(context: Context) {
         val manager = context.getSystemService(ConnectivityManager::class.java) ?: return
-        val refresh = {
-            meteredConnection.value = runCatching {
-                if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered
-            }.getOrNull()
+        val publish = { metered: Boolean? ->
+            meteredConnection.value = metered
             applyArtworkQuality()
         }
-        refresh()
+        publish(
+            runCatching {
+                if (manager.activeNetwork == null) null else manager.isActiveNetworkMetered
+            }.getOrNull(),
+        )
+        // What the callback is handed, and never what the manager answers from
+        // inside it: asked there, the manager may still be describing the
+        // network being left, and nothing calls again to correct it. A move
+        // from Wi-Fi to mobile data read that way is a move never noticed.
+        var current: Network? = null
         runCatching {
             manager.registerDefaultNetworkCallback(
                 object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) = refresh()
-                    override fun onLost(network: Network) = refresh()
-                    override fun onCapabilitiesChanged(
-                        network: Network,
-                        capabilities: NetworkCapabilities,
-                    ) = refresh()
+                    // Its capabilities always follow, and they say which kind it is.
+                    override fun onAvailable(network: Network) {
+                        current = network
+                    }
+
+                    override fun onLost(network: Network) {
+                        if (current == null || current == network) {
+                            current = null
+                            publish(null)
+                        }
+                    }
+
+                    override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                        current = network
+                        publish(!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED))
+                    }
                 },
             )
         }
@@ -1487,6 +1520,11 @@ object AppSettings {
     fun setWifiOnlyDownloads(value: Boolean) {
         wifiOnlyDownloads.value = value
         prefs.edit().putBoolean(KEY_WIFI_ONLY_DOWNLOADS, value).apply()
+    }
+
+    fun setSimultaneousDownloads(value: Int) {
+        simultaneousDownloads.value = value
+        prefs.edit().putInt(KEY_SIMULTANEOUS_DOWNLOADS, value).apply()
     }
 
     fun setArtworkHighQuality(value: Boolean) {
@@ -2574,6 +2612,7 @@ object AppSettings {
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
+    private const val KEY_SIMULTANEOUS_DOWNLOADS = "simultaneous_downloads"
     private const val KEY_ARTWORK_HIGH_QUALITY = "artwork_high_quality"
     private const val KEY_ARTWORK_HIGH_QUALITY_WIFI = "artwork_high_quality_wifi"
     private const val KEY_EXPORT_DOWNLOADS = "export_downloads"

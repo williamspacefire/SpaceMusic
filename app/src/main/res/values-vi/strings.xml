@@ -1635,4 +1635,9 @@
     <string name="smart_no_matches">Không khớp</string>
     <string name="smart_type_value">Nhập giá trị</string>
     <string name="smart_apply">Áp dụng</string>
+    <string name="simultaneous_downloads">Tải xuống đồng thời</string>
+    <string name="simultaneous_downloads_subtitle">Số bài hát tải cùng lúc. Chất lượng cần chuyển đổi tối đa %1$d bài để giảm tải cho máy chủ.</string>
+    <string name="retry_failed">Thử lại mục lỗi</string>
+    <string name="clear_finished">Xóa mục đã xong</string>
+    <string name="download_first">Tải trước</string>
 </resources>

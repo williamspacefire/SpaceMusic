@@ -13,7 +13,12 @@ sealed interface DownloadProgress {
     data object Queued : DownloadProgress
 
     /** [fraction] is 0f until the length is known, which is one request in. */
-    data class Running(val fraction: Float) : DownloadProgress
+    data class Running(
+        val fraction: Float,
+        val written: Long = 0L,
+        val total: Long = 0L,
+        val bytesPerSecond: Long = 0L,
+    ) : DownloadProgress
 
     data object Done : DownloadProgress
 
@@ -80,6 +85,10 @@ object DownloadSession {
         val waiting: Int get() = items.count { !it.progress.settled }
         val finished: Int get() = items.count { it.progress is DownloadProgress.Done }
         val failed: Int get() = items.count { it.progress is DownloadProgress.Failed }
+
+        /** How fast everything in flight is arriving, together. */
+        val bytesPerSecond: Long
+            get() = items.sumOf { (it.progress as? DownloadProgress.Running)?.bytesPerSecond ?: 0L }
 
         /** Whether anything is still queued or running. */
         val busy: Boolean get() = waiting > 0
@@ -162,8 +171,28 @@ object DownloadSession {
         }
     }
 
-    fun running(videoId: String, fraction: Float) =
-        set(videoId, DownloadProgress.Running(fraction))
+    fun running(
+        videoId: String,
+        fraction: Float,
+        written: Long = 0L,
+        total: Long = 0L,
+        bytesPerSecond: Long = 0L,
+    ) = set(videoId, DownloadProgress.Running(fraction, written, total, bytesPerSecond))
+
+    /** [videoId] is next in the queue now — see [Downloads.downloadFirst]. */
+    fun first(videoId: String) {
+        update { state ->
+            val lowest = state.items.minOfOrNull { it.sequence } ?: return@update state
+            state.copy(
+                items = state.items.map { if (it.videoId == videoId) it.copy(sequence = lowest - 1) else it },
+            )
+        }
+    }
+
+    /** Drops the rows of the songs that arrived, leaving what still needs watching. */
+    fun clearFinished() {
+        update { state -> state.copy(items = state.items.filterNot { it.progress is DownloadProgress.Done }) }
+    }
 
     fun done(videoId: String) = set(videoId, DownloadProgress.Done)
 

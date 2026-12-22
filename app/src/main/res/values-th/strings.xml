@@ -1701,4 +1701,9 @@
     <string name="smart_no_matches">ไม่มีรายการที่ตรง</string>
     <string name="smart_type_value">พิมพ์ค่า</string>
     <string name="smart_apply">ใช้</string>
+    <string name="simultaneous_downloads">ดาวน์โหลดพร้อมกัน</string>
+    <string name="simultaneous_downloads_subtitle">จำนวนเพลงที่ดาวน์โหลดพร้อมกัน คุณภาพที่ต้องแปลงจำกัดไว้ที่ %1$d เพลงเพื่อลดภาระเซิร์ฟเวอร์</string>
+    <string name="retry_failed">ลองรายการที่ล้มเหลวอีกครั้ง</string>
+    <string name="clear_finished">ล้างรายการที่เสร็จแล้ว</string>
+    <string name="download_first">ดาวน์โหลดก่อน</string>
 </resources>

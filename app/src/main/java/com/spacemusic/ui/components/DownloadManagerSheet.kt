@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.VerticalAlignTop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -56,7 +58,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import android.text.format.Formatter
 import com.spacemusic.R
+import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.model.ROW_ART_PX
 import com.spacemusic.data.model.artworkAt
 import com.spacemusic.download.DownloadProgress
@@ -205,8 +209,10 @@ fun DownloadManagerPage(
     val context = LocalContext.current
     val session by DownloadSession.state.collectAsStateWithLifecycle()
     val paused by Downloads.paused.collectAsStateWithLifecycle()
-    // Newest ask last, the order the queue will actually reach them in.
+    // Grouped by what they are doing, and within that in ask order — the order
+    // the queue will actually reach them in.
     val items = remember(session.items) { session.items.sortedBy { it.sequence } }
+    val sections = remember(items) { items.groupBy { it.progress.section() }.toSortedMap() }
 
     DisposableEffect(Unit) {
         onDispose { DownloadSession.markSeen() }
@@ -227,7 +233,11 @@ fun DownloadManagerPage(
                     // The title is the bar's, in the same style as the new-playlist
                     // form's; a second one here would only repeat it.
                     Text(
-                        text = session.summary(),
+                        text = listOfNotNull(
+                            session.summary(),
+                            session.bytesPerSecond.takeIf { it > 0L && !paused }
+                                ?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
+                        ).joinToString(" · "),
                         style = MaterialTheme.typography.bodyMedium,
                         color = if (session.failed > 0 && !session.busy) {
                             MaterialTheme.colorScheme.error
@@ -285,17 +295,101 @@ fun DownloadManagerPage(
                     Spacer(Modifier.height(8.dp))
                 }
 
+                SimultaneousDownloadsControl(
+                    Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 14.dp),
+                )
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
             }
         }
 
-        items(items, key = { it.videoId }) { item ->
-            DownloadManagerRow(
-                item = item,
-                onCancel = { Downloads.cancel(item.videoId) },
-                onRetry = { Downloads.enqueue(context, item.song, item.from) },
-            )
+        for ((section, rows) in sections) {
+            item(key = "section:$section") {
+                SectionHeader(
+                    title = "${stringResource(section.title)} · ${rows.size}",
+                    action = when (section) {
+                        Section.FAILED -> stringResource(R.string.retry_failed) to {
+                            rows.forEach { Downloads.enqueue(context, it.song, it.from) }
+                        }
+                        Section.DONE -> stringResource(R.string.clear_finished) to {
+                            DownloadSession.clearFinished()
+                        }
+                        else -> null
+                    },
+                )
+            }
+            items(rows, key = { it.videoId }) { item ->
+                DownloadManagerRow(
+                    item = item,
+                    onCancel = { Downloads.cancel(item.videoId) },
+                    onRetry = { Downloads.enqueue(context, item.song, item.from) },
+                    onFirst = { Downloads.downloadFirst(item.videoId) }
+                        .takeIf { section == Section.QUEUED && item !== rows.first() },
+                    modifier = Modifier.animateItem(),
+                )
+            }
         }
+    }
+}
+
+/** The page's groups, in the order they are listed. */
+private enum class Section(val title: Int) {
+    RUNNING(R.string.downloading),
+    FAILED(R.string.failed),
+    QUEUED(R.string.queued),
+    DONE(R.string.downloaded),
+}
+
+private fun DownloadProgress.section(): Section = when (this) {
+    is DownloadProgress.Running -> Section.RUNNING
+    is DownloadProgress.Failed -> Section.FAILED
+    DownloadProgress.Queued -> Section.QUEUED
+    DownloadProgress.Done -> Section.DONE
+}
+
+@Composable
+private fun SectionHeader(title: String, action: Pair<String, () -> Unit>?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .padding(start = 20.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.weight(1f),
+        )
+        if (action != null) TextButton(onClick = action.second) { Text(action.first) }
+    }
+}
+
+/**
+ * How many songs download at once. The same control on this page and in
+ * Settings: it is changed while watching a queue as often as before starting one.
+ */
+@Composable
+internal fun SimultaneousDownloadsControl(modifier: Modifier = Modifier) {
+    val chosen by AppSettings.simultaneousDownloads.collectAsStateWithLifecycle()
+    val options = AppSettings.SIMULTANEOUS_DOWNLOADS
+    Column(modifier) {
+        Text(
+            text = stringResource(R.string.simultaneous_downloads),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Text(
+            text = stringResource(R.string.simultaneous_downloads_subtitle, Downloads.TRANSCODE_LIMIT),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        PillSegmentedControl(
+            options = options.map { it.toString() },
+            selectedIndex = options.indexOf(chosen).coerceAtLeast(0),
+            onSelect = { AppSettings.setSimultaneousDownloads(options[it]) },
+        )
     }
 }
 
@@ -305,12 +399,15 @@ private fun DownloadManagerRow(
     item: DownloadSession.Item,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
+    /** Moves a waiting track to the head of the queue; null where that says nothing. */
+    onFirst: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
     val progress = item.progress
     val failed = progress as? DownloadProgress.Failed
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -377,23 +474,50 @@ private fun DownloadManagerRow(
             when (progress) {
                 is DownloadProgress.Queued -> RowStatus(stringResource(R.string.queued))
                 is DownloadProgress.Running -> {
-                    LinearProgressIndicator(
-                        // Indeterminate until the first response names a
-                        // length — a bar frozen at nothing reads as broken.
-                        progress = { progress.fraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-                        strokeCap = StrokeCap.Round,
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
-                    )
+                    val barModifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                    if (progress.fraction > 0f) {
+                        LinearProgressIndicator(
+                            progress = { progress.fraction },
+                            modifier = barModifier,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                            strokeCap = StrokeCap.Round,
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
+                    } else {
+                        // Indeterminate until a length is known, and for the whole
+                        // song when none ever is (a converted quality is streamed
+                        // as it is made) — a bar frozen at nothing reads as broken.
+                        LinearProgressIndicator(
+                            modifier = barModifier,
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
+                            strokeCap = StrokeCap.Round,
+                            gapSize = 0.dp,
+                        )
+                    }
                     Spacer(Modifier.height(3.dp))
                     RowStatus(
                         if (progress.fraction > 0f) {
-                            stringResource(R.string.downloading_progress, (progress.fraction * 100).toInt())
+                            listOfNotNull(
+                                stringResource(R.string.downloading_progress, (progress.fraction * 100).toInt()),
+                                progress.total.takeIf { it > 0L }?.let { total ->
+                                    val context = LocalContext.current
+                                    "${Formatter.formatShortFileSize(context, progress.written)} / " +
+                                        Formatter.formatShortFileSize(context, total)
+                                },
+                            ).joinToString(" · ")
+                        } else if (progress.written > 0L) {
+                            // No length to measure against: what has arrived, and how fast.
+                            val context = LocalContext.current
+                            listOfNotNull(
+                                Formatter.formatShortFileSize(context, progress.written),
+                                progress.bytesPerSecond.takeIf { it > 0L }
+                                    ?.let { "${Formatter.formatShortFileSize(context, it)}/s" },
+                            ).joinToString(" · ")
                         } else {
                             stringResource(R.string.starting)
                         },
@@ -410,7 +534,12 @@ private fun DownloadManagerRow(
         // finished one needs nothing at all.
         when {
             failed != null -> RowAction(Icons.Rounded.Refresh, stringResource(R.string.retry), onRetry)
-            !progress.settled -> RowAction(Icons.Rounded.Close, stringResource(R.string.cancel), onCancel)
+            !progress.settled -> {
+                if (onFirst != null) {
+                    RowAction(Icons.Rounded.VerticalAlignTop, stringResource(R.string.download_first), onFirst)
+                }
+                RowAction(Icons.Rounded.Close, stringResource(R.string.cancel), onCancel)
+            }
             else -> Spacer(Modifier.width(36.dp))
         }
     }

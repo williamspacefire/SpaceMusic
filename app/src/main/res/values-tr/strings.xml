@@ -1682,4 +1682,9 @@
     <string name="smart_no_matches">Eşleşme yok</string>
     <string name="smart_type_value">Bir değer yazın</string>
     <string name="smart_apply">Uygula</string>
+    <string name="simultaneous_downloads">Eşzamanlı indirmeler</string>
+    <string name="simultaneous_downloads_subtitle">Aynı anda kaç şarkı indirileceği. Sunucuyu yormamak için dönüştürülen kalitelerde en fazla %1$d.</string>
+    <string name="retry_failed">Başarısızları yeniden dene</string>
+    <string name="clear_finished">Bitenleri temizle</string>
+    <string name="download_first">Önce indir</string>
 </resources>

@@ -1604,4 +1604,9 @@
     <string name="smart_no_matches">No matches</string>
     <string name="smart_type_value">Type a value</string>
     <string name="smart_apply">Apply</string>
+    <string name="simultaneous_downloads">Simultaneous downloads</string>
+    <string name="simultaneous_downloads_subtitle">How many songs download at once. Converted qualities stop at %1$d, to spare the server.</string>
+    <string name="retry_failed">Retry failed</string>
+    <string name="clear_finished">Clear finished</string>
+    <string name="download_first">Download first</string>
 </resources>

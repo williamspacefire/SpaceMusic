@@ -161,6 +161,7 @@ import com.spacemusic.data.listentogether.ListenTogether
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.SyncPeriodicity
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
+import com.spacemusic.ui.components.SimultaneousDownloadsControl
 import com.spacemusic.data.subsonic.SubsonicSync
 import com.spacemusic.data.settings.OutputPcmMode
 import com.spacemusic.data.settings.BitPerfectMode
@@ -684,6 +685,12 @@ fun SettingsScreen(
                     checked = wifiOnlyDownloads,
                     onCheckedChange = AppSettings::setWifiOnlyDownloads,
                     badge = stringResource(R.string.blocking).takeIf { wifiOnlyDownloads && metered == true },
+                )
+            }
+            val simultaneousTitle = stringResource(R.string.simultaneous_downloads)
+            row(simultaneousTitle, "parallel", "speed", "queue", divided = false) {
+                SimultaneousDownloadsControl(
+                    Modifier.padding(start = TEXT_INSET, end = ROW_INSET, top = 6.dp, bottom = 14.dp),
                 )
             }
             val exportDownloadsTitle = stringResource(R.string.export_compatible_downloads)

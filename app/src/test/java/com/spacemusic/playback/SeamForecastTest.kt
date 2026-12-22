@@ -48,11 +48,30 @@ class SeamForecastTest {
     }
 
     @Test
-    fun `a lead already below the margin is given up without a rate to read`() {
+    fun `a lead below the margin close to the cut is given up without a rate to read`() {
         val forecast = SeamForecast()
-        forecast.sample(slackUs = 100_000L, atMs = 0L)
+        forecast.sample(slackUs = 100_000L, atMs = 0L, positionUs = 8_000_000L)
         // One sample only — no slope yet — and still the verdict is out.
-        assertEquals(SeamForecast.Verdict.GIVE_UP, forecast.forecast(cutUs, 0L))
+        assertEquals(SeamForecast.Verdict.GIVE_UP, forecast.forecast(cutUs, 8_000_000L))
+    }
+
+    @Test
+    fun `a stream that opened late but loads fast is waited for`() {
+        val forecast = SeamForecast()
+        // Two seconds to connect: the first samples land behind the playhead,
+        // and the lead then grows by two seconds every second.
+        forecast.sample(slackUs = -1_000_000L, atMs = 2_000L)
+        assertNull(forecast.forecast(cutUs, 2_000_000L))
+        forecast.sample(slackUs = 1_000_000L, atMs = 3_000L)
+        assertEquals(SeamForecast.Verdict.KEEP, forecast.forecast(cutUs, 3_000_000L))
+    }
+
+    @Test
+    fun `a stream behind the playhead that is not catching up is given up`() {
+        val forecast = SeamForecast()
+        forecast.sample(slackUs = -1_000_000L, atMs = 2_000L)
+        forecast.sample(slackUs = -1_000_000L, atMs = 3_000L)
+        assertEquals(SeamForecast.Verdict.GIVE_UP, forecast.forecast(cutUs, 3_000_000L))
     }
 
     @Test
@@ -115,10 +134,10 @@ class SeamForecastTest {
     }
 
     @Test
-    fun `a lead already spent behind the playhead is given up outright`() {
+    fun `a lead spent behind the playhead near the cut is given up outright`() {
         val forecast = SeamForecast()
         // The playhead is inside audio the continuation has not loaded.
-        forecast.sample(slackUs = -300_000L, atMs = 0L)
-        assertEquals(SeamForecast.Verdict.GIVE_UP, forecast.forecast(cutUs, 0L))
+        forecast.sample(slackUs = -300_000L, atMs = 0L, positionUs = 10_000_000L)
+        assertEquals(SeamForecast.Verdict.GIVE_UP, forecast.forecast(cutUs, 10_000_000L))
     }
 }

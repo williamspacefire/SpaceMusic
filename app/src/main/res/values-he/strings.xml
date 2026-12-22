@@ -1735,4 +1735,9 @@
     <string name="smart_no_matches">אין התאמות</string>
     <string name="smart_type_value">הקלד ערך</string>
     <string name="smart_apply">החל</string>
+    <string name="simultaneous_downloads">הורדות בו־זמנית</string>
+    <string name="simultaneous_downloads_subtitle">כמה שירים יורדו בבת אחת. באיכויות מומרות לכל היותר %1$d, כדי לא להעמיס על השרת.</string>
+    <string name="retry_failed">ניסיון חוזר לכשלים</string>
+    <string name="clear_finished">ניקוי שהושלמו</string>
+    <string name="download_first">הורדה ראשונה</string>
 </resources>

@@ -1725,4 +1725,9 @@
     <string name="smart_no_matches">कोई मेल नहीं</string>
     <string name="smart_type_value">मान लिखें</string>
     <string name="smart_apply">लागू करें</string>
+    <string name="simultaneous_downloads">एक साथ डाउनलोड</string>
+    <string name="simultaneous_downloads_subtitle">एक बार में कितने गाने डाउनलोड हों। बदली गई क्वालिटी में अधिकतम %1$d, ताकि सर्वर पर बोझ न पड़े।</string>
+    <string name="retry_failed">असफल को फिर आज़माएँ</string>
+    <string name="clear_finished">पूरे हुए हटाएँ</string>
+    <string name="download_first">पहले डाउनलोड करें</string>
 </resources>

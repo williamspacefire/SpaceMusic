@@ -1695,4 +1695,9 @@
     <string name="smart_no_matches">Tidak ada yang cocok</string>
     <string name="smart_type_value">Ketik nilai</string>
     <string name="smart_apply">Terapkan</string>
+    <string name="simultaneous_downloads">Unduhan bersamaan</string>
+    <string name="simultaneous_downloads_subtitle">Jumlah lagu yang diunduh sekaligus. Kualitas hasil konversi dibatasi %1$d agar tidak membebani server.</string>
+    <string name="retry_failed">Coba lagi yang gagal</string>
+    <string name="clear_finished">Hapus yang selesai</string>
+    <string name="download_first">Unduh lebih dulu</string>
 </resources>

@@ -41,6 +41,8 @@ import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.DefaultLoadControl
+import androidx.media3.exoplayer.LoadControl
+import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.ExoPlayer
@@ -154,6 +156,8 @@ import com.spacemusic.data.settings.OutputPcmMode
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceResolver
 import com.spacemusic.data.sources.SourceStream
+import com.spacemusic.data.sources.StreamRequest
+import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.sources.StreamFormat
 import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.data.subsonic.SubsonicRecents
@@ -395,6 +399,21 @@ class PlaybackService : MediaLibraryService() {
      * been dying of.
      */
     private val sharedLoadControl: DefaultLoadControl by lazy { farBufferingLoadControl() }
+
+    /**
+     * What the player streams through: the app's own transport, one connection
+     * to a stream. Over HTTP/2 every request to the server shares one, and
+     * after a network change the new rendition would be sent down the very
+     * connection the old one is dying on.
+     */
+    private val streamClient by lazy {
+        Http.client.newBuilder()
+            .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
+            .connectionPool(okhttp3.ConnectionPool(4, 1, java.util.concurrent.TimeUnit.MINUTES))
+            .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+    }
 
     /**
      * What the players currently in hand were built for.
@@ -885,6 +904,7 @@ class PlaybackService : MediaLibraryService() {
                 handover?.takeIf { !stillBoundForTheSeam(it, exoPlayer, newPosition.positionMs) }?.let {
                     abandonHandover(exoPlayer, it, newPosition.positionMs.coerceAtLeast(0L))
                 }
+                if (handover == null) followSeek(exoPlayer, newPosition.positionMs.coerceAtLeast(0L))
                 invalidateQueueUndo()
                 lastSeekAt = SystemClock.elapsedRealtime()
                 if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
@@ -1319,8 +1339,32 @@ class PlaybackService : MediaLibraryService() {
             // A network flip caught the moment the system reports it, instead
             // of the streaming socket dying with the old network and OkHttp
             // timing out on the corpse. See [beginNetworkHandover].
-            AppSettings.meteredConnection.drop(1).collect { metered -> beginNetworkHandover(metered) }
+            AppSettings.meteredConnection.drop(1).collect { metered ->
+                // Connections kept for reuse belong to the network that is
+                // gone. Handed one, the new rendition's first request waits
+                // out a timeout on a socket nobody is at the other end of.
+                launch(Dispatchers.IO) {
+                    streamClient.connectionPool.evictAll()
+                    Http.client.connectionPool.evictAll()
+                    if (metered != null) TranscodeOffset.probe()
+                }
+                upgradeRetries = 0
+                beginNetworkHandover(metered, unnoted = true)
+            }
         }
+        scope.launch {
+            // The listener choosing another quality is owed the same as the
+            // network choosing it for them: the song moves over, unbroken.
+            combine(AppSettings.audioQualityWifi, AppSettings.audioQualityCellular) { wifi, cellular -> wifi to cellular }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    upgradeRetries = 0
+                    beginNetworkHandover(AppSettings.meteredConnection.value, unnoted = true)
+                }
+        }
+        TranscodeOffset.init(this)
+        scope.launch(Dispatchers.IO) { TranscodeOffset.probe() }
 
         val streamResolver = ResolvingDataSource.Resolver { dataSpec ->
             // Which track everything below is for, said once, because none
@@ -1396,11 +1440,25 @@ class PlaybackService : MediaLibraryService() {
                     ?: "Source"
                 val trackParam = dataSpec.uri.getQueryParameter("t")
                 val fullMediaId = mediaIdIn(dataSpec.uri)
-                NerdStats.onSourceStream(fullMediaId ?: trackParam, stream.format, sourceName)
-                if (fullMediaId != null) {
-                    NerdStats.recordSource(fullMediaId, sourceName)
+                // The stats are kept by track, and a handover's continuation is
+                // the track that is playing: declared now, it would describe
+                // the old rendition for as long as that one is still heard. It
+                // is held until the seam — see [onHandoverReached].
+                val waiting = handover?.takeIf {
+                    !it.reached && it.mediaId == fullMediaId && it.oldUri != dataSpec.uri
                 }
-                NerdStats.recordSource(trackParam, sourceName)
+                if (waiting != null) {
+                    if (waiting.newUri == dataSpec.uri) {
+                        waiting.newFormat = stream.format
+                        waiting.newSource = sourceName
+                    }
+                } else {
+                    NerdStats.onSourceStream(fullMediaId ?: trackParam, stream.format, sourceName)
+                    if (fullMediaId != null) {
+                        NerdStats.recordSource(fullMediaId, sourceName)
+                    }
+                    NerdStats.recordSource(trackParam, sourceName)
+                }
                 return@Resolver dataSpec.buildUpon()
                     .setUri(Uri.parse(stream.url))
                     // The server's stream URL mints a fresh token per resolve;
@@ -1424,7 +1482,10 @@ class PlaybackService : MediaLibraryService() {
             // Innermost, so it chunks the real googlevideo URL the resolver
             // above has already substituted in — see [ChunkedDataSource] for
             // why an open-ended read of one is worth avoiding.
-            ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
+            ChunkedDataSource.Factory(
+                TranscodeOffset.Guard.Factory(OkHttpDataSource.Factory(streamClient)),
+                STREAM_CHUNK_BYTES,
+            ),
         ) { dataSpec ->
             // Wrapped rather than folded into the resolver above so the record
             // is made in one place for every branch of it, and made from what
@@ -1453,8 +1514,10 @@ class PlaybackService : MediaLibraryService() {
         // cannot open at all. A DSD file leaves the extractor as float PCM.
         mediaSourceFactory = DefaultMediaSourceFactory(
             AudioCache.playbackFactory(defaultDataSourceFactory),
-            DsdExtractorsFactory(),
-        ).setLoadErrorHandlingPolicy(HandoverLoadErrorPolicy())
+            TimedAdtsExtractor.Factory(DsdExtractorsFactory()),
+        ).setLoadErrorHandlingPolicy(
+            HandoverLoadErrorPolicy { uri -> RenditionSplice.bufferedTo(uri) != null || handover?.newUri == uri },
+        )
         // Each player owns its own set of media sources, so each gets its own
         // wrapper around the factory — see [SpliceMediaSourceFactory].
         mainSplices = SpliceMediaSourceFactory(mediaSourceFactory!!)
@@ -3420,7 +3483,10 @@ class PlaybackService : MediaLibraryService() {
         val keepRendition = mediaItem?.localConfiguration?.uri?.let(AudioCache::cacheKeyOf)
         servingRendition.keys.retainAll { it == keepRendition }
         StreamRenditionPin.clear()
+        upgradeRetry?.cancel()
+        upgradeRetries = 0
         offerStartHandover(exoPlayer)
+        settleOffsets(exoPlayer)
         if (boundedContextWindow != null && !ListenTogether.state.value.inParty) {
             saveBoundedContextSnapshot(exoPlayer)
         }
@@ -3646,6 +3712,30 @@ class PlaybackService : MediaLibraryService() {
     /** The handover in flight, if any — see [beginNetworkHandover]. */
     @Volatile private var handover: RenditionHandover? = null
 
+    /** Tries at the better rendition since the last change of network, setting or track — see [retryUpgrade]. */
+    private var upgradeRetries = 0
+    private var upgradeRetry: Job? = null
+
+    /**
+     * Tries the better rendition again in a while, for a track left on the
+     * lesser one: the network could not carry it just after the change, or
+     * there was too little of the old stream in hand to seam from. Either is
+     * usually over in seconds, and without this the rest of the song would
+     * play out on the lesser rendition. A few times only — a network that
+     * keeps failing at it is not going to manage.
+     */
+    private fun retryUpgrade(mediaId: String) {
+        if (upgradeRetries >= UPGRADE_RETRY_MAX) return
+        upgradeRetries++
+        upgradeRetry?.cancel()
+        upgradeRetry = scope.launch {
+            delay(UPGRADE_RETRY_DELAY_MS)
+            val live = player ?: return@launch
+            if (live.currentMediaItem?.mediaId != mediaId || handover != null) return@launch
+            beginNetworkHandover(AppSettings.meteredConnection.value, quiet = true, unnoted = true)
+        }
+    }
+
     /**
      * Which rendition each track's cache entry is being filled as, by cache
      * key.
@@ -3745,11 +3835,30 @@ class PlaybackService : MediaLibraryService() {
      * the speaker and so left nothing — no URI parameter, no
      * [servingRendition] note — to say which rendition it is. Only the
      * decoder knows, and only once it has decoded something.
+     *
+     * @param measuredKbps the file's size over its length, for a format that
+     *   states no bitrate — the server's AAC transcodes do not. It counts the
+     *   container too, so it is taken down a little before it is read as a
+     *   rung: a 192 measured as 195 is not the rung above.
      */
-    private fun renditionOfDecoderFormat(format: Format): AudioQuality? {
+    private fun renditionOfDecoderFormat(format: Format, measuredKbps: () -> Int?): AudioQuality? {
         if (NerdStats.isLosslessMime(format.sampleMimeType)) return AudioQuality.LOSSLESS
-        val kbps = format.bitrate.takeIf { it > 0 }?.div(1_000) ?: return null
+        val kbps = format.bitrate.takeIf { it > 0 }?.div(1_000)
+            ?: measuredKbps()?.let { it * 9 / 10 }
+            ?: return null
         return SourceResolver.libraryRenditionOf(kbps)
+    }
+
+    /**
+     * Whether [a] and [b] are the same file of [trackId]: one already thinner
+     * than both ceilings is sent as stored under either, and there is nothing
+     * to move to.
+     */
+    private fun sameFile(trackId: String, a: AudioQuality, b: AudioQuality): Boolean {
+        val stored = runCatching { SubsonicLibraryCache.songById(trackId)?.bitRate }.getOrNull()?.takeIf { it > 0 }
+            ?: return false
+        val ceiling = (SourceResolver.requestForLibrary(minOf(a, b)) as? StreamRequest.Capped)?.maxKbps ?: return a == b
+        return !TranscodeOffset.isTranscoded(stored, ceiling)
     }
 
     /**
@@ -3883,6 +3992,8 @@ class PlaybackService : MediaLibraryService() {
             }
             return
         }
+        // Read off the phone's own file, by choice: no network carries it.
+        if (AudioCache.playsDownload(uri) && AudioCache.preferCacheFirst()) return
         val configId = uri.getQueryParameter("s")
         val trackId = uri.getQueryParameter("t")
         if (configId == null || trackId == null) return
@@ -3935,7 +4046,11 @@ class PlaybackService : MediaLibraryService() {
             ?: if (unnoted) {
                 currentAudioInputFormat
                     ?.takeIf { audioFormatFor == mediaId }
-                    ?.let(::renditionOfDecoderFormat)
+                    ?.let { format ->
+                        renditionOfDecoderFormat(format) {
+                            if (AudioCache.playsDownload(uri)) null else measuredStreamKbps(live)
+                        }
+                    }
             } else {
                 null
             }
@@ -3952,6 +4067,17 @@ class PlaybackService : MediaLibraryService() {
             }
             return
         }
+        if (sameFile(trackId, current, want)) {
+            if (!quiet) {
+                TrackLog.d(
+                    "SpaceMusic",
+                    "network flip: $mediaId is the same file as ${current.name} and ${want.name}",
+                    about = mediaId,
+                )
+            }
+            return
+        }
+        if (want.ordinal < current.ordinal && AudioCache.playsDownload(uri)) return
         val duration = live.duration
         val key = AudioCache.cacheKeyOf(uri)
         // This item's own stream — the player's buffered position runs on
@@ -4031,6 +4157,9 @@ class PlaybackService : MediaLibraryService() {
                         about = mediaId,
                     )
                 }
+                // Little in hand, but not little left: the old stream goes on
+                // loading, and there is enough to seam from in a while.
+                if (eager && !whole) retryUpgrade(mediaId)
             } else {
                 reopenOnRendition(live, item, uri, want, position, "too little of the song in hand to seam")
             }
@@ -4044,12 +4173,13 @@ class PlaybackService : MediaLibraryService() {
         // stream itself opens a second short of this, so that it holds the
         // frames on both sides of the seam — see [SpliceMediaSource].
         val startUs = if (eager) minOf(cutUs, (position + HANDOVER_START_LEAD_MS) * 1_000L) else cutUs
-        val newUri = SourceResolver.withRendition(uri, want)
+        val newUri = continuationUri(uri, want, startUs)
         val flip = RenditionHandover(mediaId, uri, newUri, current, want)
         flip.farCutUs = cutUs
         flip.cutUs = cutUs
         flip.startUs = startUs
         flip.eager = eager
+        flip.oldFormat = live.audioFormat?.takeIf { audioFormatFor == mediaId }
         handover = flip
         val splices = splicesOf(live)
         splices?.handover = flip
@@ -4111,7 +4241,8 @@ class PlaybackService : MediaLibraryService() {
         var lastReadUs = C.TIME_UNSET
         var lastReadAt = 0L
         var largestStepUs = 0L
-        val forecast = SeamForecast()
+        var forecast = SeamForecast()
+        var forecastFor = flip.newUri
         // Only while there is a seam to draw: re-aimed to an equal or lesser
         // rendition, the handover is an ordinary one again, at its far cut.
         // And only while the track runs — nothing moves while it is paused,
@@ -4131,9 +4262,14 @@ class PlaybackService : MediaLibraryService() {
                     abs(stepUs - (now - lastReadAt) * 1_000L) < HANDOVER_SETTLED_MS * 1_000L
                 lastReadUs = readUs
                 lastReadAt = now
+                // Moving the cut opens the continuation again on it. From the
+                // cache that is instant; a transcode begun part-way is never
+                // cached, and has to come from the server once more.
+                val clearanceMs =
+                    if (SourceResolver.offsetOf(flip.newUri) != null) HANDOVER_REFETCH_CLEARANCE_MS else HANDOVER_CLEARANCE_MS
                 val cutUs = maxOf(
                     flip.startUs + RenditionSplice.LAND_PROBE_US,
-                    readUs + HANDOVER_CLEARANCE_MS * 1_000L + largestStepUs,
+                    readUs + clearanceMs * 1_000L + largestStepUs,
                 )
                 if (settled && cutUs < flip.farCutUs &&
                     flip.newCovers(cutUs + HANDOVER_HEADROOM_MS * 1_000L)
@@ -4158,7 +4294,11 @@ class PlaybackService : MediaLibraryService() {
             }
             val positionMs = positionNow(live)
             val bufferedUs = flip.newBufferedUs
-            if (bufferedUs == C.TIME_UNSET) {
+            if (forecastFor != flip.newUri) {
+                forecast = SeamForecast()
+                forecastFor = flip.newUri
+            }
+            if (!flip.newLoading) {
                 // Nothing of the continuation has ever arrived: no rate is
                 // knowable, so the clock decides as it always did. The window
                 // a continuation opens inside is short, and one that has
@@ -4194,6 +4334,30 @@ class PlaybackService : MediaLibraryService() {
         }
         // Left without drawing: a later aim at the better rendition watches again.
         flip.watched = false
+    }
+
+    /**
+     * Puts tracks whose stream held only their end back to whole ones, now
+     * that another play has begun: the one just left, which "previous" would
+     * otherwise find half of, and the one starting, when it is that same track
+     * over again on repeat.
+     */
+    private fun settleOffsets(live: ExoPlayer) {
+        val behind = live.currentMediaItemIndex - 1
+        if (behind >= 0) {
+            val item = live.getMediaItemAt(behind)
+            val uri = item.localConfiguration?.uri
+            if (uri != null && SourceResolver.offsetOf(uri) != null) {
+                live.replaceMediaItem(behind, item.buildUpon().setUri(SourceResolver.withoutRendition(uri)).build())
+            }
+        }
+        val starting = live.currentMediaItem ?: return
+        val began = starting.localConfiguration?.uri?.let(SourceResolver::offsetOf) ?: return
+        if (live.currentPosition >= began * 1_000L) return
+        scope.launch {
+            val now = player ?: return@launch
+            if (now.currentMediaItem?.localConfiguration?.uri == starting.localConfiguration?.uri) followSeek(now, 0L)
+        }
     }
 
     /**
@@ -4255,7 +4419,13 @@ class PlaybackService : MediaLibraryService() {
         // played, not this handover's.
         val previous = (current until live.mediaItemCount)
             .firstOrNull { live.getMediaItemAt(it).localConfiguration?.uri == previousUri }
-        val newUri = continuationUri(flip.oldUri, want)
+        // The old rendition again, already here whole, is read off the phone:
+        // it is wanted exactly when the network has just proved unfit.
+        val newUri = if (want == flip.from && AudioCache.hasCompleteEntry(AudioCache.cacheKeyOf(flip.oldUri))) {
+            flip.oldUri.buildUpon().appendQueryParameter(RenditionSplice.AGAIN_PARAM, "1").build()
+        } else {
+            continuationUri(flip.oldUri, want, flip.startUs)
+        }
         // Claimed before the queue hears of it: the replacement is a playlist
         // change like any other, and [reseatContinuation] — listening for
         // exactly that — must find the handover already pointing at the item
@@ -4267,7 +4437,10 @@ class PlaybackService : MediaLibraryService() {
         // Nothing of the old continuation is the new one's: it reports its
         // own progress from its own stream.
         flip.newBufferedUs = C.TIME_UNSET
+        flip.newOpenedUs = C.TIME_UNSET
         flip.newEnded = false
+        flip.newFormat = null
+        flip.newSource = null
         mainSplices?.startAt(newUri, flip.startUs)
         val item = live.getMediaItemAt(current).buildUpon().setUri(newUri).build()
         when {
@@ -4299,10 +4472,13 @@ class PlaybackService : MediaLibraryService() {
      * on it — unless the stream already names that very rendition, in which
      * case the two would be one URI, and a player keeps its sources by URI. A
      * parameter nothing reads keeps them apart; it is no part of a cache key.
+     *
+     * Where the server can begin a transcode part-way, the stream begins just
+     * short of [startUs] and holds nothing of the song before it.
      */
-    private fun continuationUri(oldUri: Uri, want: AudioQuality): Uri {
-        val uri = SourceResolver.withRendition(oldUri, want)
-        return if (uri == oldUri) uri.buildUpon().appendQueryParameter(HANDOVER_AGAIN_PARAM, "1").build() else uri
+    private fun continuationUri(oldUri: Uri, want: AudioQuality, startUs: Long): Uri {
+        val uri = TranscodeOffset.rendition(oldUri, want, (startUs - RenditionSplice.LAND_PROBE_US) / 1_000L)
+        return if (uri == oldUri) uri.buildUpon().appendQueryParameter(RenditionSplice.AGAIN_PARAM, "1").build() else uri
     }
 
     /**
@@ -4327,6 +4503,13 @@ class PlaybackService : MediaLibraryService() {
         flip.newUri.getQueryParameter("s")?.let { s ->
             flip.newUri.getQueryParameter("t")?.let { t -> StreamRenditionPin.pinFor(s, t, flip.to) }
         }
+        // The stats with it. A continuation read whole from the cache declared
+        // nothing, and then neither may the rendition before it: what is
+        // measured speaks instead.
+        servingRendition[AudioCache.cacheKeyOf(flip.newUri)] = flip.to
+        NerdStats.clearDeclared(mediaId)
+        flip.newFormat?.let { NerdStats.onSourceStream(mediaId, it, flip.newSource) }
+        publishNerdStats()
         val index = live.currentMediaItemIndex
         if (index > 0 && live.getMediaItemAt(index - 1).localConfiguration?.uri == flip.oldUri) {
             live.removeMediaItem(index - 1)
@@ -4346,6 +4529,7 @@ class PlaybackService : MediaLibraryService() {
             "network flip: $mediaId is on ${flip.to.name} from ${positionNow(live)}ms, unbroken",
             about = mediaId,
         )
+        if (flip.to.ordinal < AppSettings.effectiveAudioQuality.ordinal) retryUpgrade(mediaId)
     }
 
     /**
@@ -4452,9 +4636,26 @@ class PlaybackService : MediaLibraryService() {
         // Claimed before the seek, so the transition it fires is this move and
         // not a fresh start — see [retryingMediaId].
         retryingMediaId = mediaId
-        live.replaceMediaItem(live.currentMediaItemIndex, item.buildUpon().setUri(SourceResolver.withRendition(uri, rendition)).build())
+        live.replaceMediaItem(live.currentMediaItemIndex, item.buildUpon().setUri(TranscodeOffset.rendition(uri, rendition, positionMs)).build())
         live.seekTo(live.currentMediaItemIndex, positionMs)
         live.prepare()
+    }
+
+    /**
+     * A seek in a track whose stream only holds the end of it — see
+     * [TranscodeOffset]. The stream has nothing from before it began and
+     * cannot be moved about in after, so another one is opened from where the
+     * listener went. A seek rebuffers anyway.
+     */
+    private fun followSeek(live: ExoPlayer, positionMs: Long) {
+        val item = live.currentMediaItem ?: return
+        val uri = item.localConfiguration?.uri ?: return
+        val beganMs = (SourceResolver.offsetOf(uri) ?: return) * 1_000L
+        // Already the stream opened for this very seek.
+        if (positionMs in beganMs until beganMs + 1_000L) return
+        reopenOnRendition(
+            live, item, uri, SourceResolver.renditionOf(uri) ?: return, positionMs, "its stream begins at ${beganMs}ms",
+        )
     }
 
     private fun recoverFrom(error: PlaybackException, player: ExoPlayer) {
@@ -4969,6 +5170,9 @@ class PlaybackService : MediaLibraryService() {
         if (uri != null && (uri.scheme == "file" || uri.scheme == "content")) {
             return true
         }
+        // Queued as a stream: having a download too doesn't make it the
+        // download that is playing — see [AudioCache.playsDownload].
+        if (uri?.authority == "source") return AudioCache.playsDownload(uri)
         val requestUri = mediaItem?.requestMetadata?.mediaUri
         if (requestUri != null && (requestUri.scheme == "file" || requestUri.scheme == "content")) {
             return true
@@ -5105,8 +5309,10 @@ class PlaybackService : MediaLibraryService() {
 
     private fun publishNerdStats() {
         val player = player ?: return
-        val format = player.audioFormat
         val mediaId = player.currentMediaItem?.mediaId
+        // Up to a handover's seam the old rendition is the one being heard,
+        // even once the renderer has been given the new one's first samples.
+        val format = handover?.takeIf { !it.reached && it.mediaId == mediaId }?.oldFormat ?: player.audioFormat
         val generation = NerdStats.currentGeneration
         val measured = format?.measure()
         // DSD reaches the renderer already decimated to PCM (DsdExtractor), so
@@ -5236,7 +5442,7 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun isRenditionContinuation(player: ExoPlayer, index: Int): Boolean {
         val uri = player.getMediaItemAt(index).localConfiguration?.uri ?: return false
-        if (SourceResolver.renditionOf(uri) == null) return false
+        if (SourceResolver.renditionOf(uri) == null && uri.getQueryParameter(RenditionSplice.AGAIN_PARAM) == null) return false
         return index > 0 && player.getMediaItemAt(index - 1).mediaId == player.getMediaItemAt(index).mediaId
     }
 
@@ -5743,16 +5949,44 @@ class PlaybackService : MediaLibraryService() {
      *    is genuinely struggling, and coming back with a second of audio in
      *    hand only buys the next stall.
      */
-    private fun farBufferingLoadControl() = DefaultLoadControl.Builder()
-        .setBufferDurationsMs(
-            DefaultLoadControl.DEFAULT_MIN_BUFFER_MS,
-            /* maxBufferMs = */ FAR_BUFFER_MS,
-            /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
-            /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
-        )
-        .setTargetBufferBytes(FAR_BUFFER_BYTES)
-        .setBackBuffer(/* backBufferDurationMs = */ BACK_BUFFER_MS, /* retainBackBufferFromKeyframe = */ true)
-        .build()
+    private fun farBufferingLoadControl(): DefaultLoadControl = object : DefaultLoadControl(
+        DefaultAllocator(/* trimOnReset = */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
+        /* minBufferMs = */ DEFAULT_MIN_BUFFER_MS,
+        /* minBufferForLocalPlaybackMs = */ DEFAULT_MIN_BUFFER_MS,
+        /* maxBufferMs = */ FAR_BUFFER_MS,
+        /* maxBufferForLocalPlaybackMs = */ FAR_BUFFER_MS,
+        /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
+        /* bufferForPlaybackForLocalPlaybackMs = */ START_PLAYBACK_MS,
+        /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
+        /* bufferForPlaybackAfterRebufferForLocalPlaybackMs = */ RESUME_PLAYBACK_MS,
+        /* targetBufferBytes = */ FAR_BUFFER_BYTES,
+        DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS,
+        DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS,
+        /* backBufferDurationMs = */ BACK_BUFFER_MS,
+        /* retainBackBufferFromKeyframe = */ true,
+        emptyMap(),
+    ) {
+        /**
+         * A lossless buffer can fill the byte ceiling on its own, and the
+         * rendition that follows it would then not begin to load until enough
+         * of it had been played. A capped one is a couple of megabytes a
+         * minute, so it is let past the ceiling and starts at once, on a
+         * network that may not be there in five minutes either.
+         */
+        override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
+            super.shouldContinueLoading(parameters) ||
+                (parameters.bufferedDurationUs < FAR_BUFFER_MS * 1_000L && isLesserContinuation(parameters))
+    }
+
+    private fun isLesserContinuation(parameters: LoadControl.Parameters): Boolean {
+        val flip = handover ?: return false
+        if (flip.eager || flip.to == AudioQuality.LOSSLESS) return false
+        val timeline = parameters.timeline
+        val index = timeline.getIndexOfPeriod(parameters.mediaPeriodId.periodUid)
+        if (index == C.INDEX_UNSET) return false
+        val window = timeline.getPeriod(index, Timeline.Period()).windowIndex
+        return timeline.getWindow(window, Timeline.Window()).mediaItem.localConfiguration?.uri == flip.newUri
+    }
 
     /**
      * Renderers whose audio sink only skips silence worth skipping.
@@ -8579,10 +8813,12 @@ class PlaybackService : MediaLibraryService() {
 
         /**
          * With less than this of the old stream in hand, a flipped track is
-         * not seamed but opened on the new rendition: the continuation would
-         * have less time to load than any network reliably has.
+         * not seamed but opened on the new rendition: there is not enough of
+         * it left to cut. Anything more is worth a seam even on a slow
+         * network — one that comes late waits for the same bytes opening the
+         * track again would, and has played the rest of the buffer meanwhile.
          */
-        const val HANDOVER_MIN_TAIL_MS = 1_200L
+        const val HANDOVER_MIN_TAIL_MS = 400L
 
         /**
          * How far behind the playhead a seek can land and still be inside
@@ -8605,6 +8841,15 @@ class PlaybackService : MediaLibraryService() {
          * again on it, before the renderer gets there.
          */
         const val HANDOVER_CLEARANCE_MS = 1_000L
+
+        /** [HANDOVER_CLEARANCE_MS] for a continuation the server has to be asked for again. */
+        const val HANDOVER_REFETCH_CLEARANCE_MS = 4_000L
+
+        /** How long a track waits on the lesser rendition before the better one is tried again. */
+        private const val UPGRADE_RETRY_DELAY_MS = 5_000L
+
+        /** How many times it is tried — see [retryUpgrade]. */
+        private const val UPGRADE_RETRY_MAX = 4
 
         /**
          * How far past the seam the better rendition must have buffered
@@ -8674,9 +8919,6 @@ class PlaybackService : MediaLibraryService() {
          * network's rendition costs one comparison, so erring high is free.
          */
         private const val HANDOVER_FETCHED_AHEAD_TRACKS = 4
-
-        /** Marks a continuation that is the old stream's own rendition — see [continuationUri]. */
-        private const val HANDOVER_AGAIN_PARAM = "again"
 
         /** A renderer taking audio within this of real time is reading steadily, not in a jump. */
         const val HANDOVER_SETTLED_MS = 150L

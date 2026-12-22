@@ -68,4 +68,10 @@ class HandoverLoadErrorPolicyTest {
         // answer keep the stock ladder.
         assertNull(policy.transportFailure(IOException("No enabled source could serve Track")))
     }
+
+    @Test
+    fun `a stream under way keeps asking past the schedule, one that never began gives up`() {
+        assertEquals(2_000L, policy.underWayRetryMs(underWay = true))
+        assertEquals(androidx.media3.common.C.TIME_UNSET, policy.underWayRetryMs(underWay = false))
+    }
 }

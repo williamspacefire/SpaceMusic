@@ -2,7 +2,12 @@ package com.spacemusic.ui.components
 
 import androidx.compose.ui.layout.ContentScale
 import com.spacemusic.ui.LocalPullToRefreshEnabled
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.spacemusic.ui.AppUiHost
+import com.spacemusic.ui.DownloadMark
 import com.spacemusic.ui.AppUi
 import com.spacemusic.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
@@ -791,28 +796,47 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
 }
 
 /**
- * The mark on a row whose track is already on disk.
+ * The mark on a row that says where its download stands: waiting, a ring that
+ * fills as it arrives, failed, or on disk. Nothing for a track never asked for.
  *
  * Sized under the row's "more" glyph on purpose: this is a statement about the
  * track, not something to press, and a status mark that matches an affordance
  * in weight invites a tap that does nothing.
  *
- * Reads the downloads the app keeps in memory ([AppUiHost.downloadedIds]) rather than touching the filesystem — a list cannot
- * afford a file check per row, and the map is kept honest by the disk check
+ * Reads what the app keeps in memory ([AppUiHost.downloadMark]) rather than touching the filesystem — a list cannot
+ * afford a file check per row, and the record is kept honest by the disk check
  * every real read of a download goes through. The cost of that trade is a row
  * that can claim a file a file manager has since deleted, until something asks
  * for it and the record is pruned.
  */
 @Composable
 fun DownloadedBadge(videoId: String, tint: Color, modifier: Modifier = Modifier) {
-    if (videoId !in AppUi.host.downloadedIds()) return
+    val mark = AppUi.host.downloadMark(videoId) ?: return
     Spacer(Modifier.width(8.dp))
-    Icon(
-        Icons.Rounded.DownloadDone,
-        contentDescription = stringResource(Res.string.downloaded),
-        tint = tint,
-        modifier = modifier.size(16.dp),
-    )
+    val size = modifier.size(16.dp)
+    when (mark.stage) {
+        DownloadMark.Stage.SAVED ->
+            Icon(Icons.Rounded.DownloadDone, contentDescription = mark.label, tint = tint, modifier = size)
+        DownloadMark.Stage.QUEUED ->
+            Icon(Icons.Rounded.Schedule, contentDescription = mark.label, tint = tint.copy(alpha = 0.6f), modifier = size)
+        DownloadMark.Stage.FAILED ->
+            Icon(
+                Icons.Rounded.ErrorOutline,
+                contentDescription = mark.label,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = size,
+            )
+        // Determinate from the start: an indeterminate spinner redraws every
+        // frame, and there can be one of these per row.
+        DownloadMark.Stage.RUNNING -> CircularProgressIndicator(
+            progress = { mark.fraction.coerceAtLeast(0.04f) },
+            modifier = size.semantics { contentDescription = mark.label },
+            color = tint,
+            trackColor = tint.copy(alpha = 0.25f),
+            strokeWidth = 2.dp,
+            gapSize = 0.dp,
+        )
+    }
 }
 
 /**

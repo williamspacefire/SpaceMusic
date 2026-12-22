@@ -33,6 +33,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -41,7 +43,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -50,6 +54,7 @@ import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.OutputStream
 import java.io.File
+import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -166,6 +171,34 @@ object Downloads {
     private val running = LinkedHashMap<String, Job?>()
 
     /**
+     * The [running] tracks whose bytes are still arriving, or being asked for:
+     * what [transferLimit] counts. Guarded by [lock].
+     */
+    private val transferring = HashSet<String>()
+
+    /**
+     * The [running] tracks whose file is down and being finished — waiting on
+     * its lyrics, tagged, published. They hold no place in the queue: a lyrics
+     * search can take half a minute, and four of those used to be the whole
+     * queue standing still over an idle connection. Guarded by [lock].
+     */
+    private val finishing = HashSet<String>()
+
+    /** How many songs may be on the network at once. */
+    internal fun transferLimit(
+        wanted: Int = AppSettings.simultaneousDownloads.value,
+        quality: DownloadQuality = AppSettings.downloadQuality.value,
+    ): Int = if (quality.keepsLossless) wanted else minOf(wanted, TRANSCODE_LIMIT)
+
+    private fun slotFreeLocked(): Boolean =
+        transferring.size < transferLimit() && finishing.size < MAX_FINISHING
+
+    /** [videoId]'s bytes are all here; the next track can start. */
+    private fun landed(videoId: String) {
+        synchronized(lock) { if (transferring.remove(videoId)) finishing += videoId }
+    }
+
+    /**
      * Where the decision to accept a download is made.
      *
      * Deliberately not the caller's thread, which is the UI thread for every
@@ -195,6 +228,7 @@ object Downloads {
         }.getOrDefault(emptyMap())
 
         val restored = DownloadJobCodec.decode(prefs.getString(KEY_PENDING_JOBS, null))
+            .filterNot { it.videoId in _saved.value }
         if (restored.isNotEmpty()) {
             synchronized(lock) {
                 pendingJobs.clear()
@@ -240,7 +274,29 @@ object Downloads {
 
     private var appContext: Context? = null
 
+    /** A write of the journal that is owed but not made yet — see [persistSoonLocked]. */
+    private var persistOwed = false
+
+    /**
+     * [persistPendingLocked] for a job that has *left* the journal, a moment
+     * later and once for however many leave meanwhile. Each write is the whole
+     * queue encoded and flushed to disk, which for hundreds of songs, once per
+     * finished song, was time taken from the downloads themselves. Losing one
+     * of these to a process death costs nothing: a restored job that is
+     * already saved is dropped on the way in, see [init].
+     */
+    private fun persistSoonLocked() {
+        if (pendingJobs.isEmpty()) return persistPendingLocked()
+        if (persistOwed) return
+        persistOwed = true
+        enqueueScope.launch {
+            delay(PERSIST_DELAY_MS)
+            synchronized(lock) { if (persistOwed) persistPendingLocked() }
+        }
+    }
+
     private fun persistPendingLocked() {
+        persistOwed = false
         if (!::prefs.isInitialized) return
         prefs.edit()
             .putString(KEY_PENDING_JOBS, DownloadJobCodec.encode(pendingJobs.values))
@@ -307,14 +363,73 @@ object Downloads {
         // itself is still mutated under [lock], so two fast taps for one track
         // still resolve to one download.
         val app = context.applicationContext
-        enqueueScope.launch { enqueueNow(app, song, from) }
+        asks.trySend(Ask(song, from))
+        enqueueScope.launch {
+            // One at a time and everything waiting at once: an album arrives as
+            // a loop of these calls, and accepting its tracks separately wrote
+            // the journal and rescheduled the recovery job once per track, and
+            // let them into the queue in whatever order the threads ran.
+            accepting.withLock {
+                val batch = generateSequence { asks.tryReceive().getOrNull() }.toList()
+                if (batch.isNotEmpty()) enqueueNow(app, batch)
+            }
+        }
     }
 
-    private fun enqueueNow(app: Context, song: Song, from: String?) {
+    private class Ask(val song: Song, val from: String?)
+
+    /** Tracks asked for and not yet looked at, in the order they were tapped. */
+    private val asks = Channel<Ask>(Channel.UNLIMITED)
+    private val accepting = Mutex()
+
+    private fun enqueueNow(app: Context, batch: List<Ask>) {
+        val wanted = batch.distinctBy { it.song.videoId }.filter { acceptable(app, it.song, it.from) }
+        val accepted = synchronized(lock) {
+            wanted.filter { ask ->
+                val id = ask.song.videoId
+                if (id in pending || id in running) return@filter false
+                pending[id] = ask.song
+                pendingJobs[id] = PendingDownload.from(ask.song, ask.from)
+                true
+            }.also {
+                // Persist before scheduling. A process death between these two
+                // operations leaves recoverable work, never an invisible queued row.
+                if (it.isNotEmpty()) persistPendingLocked()
+            }
+        }
+        if (accepted.isEmpty()) return
+        _active.update { active -> active + accepted.associate { it.song.videoId to DownloadState.Queued } }
+        accepted.forEach { DownloadSession.queued(it.song, it.from) }
+        // Marked before the recovery work is enqueued, so the worker it starts
+        // sees this process already starting the service (see
+        // [serviceDrainingHere]) instead of racing onCreate with a second,
+        // "Resuming downloads" foreground notification on every tap.
+        serviceStartRequestedAtMs = SystemClock.elapsedRealtime()
+
+        runCatching {
+            ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
+        }.onFailure {
+            serviceStartRequestedAtMs = 0L
+            // Refused only when the app has no window and no exemption, which
+            // means the queue has nothing to drain it and would sit there
+            // looking accepted forever.
+            Log.w(TAG, "could not start the download service: ${it.message}")
+            val ids = accepted.map { ask -> ask.song.videoId }
+            synchronized(lock) { ids.forEach(pending::remove) }
+            ids.forEach { id -> fail(id, "Downloads can't start right now") }
+            return
+        }
+        // After the service: this is the net under it, and setting it up is
+        // database work the first download should not wait for.
+        scheduleRecovery(app)
+    }
+
+    /** Whether [song] should join the queue; a refusal the listener has to hear about is reported here. */
+    private fun acceptable(app: Context, song: Song, from: String?): Boolean {
         val id = song.videoId
         // A track already on disk is never re-queued: re-tapping Download is a
         // no-op, not a second file with a second format or a second row.
-        if (alreadyDownloaded(_saved.value, id) { DownloadStore.exists(app, it.toUri()) }) return
+        if (alreadyDownloaded(_saved.value, id) { DownloadStore.exists(app, it.toUri()) }) return false
         // A copy straight out of the song cache spends no data, so the Wi-Fi
         // rule has nothing to say about it.
         if (!AppSettings.downloadsAllowedNow && !servableFromCache(id)) {
@@ -327,40 +442,9 @@ object Downloads {
                 DownloadSession.queued(song, from)
                 fail(id, WIFI_ONLY_REFUSAL)
             }
-            return
+            return false
         }
-        synchronized(lock) {
-            if (id in pending || id in running) return
-            pending[id] = song
-            // Persist before scheduling. A process death between these two
-            // operations leaves recoverable work, never an invisible queued row.
-            pendingJobs[id] = PendingDownload.from(song, from)
-            persistPendingLocked()
-        }
-        _active.update { it + (id to DownloadState.Queued) }
-        DownloadSession.queued(song, from)
-        // Marked before the recovery work is enqueued, so the worker it starts
-        // sees this process already starting the service (see
-        // [serviceDrainingHere]) instead of racing onCreate with a second,
-        // "Resuming downloads" foreground notification on every tap.
-        serviceStartRequestedAtMs = SystemClock.elapsedRealtime()
-        scheduleRecovery(app)
-
-        runCatching {
-            ContextCompat.startForegroundService(app, Intent(app, DownloadService::class.java))
-        }.onFailure {
-            serviceStartRequestedAtMs = 0L
-            // Refused only when the app has no window and no exemption, which
-            // means the queue has nothing to drain it and would sit there
-            // looking accepted forever.
-            Log.w(TAG, "could not start the download service: ${it.message}")
-            synchronized(lock) {
-                pending.remove(id)
-                pendingJobs.remove(id)
-                persistPendingLocked()
-            }
-            fail(id, "Downloads can't start right now")
-        }
+        return true
     }
 
     /**
@@ -424,6 +508,26 @@ object Downloads {
     private val _paused = MutableStateFlow(false)
     val paused: StateFlow<Boolean> = _paused.asStateFlow()
 
+    /** Puts a waiting track at the head of the queue. */
+    fun downloadFirst(videoId: String) {
+        val moved = synchronized(lock) {
+            val song = pending.remove(videoId) ?: return@synchronized false
+            val rest = LinkedHashMap(pending)
+            pending.clear()
+            pending[videoId] = song
+            pending.putAll(rest)
+            pendingJobs.remove(videoId)?.let { job ->
+                val jobs = LinkedHashMap(pendingJobs)
+                pendingJobs.clear()
+                pendingJobs[videoId] = job
+                pendingJobs.putAll(jobs)
+            }
+            persistSoonLocked()
+            true
+        }
+        if (moved) DownloadSession.first(videoId)
+    }
+
     fun setPaused(value: Boolean) {
         _paused.value = value
     }
@@ -467,24 +571,31 @@ object Downloads {
             _active.update { it + (song.videoId to DownloadState.Queued) }
             DownloadSession.queued(song, from)
         }
-        val slots = Semaphore(BATCH_WORKERS)
         try {
             coroutineScope {
-                claimed.forEach { song ->
+                for (song in claimed) {
+                    val id = song.videoId
+                    // The same places the service's queue uses, so the two
+                    // running together stay within the one limit.
+                    while (synchronized(lock) { !slotFreeLocked().also { if (it) transferring += id } }) {
+                        delay(SLOT_POLL_MS)
+                    }
+                    if (synchronized(lock) { id !in running }) {
+                        handled += id
+                        synchronized(lock) { transferring -= id }
+                        continue
+                    }
+                    if (!AppSettings.downloadsAllowedNow) break
                     launch {
-                        slots.withPermit {
-                            val id = song.videoId
-                            if (synchronized(lock) { id !in running }) {
-                                handled += id
-                                return@withPermit
-                            }
-                            if (!AppSettings.downloadsAllowedNow) return@withPermit
-                            val job = launch { run(context, song) }
-                            onRunning(id, job)
-                            job.join()
-                            val calledOff = synchronized(lock) { id !in running }
-                            if (calledOff || id in _saved.value) handled += id
+                        val job = launch { run(context, song) }
+                        onRunning(id, job)
+                        job.join()
+                        val calledOff = synchronized(lock) {
+                            transferring -= id
+                            finishing -= id
+                            id !in running
                         }
+                        if (calledOff || id in _saved.value) handled += id
                     }
                 }
             }
@@ -1110,16 +1221,19 @@ object Downloads {
     // ---- Driven by DownloadService -----------------------------------------
 
     /**
-     * The next track to fetch, or null when the queue is empty.
+     * The next track to fetch, or null when the queue is empty, on hold, or
+     * already fetching as many as [transferLimit] allows.
      *
      * Claims it as running under the same lock that removed it, so there is no
      * instant where a track is in neither the queue nor the running slot and a
      * [cancel] for it would quietly do nothing.
      */
     internal fun takeNext(): Song? = synchronized(lock) {
+        if (_paused.value || !slotFreeLocked()) return null
         val entry = pending.entries.firstOrNull() ?: return null
         pending.remove(entry.key)
         running[entry.key] = null
+        transferring += entry.key
         entry.value
     }
 
@@ -1135,7 +1249,11 @@ object Downloads {
 
     /** [videoId] is finished, one way or another, and no longer holds a worker. */
     internal fun onIdle(videoId: String) {
-        synchronized(lock) { running.remove(videoId) }
+        synchronized(lock) {
+            running.remove(videoId)
+            transferring.remove(videoId)
+            finishing.remove(videoId)
+        }
     }
 
     /** Whether anything is still queued or in flight — see [DownloadService]'s workers. */
@@ -1164,6 +1282,8 @@ object Downloads {
             ids += running.keys
             pending.clear()
             running.clear()
+            transferring.clear()
+            finishing.clear()
             // Restore the queue in the journal's order. pendingJobs is a
             // LinkedHashMap and survives both this call and process death, so
             // the restarted drain picks up where this one stopped rather than
@@ -1217,13 +1337,30 @@ object Downloads {
         DownloadSession.running(id, 0f)
 
         try {
-            val plan = prepare(context, song)
-            // The manager is showing the row that was tapped, which for a music
-            // video is the wrong title and the wrong cover for the file actually
-            // being written. Corrected here rather than left to disagree with
-            // the notification and with the Downloads page afterwards.
-            DownloadSession.retitle(id, plan.track)
-            transfer(context, song, plan)
+            var attempt = 1
+            while (true) {
+                try {
+                    val plan = prepare(context, song)
+                    // The manager is showing the row that was tapped, which for a music
+                    // video is the wrong title and the wrong cover for the file actually
+                    // being written. Corrected here rather than left to disagree with
+                    // the notification and with the Downloads page afterwards.
+                    DownloadSession.retitle(id, plan.track)
+                    transfer(context, song, plan)
+                    break
+                } catch (e: IOException) {
+                    // The track keeps its place while it waits, which is the
+                    // point when the server said it is busy: one fewer asking.
+                    val wait = retryDelayMs(e, attempt) ?: throw e
+                    Log.d(TAG, "$id: ${e.message}; trying again in ${wait}ms ($attempt)")
+                    _active.update { it + (id to DownloadState.Running(0f)) }
+                    DownloadSession.running(id, 0f)
+                    delay(wait)
+                    attempt++
+                } finally {
+                    opened.remove(id)?.close()
+                }
+            }
         } catch (e: CancellationException) {
             clear(id)
             throw e
@@ -1380,7 +1517,7 @@ object Downloads {
                 // HLS has no tag container, but its private offline package has
                 // sidecars for exactly the same lyrics and full-resolution cover.
                 if (route.taggable && (route.offlineHls != null || MediaTagger.carriesTags(route.extension))) {
-                    lyrics = async { LyricsTag.forTrack(track) }
+                    lyrics = async { lyricLookups.withPermit { LyricsTag.forTrack(track) } }
                     artwork = async { MediaTagger.artworkFor(context, track) }
                 }
 
@@ -1437,10 +1574,17 @@ object Downloads {
                 pending = destination
                 destination.openStream().use { sink ->
                     var checkedAt = 0L
+                    val meter = TransferMeter()
                     route.write(sink) { written, total ->
-                        val fraction = written.toFloat() / total
-                        _active.update { it + (id to DownloadState.Running(fraction)) }
-                        DownloadSession.running(id, fraction)
+                        // Called for every buffer; the screens want a few a
+                        // second, and each one redraws a list.
+                        if (meter.moved(written, total)) {
+                            // 0 while the length is unknown: the bytes and the
+                            // speed still go out, and the screens show no fraction.
+                            val fraction = if (total > 0L) (written.toFloat() / total).coerceAtMost(1f) else 0f
+                            _active.update { it + (id to DownloadState.Running(fraction)) }
+                            DownloadSession.running(id, fraction, written, total, meter.bytesPerSecond)
+                        }
                         // The length is known here, so the remainder is exact
                         // rather than estimated: this is the one place a doomed
                         // transfer can be stopped with a real number to report.
@@ -1453,6 +1597,7 @@ object Downloads {
                         }
                     }
                 }
+                landed(id)
                 val words = lyrics?.await()
                 val cover = artwork?.await()
                 // Publish only after metadata is part of the file. This keeps
@@ -1562,7 +1707,10 @@ object Downloads {
                 describe = stream.format.summary,
                 downloadFormat = stream.format.downloadBadge(),
                 write = { sink, onProgress ->
-                    Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
+                    // The answer the file was identified from, if it is still
+                    // open: its bytes are already on the way.
+                    opened.remove(track.videoId)?.copyTo(sink, onProgress)
+                        ?: Downloader.fetchDirect(stream.url, stream.headers, sink, onProgress)
                 },
             )
             is Downloader.Probe.Manifest -> {
@@ -1711,8 +1859,20 @@ object Downloads {
             Log.d(TAG, "${track.videoId}: its own source has nothing to download; matching it elsewhere")
             return null
         }
-        return keepable(stream, TrackMatcher.targetOf(track).durationSec)
+        val durationSec = TrackMatcher.targetOf(track).durationSec
+        // The listener's own server: there is one candidate and it will be
+        // fetched, so it is asked for once and read on from there, rather than
+        // probed, dropped and asked for again — for a converted quality that
+        // was a transcode started for each. A failure to connect is thrown, to
+        // be retried, instead of sending the track off to be matched elsewhere.
+        if (!AudioCache.isLibraryTrack(track.videoId)) return keepable(stream, durationSec)
+        val file = Downloader.open(stream.url, stream.headers, stream.format.codec) ?: return null
+        opened.put(track.videoId, file)?.close()
+        return keepable(stream, durationSec, file.probe)
     }
+
+    /** Library downloads whose answer is open and waiting to be written, by track. Closed by [run]. */
+    private val opened = java.util.concurrent.ConcurrentHashMap<String, Downloader.Opened>()
 
     /**
      * [stream] as something a download can keep, described by its bytes — or
@@ -1733,8 +1893,12 @@ object Downloads {
      *    the codec comes from the bytes and the bitrate from the file's length
      *    over the track's — marked inferred, as an addon's tier-derived 320 is.
      */
-    private suspend fun keepable(stream: SourceStream, durationSec: Int?): Kept? {
-        val probe = Downloader.probe(stream.url, stream.headers, stream.format.codec)
+    private suspend fun keepable(
+        stream: SourceStream,
+        durationSec: Int?,
+        known: Downloader.Probe? = null,
+    ): Kept? {
+        val probe = known ?: Downloader.probe(stream.url, stream.headers, stream.format.codec)
         if (probe == null) {
             Log.d(TAG, "${stream.format.summary}: not a file a download can keep; passing")
             return null
@@ -1781,16 +1945,14 @@ object Downloads {
     /** Back to "not downloaded" — used for success, where [saved] takes over, and for cancellation. */
     private fun clear(videoId: String) {
         synchronized(lock) {
-            pendingJobs.remove(videoId)
-            persistPendingLocked()
+            if (pendingJobs.remove(videoId) != null) persistSoonLocked()
         }
         _active.update { it - videoId }
     }
 
     private fun fail(videoId: String, reason: String) {
         synchronized(lock) {
-            pendingJobs.remove(videoId)
-            persistPendingLocked()
+            if (pendingJobs.remove(videoId) != null) persistSoonLocked()
         }
         _active.update { it + (videoId to DownloadState.Failed(reason)) }
         DownloadSession.failed(videoId, reason)
@@ -1881,8 +2043,23 @@ object Downloads {
      */
     internal const val WIFI_ONLY_REFUSAL = "Downloads are set to Wi-Fi only"
 
-    /** As `DownloadService.WORKERS`, whose reasoning is the same here. */
-    private const val BATCH_WORKERS = 4
+    /**
+     * The most converted downloads at once, whatever is asked for.
+     *
+     * A file served as stored costs the server a disk read. A converted one
+     * costs it an ffmpeg process, and that is the thing Navidrome lets its
+     * owner limit (`Transcoding.MaxConcurrent`).
+     */
+    internal const val TRANSCODE_LIMIT = 4
+
+    /** How many finished files may wait on their tags before new transfers hold for them. */
+    private const val MAX_FINISHING = 24
+
+    /** Lyric services are other people's servers; the queue's speed is not their problem. */
+    private val lyricLookups = Semaphore(8)
+
+    private const val SLOT_POLL_MS = 50L
+    private const val PERSIST_DELAY_MS = 1_000L
 
     /** Dropped when the sheet is reopened; a failure is worth showing once. */
     fun dismissFailure(videoId: String) {
@@ -2085,3 +2262,51 @@ internal const val SERVICE_START_GRACE_MS = 15_000L
  */
 internal fun shouldSkipRecovery(serviceAlive: Boolean, requestedAtMs: Long, nowMs: Long): Boolean =
     serviceAlive || (requestedAtMs > 0L && nowMs - requestedAtMs in 0 until SERVICE_START_GRACE_MS)
+
+/**
+ * How long to wait before attempt [attempt] is followed by another, or null
+ * when [failure] is not one that waiting fixes.
+ *
+ * A dropped connection gets two more tries, soon. A server that says it is
+ * busy says so politely and names its own time where it has one; it gets more.
+ */
+internal fun retryDelayMs(failure: IOException, attempt: Int): Long? = when {
+    storageFailureMessage(failure) != null -> null
+    failure is Downloader.ServerBusyException ->
+        (failure.retryAfterMs ?: (3_000L * attempt)).coerceIn(1_000L, 30_000L).takeIf { attempt <= 5 }
+    else -> (1_000L * attempt * attempt).takeIf { attempt <= 2 }
+}
+
+/** Turns a stream of byte counts into a few updates a second and a speed. */
+internal class TransferMeter(private val now: () -> Long = { System.nanoTime() / 1_000_000L }) {
+    private var reportedAt = -1L
+    private var reported = 0L
+
+    /** Smoothed, so the figure can be read; 0 until there is something to measure. */
+    var bytesPerSecond = 0L
+        private set
+
+    /** Whether [written] of [total] is worth telling anyone about. */
+    fun moved(written: Long, total: Long): Boolean {
+        val at = now()
+        if (reportedAt < 0L) {
+            reportedAt = at
+            reported = written
+            return true
+        }
+        val elapsed = at - reportedAt
+        // An unknown length (0) has no last buffer to wait for: it just reports on the clock.
+        if (elapsed < REPORT_EVERY_MS && (total <= 0L || written < total)) return false
+        if (elapsed > 0L) {
+            val latest = (written - reported) * 1_000L / elapsed
+            bytesPerSecond = if (bytesPerSecond == 0L) latest else (bytesPerSecond * 7 + latest * 3) / 10
+        }
+        reportedAt = at
+        reported = written
+        return true
+    }
+
+    private companion object {
+        const val REPORT_EVERY_MS = 250L
+    }
+}

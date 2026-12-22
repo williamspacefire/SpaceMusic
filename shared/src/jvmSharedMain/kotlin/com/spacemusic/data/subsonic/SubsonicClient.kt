@@ -6,10 +6,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Request
+import java.io.IOException
 import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 /** Something a Subsonic call refused to answer — see [SubsonicClient.call]. */
 class SubsonicException(
@@ -22,6 +24,18 @@ class SubsonicException(
      * that is down, a proxy answering HTML — is worth asking again.
      */
     val isAuthFailure: Boolean get() = code == 40 || code == 41 || code == 42
+
+    /**
+     * Whether this was not the music server speaking at all: a proxy in front
+     * of a server that is down, or a captive portal's page. The library is as
+     * out of reach as with no network.
+     */
+    val isUnreachable: Boolean get() = code == NOT_SUBSONIC || code == 502 || code == 503 || code == 504
+
+    internal companion object {
+        /** What answered was not a Subsonic envelope. */
+        const val NOT_SUBSONIC = -1
+    }
 }
 
 /**
@@ -120,8 +134,12 @@ class SubsonicClient(
      * With a ceiling the server transcodes, to [format] — which every
      * transcode in the app leaves as [TRANSCODE_FORMAT] — rather than to the
      * server's own default. Without one the file is played as stored.
+     *
+     * [offsetSec] starts a transcode that far into the track, on a server that
+     * names `transcodeOffset` among its [extensions]. A file sent as stored
+     * ignores it.
      */
-    fun streamUrl(trackId: String, maxKbps: Int? = null, format: String? = null): String = url(
+    fun streamUrl(trackId: String, maxKbps: Int? = null, format: String? = null, offsetSec: Long? = null): String = url(
         "stream.view",
         buildMap {
             put("id", trackId)
@@ -130,6 +148,7 @@ class SubsonicClient(
             if (maxKbps != null && maxKbps > 0) {
                 put("maxBitRate", maxKbps.toString())
                 put("format", format ?: TRANSCODE_FORMAT)
+                if (offsetSec != null && offsetSec > 0) put("timeOffset", offsetSec.toString())
             }
         },
     )
@@ -154,7 +173,26 @@ class SubsonicClient(
      * repeated keys, which Subsonic's list endpoints (star, updatePlaylist)
      * require and a plain map cannot express.
      */
-    suspend fun call(endpoint: String, params: List<Pair<String, String>> = emptyList()): SubsonicResponse =
+    suspend fun call(endpoint: String, params: List<Pair<String, String>> = emptyList()): SubsonicResponse {
+        if (ServerReach.isResting(canonicalBase)) throw ServerRestingException()
+        return ask(endpoint, params)
+    }
+
+    /** [call] without the rest [ServerReach] gives a server that just failed, reporting how it went. */
+    private suspend fun ask(endpoint: String, params: List<Pair<String, String>>): SubsonicResponse =
+        try {
+            request(endpoint, params).also { ServerReach.answered(canonicalBase) }
+        } catch (failure: IOException) {
+            ServerReach.failed(canonicalBase, failure)
+            throw failure
+        } catch (failure: SubsonicException) {
+            // Refusing a request is still an answer.
+            if (failure.isUnreachable) ServerReach.failed(canonicalBase, failure)
+            else ServerReach.answered(canonicalBase)
+            throw failure
+        }
+
+    private suspend fun request(endpoint: String, params: List<Pair<String, String>>): SubsonicResponse =
         withContext(Dispatchers.IO) {
             val salt = newSalt()
             val query = (authParams(salt).toList() + params)
@@ -163,7 +201,7 @@ class SubsonicClient(
                 .url("$canonicalBase/rest/${endpoint.trimStart('/')}?$query")
                 .get()
                 .build()
-            Http.client.newCall(request).execute().use { response ->
+            apiClient.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
                 if (!response.isSuccessful) {
                     throw SubsonicException(response.code, "HTTP ${response.code}")
@@ -175,7 +213,7 @@ class SubsonicClient(
                 val root = runCatching { json.parseToJsonElement(body).jsonObjectOrNull() }
                     .getOrNull()
                     ?.get("subsonic-response")
-                    ?: throw SubsonicException(-1, "Not a Subsonic server: ${body.take(120)}")
+                    ?: throw SubsonicException(SubsonicException.NOT_SUBSONIC, "Not a Subsonic server: ${body.take(120)}")
                 val parsed = json.decodeFromJsonElement(SubsonicResponse.serializer(), root)
                 if (parsed.status == "failed") {
                     throw SubsonicException(
@@ -187,10 +225,14 @@ class SubsonicClient(
             }
         }
 
-    /** ping, for the sources screen's health probe. */
-    suspend fun ping(): ServerInfo = call("ping.view").let {
+    /** ping, for the sources screen's health probe — always sent, even to a server at rest. */
+    suspend fun ping(): ServerInfo = ask("ping.view", emptyList()).let {
         ServerInfo(version = it.version.orEmpty(), type = it.type.orEmpty())
     }
+
+    /** The OpenSubsonic extensions the server says it has, by name. */
+    suspend fun extensions(): Set<String> =
+        call("getOpenSubsonicExtensions.view").openSubsonicExtensions.orEmpty().mapTo(HashSet()) { it.name }
 
     // ── Catalogue ────────────────────────────────────────────────────────
 
@@ -395,6 +437,15 @@ class SubsonicClient(
          * a constant rather than a negotiation.
          */
         const val API_VERSION = "1.16.1"
+
+        /**
+         * The shared transport with a shorter connect timeout: these calls
+         * fill screens the synced library can fill instead, so a server that
+         * isn't there should be found out quickly.
+         */
+        private val apiClient by lazy {
+            Http.client.newBuilder().connectTimeout(6, TimeUnit.SECONDS).build()
+        }
 
         private fun newSalt(): String =
             UUID.randomUUID().toString().replace("-", "").take(12).lowercase(Locale.ROOT)

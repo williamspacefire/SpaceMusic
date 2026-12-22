@@ -1697,4 +1697,9 @@
     <string name="smart_no_matches">一致なし</string>
     <string name="smart_type_value">値を入力</string>
     <string name="smart_apply">適用</string>
+    <string name="simultaneous_downloads">同時ダウンロード数</string>
+    <string name="simultaneous_downloads_subtitle">一度にダウンロードする曲数。サーバーの負荷を抑えるため、変換が必要な音質では最大%1$d曲です。</string>
+    <string name="retry_failed">失敗した曲を再試行</string>
+    <string name="clear_finished">完了した曲を消去</string>
+    <string name="download_first">先にダウンロード</string>
 </resources>

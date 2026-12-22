@@ -1726,4 +1726,9 @@
     <string name="smart_no_matches">Keine Treffer</string>
     <string name="smart_type_value">Wert eingeben</string>
     <string name="smart_apply">Anwenden</string>
+    <string name="simultaneous_downloads">Gleichzeitige Downloads</string>
+    <string name="simultaneous_downloads_subtitle">Wie viele Titel gleichzeitig geladen werden. Umgewandelte Qualitäten sind auf %1$d begrenzt, um den Server zu schonen.</string>
+    <string name="retry_failed">Fehlgeschlagene wiederholen</string>
+    <string name="clear_finished">Fertige entfernen</string>
+    <string name="download_first">Zuerst laden</string>
 </resources>

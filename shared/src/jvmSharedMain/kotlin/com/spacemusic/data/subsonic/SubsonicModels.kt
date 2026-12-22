@@ -54,7 +54,13 @@ data class SubsonicResponse(
     val artistInfo2: SubsonicArtistInfo? = null,
     /** getArtistInfo's payload, the legacy form. Same shape, older servers. */
     val artistInfo: SubsonicArtistInfo? = null,
+    /** getOpenSubsonicExtensions' payload; absent on servers that predate it. */
+    val openSubsonicExtensions: List<SubsonicExtension>? = null,
 )
+
+/** One OpenSubsonic extension a server supports. */
+@Serializable
+data class SubsonicExtension(val name: String = "")
 
 @Serializable
 data class SubsonicError(

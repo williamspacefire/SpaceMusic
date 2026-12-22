@@ -1613,6 +1613,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { SmartPlaylists.detect() }
             }
         }
+        // Pages built without the server are refetched once it is back, when
+        // next opened — see [homeStale].
+        viewModelScope.launch {
+            SubsonicRepository.serverOnline.drop(1).collect { online ->
+                if (online) {
+                    homeStale = true
+                    libraryStale = true
+                }
+            }
+        }
         // The library's own plays, noted by the player: same staleness,
         // same swap-in when Home is next opened.
         viewModelScope.launch {

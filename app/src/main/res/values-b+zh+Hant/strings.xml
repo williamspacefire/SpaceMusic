@@ -1696,4 +1696,9 @@
     <string name="smart_no_matches">無相符</string>
     <string name="smart_type_value">輸入值</string>
     <string name="smart_apply">套用</string>
+    <string name="simultaneous_downloads">同時下載數</string>
+    <string name="simultaneous_downloads_subtitle">一次下載多少首歌曲。需要轉檔的音質最多 %1$d 首，以減輕伺服器負擔。</string>
+    <string name="retry_failed">重試失敗項目</string>
+    <string name="clear_finished">清除已完成</string>
+    <string name="download_first">優先下載</string>
 </resources>

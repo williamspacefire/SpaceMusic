@@ -127,6 +127,7 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
             SubsonicScrobbler.init(this)
             ScrobbleHistoryImporter.init(this)
             SubsonicLibraryCache.init(this)
+            com.spacemusic.data.subsonic.SubsonicCovers.init(this)
             com.spacemusic.data.smartplaylist.SmartPlaylists.init(this)
             // The offline library reads itself to memory beside the first
             // frame rather than in front of it: metadata is the fast part
@@ -231,6 +232,9 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         // The public "apps open right now" count; see Presence.
         com.spacemusic.data.presence.AndroidPresence.install(this)
         backgroundInit.join()
+        // After the sources are loaded, and on the main thread: it registers a
+        // lifecycle observer.
+        com.spacemusic.data.subsonic.SubsonicReach.init(this)
         // Offline packages no record points at are reclaimed away from the
         // startup path: a save interrupted by process death, or a re-download
         // whose directory moved, leaves the whole package — segments, lyrics
@@ -291,6 +295,9 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
                 // A larger YouTube cover than the video has 404s; this
                 // falls back to the size every video has. See the class.
                 add(YouTubeThumbnailFallback())
+                // Library covers that can't be loaded, from the copies the
+                // sync keeps. See the class.
+                add(com.spacemusic.data.subsonic.SubsonicCovers.Fallback())
                 // Covers filed on the SMB share; anything else falls
                 // through to Coil's own fetchers. See SmbCoverFetcher.
                 add(SmbCoverFetcher.Factory())

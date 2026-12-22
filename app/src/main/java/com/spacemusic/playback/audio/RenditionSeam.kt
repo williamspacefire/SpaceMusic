@@ -3,6 +3,7 @@ package com.spacemusic.playback.audio
 import androidx.media3.common.C
 import androidx.media3.common.util.Util
 import com.spacemusic.data.TrackLog
+import com.spacemusic.data.settings.AudioQuality
 import com.spacemusic.playback.RenditionHandover
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -256,8 +257,21 @@ internal class RenditionSeam(
      * two streams' own clocks — where the seam would be if every encoder
      * counted from the same sample.
      */
-    private fun expected(): Int =
-        framesOf(flip.landingShortUs.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(1L) ?: 1L)
+    private fun expected(): Int {
+        val landed = framesOf(flip.landingShortUs.takeIf { it != C.TIME_UNSET }?.coerceAtLeast(1L) ?: 1L)
+        return (landed + runInOf(flip.to) - runInOf(flip.from)).coerceAtLeast(1)
+    }
+
+    /**
+     * The silence a rendition's stream begins with that its timestamps say
+     * nothing of. An AAC encoder's first frame is its own run-in, and a bare
+     * AAC stream has nowhere to state it, so everything in a transcode sounds
+     * one frame later than it is labelled. Told where to expect the seam to
+     * that precision, the search only has to confirm it — and in a held note,
+     * where many places fit equally well, it is what picks the right one.
+     */
+    private fun runInOf(rendition: AudioQuality): Int =
+        if (rendition == AudioQuality.LOSSLESS) 0 else AAC_RUN_IN_FRAMES
 
     /**
      * Where in the continuation the tail reappears, with how many frames of the
@@ -310,10 +324,14 @@ internal class RenditionSeam(
     companion object {
         /**
          * How much of the old rendition's end is kept to find the continuation
-         * by. Longer is surer but slower to compare; this is a beat's worth of
-         * transient, which is what pins a waveform to a sample.
+         * by. A held note repeats itself every few milliseconds, and against a
+         * tail of only a few of its periods the one before or after the right
+         * one can look as good — the song then slips by a period, which is
+         * heard. This is long enough for the note's decay to tell them apart,
+         * and has to stay shorter than `RenditionSplice.SEAM_LOOKBACK_US` less
+         * an encoder's run-in, or the tail begins before what was landed.
          */
-        const val TAIL_US = 20_000L
+        const val TAIL_US = 60_000L
 
         /**
          * How far either side of where the timestamps put it the true seam may
@@ -347,7 +365,16 @@ internal class RenditionSeam(
          * both line up with the tail, the one the clocks agreed on is the right
          * one unless the other is a markedly better match.
          */
-        private const val NEAR_BIAS = 0.02f
+        private const val NEAR_BIAS = 0.1f
+
+        /** One AAC frame. */
+        internal const val AAC_RUN_IN_FRAMES = 1024
+
+        /** How many frames the first pass of [continuation] takes for one. */
+        private const val COARSE = 4
+
+        /** A tail thinned to fewer frames than this says too little to search by. */
+        private const val MIN_COARSE_FRAMES = 64
 
         private const val INITIAL_STASH_BYTES = 64 * 1024
 
@@ -409,7 +436,10 @@ internal class RenditionSeam(
          * believed, which is also the case for a tail of silence.
          *
          * Every lag within [window] of [expectedLag] — the lag the streams'
-         * clocks put the tail at, counted into [fresh] — is considered.
+         * clocks put the tail at, counted into [fresh] — is considered: first at
+         * a fraction of the sample rate, which finds the place at a fraction of
+         * the cost, and then sample by sample around it. This runs on the
+         * playback thread, with what is already in the output to work against.
          */
         internal fun continuation(
             tail: FloatArray,
@@ -417,9 +447,46 @@ internal class RenditionSeam(
             expectedLag: Int,
             window: Int,
         ): Match? {
+            if (tail.size >= COARSE * MIN_COARSE_FRAMES && window > COARSE * 4) {
+                val coarse = search(
+                    tail = thinned(tail),
+                    fresh = thinned(fresh),
+                    expectedLag = expectedLag / COARSE,
+                    firstLag = (expectedLag - window) / COARSE,
+                    finalLag = (expectedLag + window) / COARSE,
+                    bias = NEAR_BIAS * COARSE / window,
+                )
+                if (coarse != null) {
+                    val near = (coarse.at - tail.size / COARSE) * COARSE
+                    search(
+                        tail, fresh, expectedLag,
+                        firstLag = maxOf(expectedLag - window, near - COARSE * 2),
+                        finalLag = min(expectedLag + window, near + COARSE * 2),
+                        bias = NEAR_BIAS / window,
+                    )?.let { return it }
+                }
+            }
+            return search(tail, fresh, expectedLag, expectedLag - window, expectedLag + window, NEAR_BIAS / window)
+        }
+
+        /** [samples] at one [COARSE]th of the rate, each frame the mean of those it stands for. */
+        private fun thinned(samples: FloatArray): FloatArray = FloatArray(samples.size / COARSE) { i ->
+            var sum = 0f
+            for (j in 0 until COARSE) sum += samples[i * COARSE + j]
+            sum / COARSE
+        }
+
+        private fun search(
+            tail: FloatArray,
+            fresh: FloatArray,
+            expectedLag: Int,
+            firstLag: Int,
+            finalLag: Int,
+            bias: Float,
+        ): Match? {
             val compared = tail.size
-            val finalLag = min(expectedLag + window, fresh.size - compared)
-            val firstLag = (expectedLag - window).coerceAtLeast(0)
+            val finalLag = min(finalLag, fresh.size - compared)
+            val firstLag = firstLag.coerceAtLeast(0)
             if (compared == 0 || firstLag > finalLag) return null
 
             var tailEnergy = 0.0
@@ -432,7 +499,6 @@ internal class RenditionSeam(
 
             var best: Match? = null
             var bestScore = 0f
-            val bias = NEAR_BIAS / window
             for (lag in firstLag..finalLag) {
                 var dot = 0.0
                 var at = lag

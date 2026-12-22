@@ -1732,4 +1732,9 @@
     <string name="smart_no_matches">Aucun résultat</string>
     <string name="smart_type_value">Saisir une valeur</string>
     <string name="smart_apply">Appliquer</string>
+    <string name="simultaneous_downloads">Téléchargements simultanés</string>
+    <string name="simultaneous_downloads_subtitle">Nombre de titres téléchargés à la fois. Les qualités converties sont limitées à %1$d pour ménager le serveur.</string>
+    <string name="retry_failed">Réessayer les échecs</string>
+    <string name="clear_finished">Effacer les terminés</string>
+    <string name="download_first">Télécharger en premier</string>
 </resources>

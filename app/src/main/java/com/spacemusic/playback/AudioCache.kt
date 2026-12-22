@@ -25,6 +25,7 @@ import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceRegistry
+import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.sources.SourceResolver
 import com.spacemusic.data.sources.SourceStream
 import com.spacemusic.data.sources.TrackMatcher
@@ -382,6 +383,9 @@ object AudioCache {
                 val suffix = buildList {
                     if (stereo) add("stereo")
                     rendition?.takeIf { it.isNotBlank() }?.let { add(it) }
+                    // Never written under — see [playbackFactory] — but never
+                    // mistaken for the whole rendition either.
+                    SourceResolver.offsetOf(uri)?.let { add("from$it") }
                 }.joinToString("#", prefix = "#")
                 if (suffix.isEmpty()) "$source|$track" else "$source|$track$suffix"
             } else {
@@ -420,6 +424,9 @@ object AudioCache {
     fun hasCompleteEntry(key: String): Boolean =
         ::cache.isInitialized && isComplete(key)
 
+    /** [hasCompleteEntry] for a track by its media id: whether it plays with no network. */
+    fun hasWholeTrack(mediaId: String): Boolean = hasCompleteEntry(cacheKeyBaseOf(mediaId))
+
     /**
      * Whether the device has no usable connection right now. Asked by the
      * places that must behave differently offline — choosing a cache entry,
@@ -434,6 +441,8 @@ object AudioCache {
      */
     fun preferCacheFirst(): Boolean {
         if (!::appContext.isInitialized) return false
+        // There is no server to prefer.
+        if (!SubsonicRepository.serverOnline.value || isOffline()) return true
         if (AppSettings.preferServerAudio.value) return false
         if (AppSettings.preferServerOnWifi.value && isOnWifi()) return false
         return true
@@ -593,7 +602,7 @@ object AudioCache {
      */
     fun recordServed(spec: DataSpec, servedUrl: String) {
         if (!::cache.isInitialized) return
-        if (spec.uri.scheme != "spacemusic") return
+        if (spec.uri.scheme != "spacemusic" || SourceResolver.offsetOf(spec.uri) != null) return
         val mediaId = mediaIdIn(spec.uri) ?: return
         val key = spec.key ?: keyFactory.buildCacheKey(spec)
         val origin = originOf(spec.uri, mediaId, servedUrl)
@@ -1021,8 +1030,15 @@ object AudioCache {
             }
 
             override fun open(dataSpec: DataSpec): Long {
+                downloadFor(dataSpec)?.let { copy ->
+                    TrackLog.d(TAG, "playing the download of $copy", about = mediaIdIn(dataSpec.uri))
+                    activeDs = upstreamDs
+                    return upstreamDs.open(dataSpec.buildUpon().setUri(copy).setKey(null).build())
+                }
                 val scheme = dataSpec.uri.scheme
-                activeDs = if (scheme == "file" || scheme == "content") {
+                // The end of a track on its own is no copy of it: kept, it would
+                // be played from the top one day and be the middle of the song.
+                activeDs = if (scheme == "file" || scheme == "content" || SourceResolver.offsetOf(dataSpec.uri) != null) {
                     upstreamDs
                 } else {
                     cacheDs
@@ -1039,6 +1055,50 @@ object AudioCache {
                 activeDs.close()
             }
         }
+    }
+
+    /** Whether [mediaId] is a track of the listener's own server, the one the "server version" settings are about. */
+    fun isLibraryTrack(mediaId: String): Boolean =
+        SourceRegistry.parseTrackKey(mediaId)?.let { (configId, _) ->
+            SourceRegistry.config(configId)?.kind == SourceKind.SUBSONIC
+        } == true
+
+    /** The streams being played from their download, by playback URI — see [downloadFor]. */
+    private val playingDownload = ConcurrentHashMap<String, Uri>()
+
+    /** Whether the item at [uri], queued as a stream, is being read from its download instead. */
+    fun playsDownload(uri: Uri): Boolean = playingDownload.containsKey(uri.toString())
+
+    /**
+     * The download to read instead of streaming [spec], or null to stream it.
+     *
+     * A track queued on Wi-Fi with "prefer the server version" on names the
+     * server, download or not. By the time it plays the phone may be on mobile
+     * data, or the server gone, and the copy on the device is then the right
+     * one — the only one, offline. Decided when the file is opened at its
+     * start and held for every later read of it: the download and the stream
+     * can be different encodings, and half of each is noise.
+     */
+    private fun downloadFor(spec: DataSpec): Uri? {
+        val uri = spec.uri
+        if (uri.authority != "source") return null
+        val key = uri.toString()
+        if (spec.position > 0L) return playingDownload[key]
+        val copy = localCopyOf(uri)?.takeIf { preferCacheFirst() }
+        if (copy != null) playingDownload[key] = copy else playingDownload.remove(key)
+        return copy
+    }
+
+    /** The downloaded file of the library track [uri] streams, if there is one to read as a file. */
+    private fun localCopyOf(uri: Uri): Uri? {
+        // A network handover's continuation is the middle of a stream already playing.
+        if (uri.getQueryParameter(SourceResolver.RENDITION_PARAM) != null ||
+            uri.getQueryParameter(SourceResolver.RENDITION_QUALITY_PARAM) != null ||
+            uri.getQueryParameter(RenditionSplice.AGAIN_PARAM) != null
+        ) return null
+        val mediaId = mediaIdIn(uri)?.takeIf(::isLibraryTrack) ?: return null
+        // An offline package is a playlist of segments, not a file this can stand in with.
+        return Downloads.verifiedSavedUri(mediaId)?.takeUnless { it.endsWith(".m3u8") }?.let(Uri::parse)
     }
 
     private fun cacheFactory(upstream: DataSource.Factory) = CacheDataSource.Factory()
@@ -1673,6 +1733,8 @@ object AudioCache {
     ) {
         if (upstreamFactory == null) return
         if (cache.getCachedBytes(cacheKey, position, length) >= length) return
+        // About to be played from its download: nothing to read ahead of.
+        if (preferCacheFirst() && localCopyOf(uri) != null) return
 
         // A cheap first knock rather than the whole range on the door.
         // Losing this entry to another writer isn't something

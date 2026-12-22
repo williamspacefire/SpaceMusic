@@ -1771,4 +1771,9 @@
     <string name="smart_no_matches">Нет совпадений</string>
     <string name="smart_type_value">Введите значение</string>
     <string name="smart_apply">Применить</string>
+    <string name="simultaneous_downloads">Одновременные загрузки</string>
+    <string name="simultaneous_downloads_subtitle">Сколько песен загружать сразу. Для преобразуемого качества не более %1$d, чтобы не перегружать сервер.</string>
+    <string name="retry_failed">Повторить неудачные</string>
+    <string name="clear_finished">Убрать завершённые</string>
+    <string name="download_first">Загрузить первой</string>
 </resources>

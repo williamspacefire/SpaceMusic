@@ -979,7 +979,9 @@ private fun SpaceMusicApp(
     LibraryAvailability.offline =
         SubsonicRepository.activeSource() != null && !serverOnline
     LibraryAvailability.trackUnplayable = { song ->
-        song.localUri == null && Downloads.verifiedSavedUri(song.videoId) == null
+        song.localUri == null && Downloads.verifiedSavedUri(song.videoId) == null &&
+            // Played whole before: it is on the device, and plays from there.
+            !AudioCache.hasWholeTrack(song.videoId)
     }
     // A device file's heart is the device's Liked playlist, not a YouTube
     // rating: the file has no identity there to rate. One rule for every

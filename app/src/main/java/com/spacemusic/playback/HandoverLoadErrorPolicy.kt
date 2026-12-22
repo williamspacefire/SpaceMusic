@@ -1,5 +1,6 @@
 package com.spacemusic.playback
 
+import android.net.Uri
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
@@ -36,11 +37,29 @@ import javax.net.ssl.SSLException
  * but the request rate.
  */
 @UnstableApi
-internal class HandoverLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+internal class HandoverLoadErrorPolicy(
+    /**
+     * Whether the stream of a URI is under way — see [underWayRetryMs].
+     */
+    private val underWay: (Uri) -> Boolean = { false },
+) : DefaultLoadErrorHandlingPolicy() {
 
-    override fun getRetryDelayMsFor(errorInfo: LoadErrorInfo): Long =
-        if (transportFailure(errorInfo.exception) != null) transportRetryMs(errorInfo.errorCount)
-        else super.getRetryDelayMsFor(errorInfo)
+    override fun getRetryDelayMsFor(errorInfo: LoadErrorInfo): Long {
+        if (transportFailure(errorInfo.exception) == null) return super.getRetryDelayMsFor(errorInfo)
+        val delayMs = transportRetryMs(errorInfo.errorCount)
+        if (delayMs != C.TIME_UNSET) return delayMs
+        return underWayRetryMs(underWay(errorInfo.loadEventInfo.dataSpec.uri))
+    }
+
+    /**
+     * What follows the schedule. A stream that never started gives up, and the
+     * queue moves on. One already under way has a buffer playing, and giving
+     * up on it is final — Media3 remembers the failure and raises it when that
+     * buffer runs out, though the network was back minutes before. So it keeps
+     * asking, quietly, for as long as there is something to play meanwhile;
+     * if the buffer does run out first, the player raises the error itself.
+     */
+    internal fun underWayRetryMs(underWay: Boolean): Long = if (underWay) UNDER_WAY_RETRY_MS else C.TIME_UNSET
 
     /**
      * Four retries are asked for before the schedule runs out, where the stock
@@ -50,6 +69,10 @@ internal class HandoverLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
      */
     override fun getMinimumLoadableRetryCount(dataType: Int): Int =
         maxOf(super.getMinimumLoadableRetryCount(dataType), 4)
+
+    private companion object {
+        const val UNDER_WAY_RETRY_MS = 2_000L
+    }
 
     /** How soon after retry [errorCount] a transport failure goes back out. */
     private fun transportRetryMs(errorCount: Int): Long = when (errorCount) {

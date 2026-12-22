@@ -1,5 +1,6 @@
 package com.spacemusic.ui.player
 
+import com.spacemusic.ui.components.DownloadedBadge
 import com.spacemusic.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.spacemusic.sharedui.resources.*
@@ -1241,6 +1242,7 @@ private fun InlineQueueRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        DownloadedBadge(song.videoId, Color.White.copy(alpha = 0.7f))
         when {
             selectionChecked != null -> Spacer(Modifier.width(24.dp))
             !preview -> handle()

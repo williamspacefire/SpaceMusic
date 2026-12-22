@@ -1,5 +1,6 @@
 package com.spacemusic.ui.screens
 
+import com.spacemusic.ui.components.DownloadedBadge
 import com.spacemusic.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.spacemusic.data.model.toSong
@@ -760,6 +761,7 @@ private fun TypeaheadSongRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            DownloadedBadge(song.videoId, MaterialTheme.colorScheme.primary)
         }
     }
 }

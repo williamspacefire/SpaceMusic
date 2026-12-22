@@ -10,7 +10,6 @@ import com.spacemusic.data.YtMusicRepository
 import com.spacemusic.data.model.BrowseItem
 import com.spacemusic.data.subsonic.SubsonicAlbum
 import com.spacemusic.data.subsonic.SubsonicGenre
-import com.spacemusic.data.subsonic.SubsonicArtistIndex
 import com.spacemusic.data.subsonic.SubsonicPlaylist
 import com.spacemusic.data.smartplaylist.SmartPlaylists
 import com.spacemusic.data.subsonic.SubsonicSong
@@ -78,8 +77,9 @@ object SubsonicRepository {
 
     /**
      * Whether the server answered its last ask. The screens read this to
-     * grey a library track they cannot serve offline — nothing else decides
-     * it, so a server that came back flips it on the next successful read.
+     * grey a library track they cannot serve offline. Set by [SubsonicReach]
+     * from the requests themselves, never by the pages: a page can fail with
+     * the server fine, or fill itself from the cache without it.
      */
     val serverOnline = kotlinx.coroutines.flow.MutableStateFlow(true)
 
@@ -128,10 +128,7 @@ object SubsonicRepository {
      * Shape-compatible with [com.spacemusic.data.YtMusicRepository.home]
      * so the home screen consumes either without branching.
      */
-    suspend fun home(): Result<HomeFeed> {
-        val remote = homeRemote().also { serverOnline.value = it.isSuccess }
-        return remote
-    }
+    suspend fun home(): Result<HomeFeed> = homeRemote()
 
     /**
      * The home feed as the cache can build it — the server's own shelves from
@@ -199,12 +196,15 @@ object SubsonicRepository {
             suspend fun albums(type: String, size: Int): List<SubsonicAlbum> =
                 runCatching { subsonic.albums(type = type, size = size) }.getOrDefault(emptyList())
 
-            val newest = async { albums("newest", 14) }
+            // This one is allowed to fail, and the page with it: with every
+            // read answering a failure as "nothing", an unreachable server
+            // built an empty home and put it over the cache's full one.
+            val newest = async { subsonic.albums(type = "newest", size = 14) }
             val recent = async { albums("recent", 14) }
             val frequent = async { albums("frequent", 10) }
             val random = async { albums("random", 10) }
-            val playlists = async { runCatching { subsonic.playlists() }.getOrDefault(emptyList()) }
-            val starred = async { runCatching { subsonic.starred() }.getOrDefault(emptyList()) }
+            val playlists = async { listedPlaylists(subsonic) }
+            val starred = async { runCatching { subsonic.starred() }.getOrElse { SubsonicLibraryCache.cachedStarred() } }
             val genres = async { runCatching { subsonic.genres() }.getOrDefault(emptyList()) }
             awaitAll(newest, recent, frequent, random, playlists, starred, genres)
 
@@ -442,7 +442,7 @@ object SubsonicRepository {
                     .ifEmpty { SubsonicLibraryCache.albumsAsListed("newest", 24) }
                 coroutineScope {
                     albums.map { album ->
-                        async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) }
+                        async { songsOfListedAlbum(subsonic, album.id) }
                     }.awaitAll().flatten()
                 }.ifEmpty { cached.shuffled() }
             }
@@ -514,7 +514,7 @@ object SubsonicRepository {
      */
     suspend fun serverPlaylists(): List<UserPlaylist> {
         val subsonic = client() ?: return emptyList()
-        return userPlaylists(runCatching { subsonic.playlists() }.getOrDefault(emptyList()), subsonic)
+        return userPlaylists(listedPlaylists(subsonic), subsonic)
     }
 
     /** The cache's copy of the server's playlists, shaped the same way — the tab's first paint. */
@@ -561,7 +561,10 @@ object SubsonicRepository {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
         return runCatching { subsonic.playlist(playlistId)?.entry.orEmpty() }
-            .getOrDefault(emptyList())
+            .getOrElse {
+                SubsonicLibraryCache.ensureLoaded()
+                SubsonicLibraryCache.songsOfPlaylist(playlistId)
+            }
             .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }
 
@@ -966,11 +969,7 @@ object SubsonicRepository {
      * router can tell which backend to ask without a second field.
      */
     suspend fun detailPage(browseId: String): Result<DetailPage> {
-        val remote = detailPageRemote(browseId).also {
-            // A page worked out on this device says nothing about the server,
-            // so it must not un-grey the rows around it.
-            if (!browseId.startsWith(LOCAL_SMART_PREFIX)) serverOnline.value = it.isSuccess
-        }
+        val remote = detailPageRemote(browseId)
         if (remote.isSuccess) return remote
         // Offline, or the page failed: the cache answers for what it holds.
         return detailPageFromCache(browseId)?.let { Result.success(it) } ?: remote
@@ -1002,8 +1001,13 @@ object SubsonicRepository {
             }
             browseId.startsWith(ARTIST_PREFIX) -> {
                 val id = entityOf(browseId) ?: return null
-                val artist = SubsonicLibraryCache.artistById(id) ?: return null
                 val albums = SubsonicLibraryCache.albumsOfArtist(id)
+                // The server's artist list is of album artists; one who only
+                // appears on others' records is still a page a track links to.
+                val artist = SubsonicLibraryCache.artistById(id)
+                    ?: SubsonicLibraryCache.cachedSongs().firstOrNull { it.artistId == id }
+                        ?.let { SubsonicArtist(id = id, name = it.artist.orEmpty(), albumCount = albums.size) }
+                    ?: return null
                 // YouTube's ranking of this artist's songs, as the cache
                 // holds it: the popular ones first, each the server's own
                 // row, then whatever else the library holds. Without it the
@@ -1114,6 +1118,11 @@ object SubsonicRepository {
         )
     }
 
+    /** Writes a live answer through to the cache; a full disk must not cost the page being opened. */
+    private suspend fun keep(store: suspend () -> Unit) {
+        runCatching { store() }.onFailure { TrackLog.w(TAG, "library cache not written: ${it.message}") }
+    }
+
     private suspend fun albumPage(
         subsonic: SubsonicClient,
         key: String,
@@ -1121,6 +1130,8 @@ object SubsonicRepository {
     ): DetailPage {
         val album = subsonic.album(browseId.removePrefix(ALBUM_PREFIX))
             ?: throw NoSuchElementException("album not found")
+        // What was just read is what the page should open on offline.
+        if (album.song.isNotEmpty()) keep { SubsonicLibraryCache.storeSongs(album.id, album.song) }
         return DetailPage(
             browseId = browseId,
             title = album.name,
@@ -1141,6 +1152,7 @@ object SubsonicRepository {
     ): DetailPage {
         val playlist = subsonic.playlist(browseId.removePrefix(PLAYLIST_PREFIX))
             ?: throw NoSuchElementException("playlist not found")
+        keep { SubsonicLibraryCache.storePlaylistSongs(playlist.id, playlist.entry) }
         // The server evaluates a smart playlist's rules on the way to this
         // answer — the list is whatever its rules hold right now. Its line
         // under the title names what it is rather than counting: the header
@@ -1614,7 +1626,7 @@ object SubsonicRepository {
         query: String,
         filter: SearchFilter = SearchFilter.ALL,
     ): Result<List<SearchResult>> {
-        val remote = searchRemote(query, filter).also { serverOnline.value = it.isSuccess }
+        val remote = searchRemote(query, filter)
         if (remote.isSuccess) return remote
         // Offline: the cache answers what it holds, nothing more.
         SubsonicLibraryCache.ensureLoaded()
@@ -1681,18 +1693,17 @@ object SubsonicRepository {
 
         val results = coroutineScope {
             val found = async {
-                runCatching {
-                    subsonic.search(
-                        query,
-                        songCount = if (songs) SEARCH_SONGS else 0,
-                        artistCount = if (artists) SEARCH_ARTISTS else 0,
-                        albumCount = if (albums) SEARCH_ALBUMS else 0,
-                    )
-                }.getOrNull()
+                // Allowed to fail: that is what sends [search] to the cache.
+                subsonic.search(
+                    query,
+                    songCount = if (songs) SEARCH_SONGS else 0,
+                    artistCount = if (artists) SEARCH_ARTISTS else 0,
+                    albumCount = if (albums) SEARCH_ALBUMS else 0,
+                )
             }
             val lists = async {
                 if (!playlists) emptyList()
-                else runCatching { subsonic.playlists() }.getOrDefault(emptyList())
+                else listedPlaylists(subsonic)
                     .filter { it.name.contains(query, ignoreCase = true) }
             }
             awaitAll(found, lists)
@@ -1734,9 +1745,9 @@ object SubsonicRepository {
             )
         }
         buildList {
-            if (songs) page?.song?.forEach { add(track(it)) }
-            if (artists) page?.artist?.forEach { add(artist(it)) }
-            if (albums) page?.album?.forEach { add(album(it)) }
+            if (songs) page.song.forEach { add(track(it)) }
+            if (artists) page.artist.forEach { add(artist(it)) }
+            if (albums) page.album.forEach { add(album(it)) }
             results.second.forEach { add(playlist(it)) }
         }
     }
@@ -1755,7 +1766,14 @@ object SubsonicRepository {
      */
     suspend fun moodsAndGenres(): Result<List<MoodGenreSection>> = runCatching {
         val subsonic = client() ?: return@runCatching emptyList()
-        val genres = subsonic.genres().sortedByDescending { it.songCount }
+        val genres = runCatching { subsonic.genres() }
+            .getOrElse {
+                SubsonicLibraryCache.ensureLoaded()
+                SubsonicLibraryCache.ensureSongsLoaded()
+                val counts = SubsonicLibraryCache.cachedSongs().groupingBy { it.genre.orEmpty() }.eachCount()
+                SubsonicLibraryCache.cachedGenres().map { SubsonicGenre(value = it, songCount = counts[it] ?: 0) }
+            }
+            .sortedByDescending { it.songCount }
         listOf(
             MoodGenreSection(
                 title = "Genres",
@@ -1779,7 +1797,11 @@ object SubsonicRepository {
         // and the day's window turn it daily while keeping it steady within
         // the day, the way the mood mixes turn.
         val page = 50
-        val pool = subsonic.songsByGenre(genre, count = page * 3)
+        val pool = runCatching { subsonic.songsByGenre(genre, count = page * 3) }
+            .getOrElse {
+                SubsonicLibraryCache.ensureSongsLoaded()
+                SubsonicLibraryCache.songsByGenre(genre, page * 3)
+            }
         val window = (pool.size - page).coerceAtLeast(0)
         val off = if (window == 0) 0 else (LocalDate.now().toEpochDay() % (window + 1)).toInt()
         pool.drop(off).take(page).map { row -> SubsonicSongs.songOf(row, key, subsonic) }
@@ -1794,7 +1816,6 @@ object SubsonicRepository {
      */
     suspend fun library(): Result<LibraryPage> {
         val remote = libraryRemote().also { result ->
-            serverOnline.value = result.isSuccess
             // A silent failure here used to look like "the server has no
             // playlists" — the page fell back to its offline copy without a
             // word. Name it.
@@ -1848,6 +1869,24 @@ object SubsonicRepository {
                 )
             }
 
+    /** Every artist of the library — the remote and cached pages alike. */
+    private fun artistsShelf(artists: List<SubsonicArtist>, subsonic: SubsonicClient): HomeShelf? =
+        artists.takeIf { it.isNotEmpty() }?.let { rows ->
+            HomeShelf(
+                title = "Artists",
+                items = rows.map { artist ->
+                    ShelfItem(
+                        title = artist.name,
+                        subtitle = "${artist.albumCount} albums",
+                        thumbnailUrl = artist.artistImageUrl
+                            ?: artist.coverArt?.let { subsonic.coverArtUrl(it) },
+                        videoId = null,
+                        browseId = artistBrowseId(artist.id),
+                    )
+                },
+            )
+        }
+
     suspend fun libraryCached(): LibraryPage? {
         SubsonicLibraryCache.ensureLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
@@ -1872,6 +1911,9 @@ object SubsonicRepository {
             },
             favoriteAlbumsShelf(SubsonicLibraryCache.cachedStarredAlbums(), subsonic),
             favoritePlaylistsShelf(subsonic, SubsonicLibraryCache.cachedPlaylists()),
+            // The way into everything that is neither starred nor in a
+            // playlist — the page offline is no use without it.
+            artistsShelf(SubsonicLibraryCache.cachedArtists(), subsonic),
         )
         return LibraryPage(
             likedSongs = SubsonicLibraryCache.cachedStarred()
@@ -1886,11 +1928,18 @@ object SubsonicRepository {
             ?: return@runCatching LibraryPage(emptyList(), emptyList(), emptyList())
         val key = serverKey(subsonic)
         coroutineScope {
-            val playlists = async<List<SubsonicPlaylist>> { runCatching { subsonic.playlists() }.getOrDefault(emptyList()) }
-            val starred = async<List<SubsonicSong>> { runCatching { subsonic.starred() }.getOrDefault(emptyList()) }
-            val starredAlbums = async<List<SubsonicAlbum>> { runCatching { subsonic.starredAlbums() }.getOrDefault(emptyList()) }
-            val starredArtists = async<List<SubsonicArtist>> { runCatching { subsonic.starredArtists() }.getOrDefault(emptyList()) }
-            val artists = async<List<SubsonicArtistIndex>> { runCatching { subsonic.artists() }.getOrDefault(emptyList()) }
+            // These are allowed to fail, and the page with them. They are
+            // stored below, and a failure read as an empty list was written
+            // over the real one: opening the Library without the server
+            // erased every star the device knew of.
+            val playlists = async<List<SubsonicPlaylist>> { subsonic.playlists() }
+            val starred = async<List<SubsonicSong>> { subsonic.starred() }
+            val starredAlbums = async<List<SubsonicAlbum>> { subsonic.starredAlbums() }
+            val starredArtists = async<List<SubsonicArtist>> { subsonic.starredArtists() }
+            val artists = async<List<SubsonicArtist>> {
+                runCatching { subsonic.artists().flatMap { it.artist } }
+                    .getOrElse { SubsonicLibraryCache.cachedArtists() }
+            }
             awaitAll(playlists, starred, starredAlbums, starredArtists, artists)
             // The starred lists the server just answered go to the cache too,
             // not only onto this page — the artist page's heart and the
@@ -1900,6 +1949,7 @@ object SubsonicRepository {
             runCatching { SubsonicLibraryCache.storeStarred(starred.await()) }
             runCatching { SubsonicLibraryCache.storeStarredArtists(starredArtists.await()) }
             runCatching { SubsonicLibraryCache.storeStarredAlbums(starredAlbums.await()) }
+            runCatching { SubsonicLibraryCache.storePlaylists(playlists.await()) }
             TrackLog.d(
                 TAG,
                 "library page: playlists=${playlists.await().size} starred=${starred.await().size} " +
@@ -1929,27 +1979,8 @@ object SubsonicRepository {
                     }
                 favoriteAlbumsShelf(starredAlbums.await(), subsonic)?.let(::add)
                 favoritePlaylistsShelf(subsonic, playlists.await())?.let(::add)
-                artists.await()
-                    .flatMap { index -> index.artist }
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { artistList ->
-                        add(
-                            HomeShelf(
-                                title = "Artists",
-                                items = artistList.map { artist ->
-                                    ShelfItem(
-                                        title = artist.name,
-                                        subtitle = "${artist.albumCount} albums",
-                                        thumbnailUrl = artist.artistImageUrl
-                                            ?: artist.coverArt?.let { subsonic.coverArtUrl(it) },
-                                        videoId = null,
-                                        browseId = artistBrowseId(artist.id),
-                                    )
-                                },
-                            ),
-                        )
-                    }
-                }
+                artistsShelf(artists.await(), subsonic)?.let(::add)
+            }
             LibraryPage(
                 likedSongs = starred.await().map { row ->
                     SubsonicSongs.songOf(row, key, subsonic)
@@ -2199,6 +2230,9 @@ object SubsonicRepository {
                 }
             }
         }
+        // Built without the server it has no moods and the cache's genres: the
+        // page as last built says more, and must not be replaced by this one.
+        if (!serverOnline.value) return exploreCached()?.let { Result.success(it) } ?: rows
         val page = rows.getOrDefault(emptyList())
         // Today's page, kept for the tab to open from next time.
         if (page.isNotEmpty()) {
@@ -2380,7 +2414,7 @@ object SubsonicRepository {
      * for anything that isn't a mix or when the server can't be reached.
      */
     suspend fun mixSongs(browseId: String): List<Song> {
-        val (_, spec) = SubsonicSongs.mixOf(browseId) ?: return emptyList()
+        val (label, spec) = SubsonicSongs.mixOf(browseId) ?: return emptyList()
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
         // The answer this spec gave today stands in for the read: within a
@@ -2395,8 +2429,20 @@ object SubsonicRepository {
         val songs = runCatching { mixSongs(spec, subsonic, key) }
             .onFailure { TrackLog.w(TAG, "mix $spec failed", it) }
             .getOrDefault(emptyList())
-        if (songs.isNotEmpty()) storeMixAnswer(spec, songs, subsonic)
-        return songs
+        if (songs.isNotEmpty()) {
+            // Only a live answer is the day's: the cache's stand-in would
+            // otherwise hold the mix until midnight with the server back.
+            if (serverOnline.value) storeMixAnswer(spec, songs, subsonic)
+            return songs
+        }
+        // Nothing could answer it now. The last answer it had, or for a mood
+        // that was never opened, the genre that stands in for it.
+        val rows = SubsonicLibraryCache.latestMixAnswer(spec)?.songs
+            ?: genreForMood(label.substringBefore(" Supermix").substringBefore(" Mix"))
+                ?.takeIf { spec.startsWith("clap:") }
+                ?.let { SubsonicLibraryCache.songsByGenre(it, MIX_ROWS) }
+            ?: emptyList()
+        return rows.map { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }
 
     /**
@@ -2428,7 +2474,7 @@ object SubsonicRepository {
             // parallel, since a mix is asked for as a queue to play now.
             suspend fun muse(block: suspend AudioMuseClient.() -> List<AudioMuseTrack>): List<Song> {
                 val client = audiomuse() ?: return emptyList()
-                val tracks = client.block()
+                val tracks = runCatching { client.block() }.getOrDefault(emptyList())
                 val songs = tracks
                     .map { track -> async { runCatching { track.rowAsSong(subsonic, key) }.getOrNull() } }
                     .awaitAll()
@@ -2507,16 +2553,17 @@ object SubsonicRepository {
                 spec.startsWith("artists:") -> {
                     val ids = spec.removePrefix("artists:").split(',').filter { it.isNotBlank() }
                     when {
-                        ids.isEmpty() -> runCatching { subsonic.starred().map(row) }.getOrDefault(emptyList())
-                        // No AudioMuse: the artists' own most played stand in,
-                        // as the cache holds them.
-                        audiomuse() == null -> SubsonicLibraryCache.cachedSongs()
-                            .filter { it.artistId in ids }
-                            .sortedByDescending { it.playCount ?: 0L }
-                            .shuffled()
-                            .take(MIX_ROWS)
-                            .map(row)
-                        else -> muse { alchemy(addArtistIds = ids, n = MIX_ROWS) }
+                        ids.isEmpty() -> starredListed(subsonic).map(row)
+                        // No AudioMuse, or none that answers: the artists'
+                        // own most played stand in, as the cache holds them.
+                        else -> muse { alchemy(addArtistIds = ids, n = MIX_ROWS) }.ifEmpty {
+                            SubsonicLibraryCache.cachedSongs()
+                                .filter { it.artistId in ids }
+                                .sortedByDescending { it.playCount ?: 0L }
+                                .shuffled()
+                                .take(MIX_ROWS)
+                                .map(row)
+                        }
                     }
                 }
 
@@ -2552,7 +2599,7 @@ object SubsonicRepository {
                         .getOrDefault(emptyList())
                         .ifEmpty { SubsonicLibraryCache.albumsAsListed(type, ALBUMS_PER_MIX) }
                     albums.map { album ->
-                        async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) }
+                        async { songsOfListedAlbum(subsonic, album.id) }
                     }.awaitAll().flatten().map(row).take(MIX_ROWS)
                 }
 
@@ -2562,7 +2609,7 @@ object SubsonicRepository {
                         .getOrDefault(emptyList())
                         .ifEmpty { SubsonicLibraryCache.albumsByYear(from, to, ALBUMS_PER_MIX) }
                     albums.map { album ->
-                        async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) }
+                        async { songsOfListedAlbum(subsonic, album.id) }
                     }.awaitAll().flatten().map(row).take(MIX_ROWS)
                 }
 
@@ -2597,7 +2644,28 @@ object SubsonicRepository {
     private suspend fun listedAlbums(subsonic: SubsonicClient, type: String, size: Int): List<SubsonicAlbum> =
         runCatching { subsonic.albums(type = type, size = size) }
             .getOrDefault(emptyList())
-            .ifEmpty { SubsonicLibraryCache.albumsAsListed(type, size) }
+            .ifEmpty {
+                SubsonicLibraryCache.ensureLoaded()
+                SubsonicLibraryCache.albumsAsListed(type, size)
+            }
+
+    /** One album's tracks, or the cache's copy when the server doesn't answer. */
+    private suspend fun songsOfListedAlbum(subsonic: SubsonicClient, albumId: String): List<SubsonicSong> =
+        runCatching { subsonic.album(albumId)?.song.orEmpty() }.getOrDefault(emptyList())
+            .ifEmpty {
+                SubsonicLibraryCache.ensureSongsLoaded()
+                SubsonicLibraryCache.songsOfAlbum(albumId)
+            }
+
+    /**
+     * The server's playlists, or the cache's copy when it can't be asked. An
+     * empty answer stands: having no playlists is a thing a server can say.
+     */
+    private suspend fun listedPlaylists(subsonic: SubsonicClient): List<SubsonicPlaylist> =
+        runCatching { subsonic.playlists() }.getOrElse {
+            SubsonicLibraryCache.ensureLoaded()
+            SubsonicLibraryCache.cachedPlaylists()
+        }
 
     private suspend fun starredListed(subsonic: SubsonicClient): List<SubsonicSong> =
         runCatching { subsonic.starred() }.getOrDefault(emptyList())
@@ -2678,6 +2746,8 @@ object SubsonicRepository {
                 }
             }
         }.getOrDefault(emptyList())
+        // As with Explore: the last page built with the server stands.
+        if (!serverOnline.value) return mixesCached() ?: rows
         // The page as built today, for the tab to open from next time —
         // the snapshot that keeps a rebuilt tab off the skeleton.
         if (rows.isNotEmpty()) {
@@ -2868,7 +2938,7 @@ object SubsonicRepository {
                 )
                 // Kept for the next open: the shelf reads it before the server
                 // is asked, whatever rotation named it.
-                SubsonicLibraryCache.storeTopPicks(dealt)
+                if (serverOnline.value) SubsonicLibraryCache.storeTopPicks(dealt)
                 dealt
             }
         }.getOrDefault(emptyList())
@@ -3099,7 +3169,7 @@ object SubsonicRepository {
         val (source, trackId) = sourceOf(videoId) ?: return null
         val subsonic = source.client() ?: return null
         return runCatching {
-            val row = subsonic.call("getSong.view", listOf("id" to trackId)).song ?: return@runCatching null
+            val row = rowOf(subsonic, trackId) ?: return@runCatching null
             SongFacts(
                 album = row.album,
                 playCount = row.playCount ?: 0L,
@@ -3145,11 +3215,18 @@ object SubsonicRepository {
         val (source, trackId) = sourceOf(videoId) ?: return null
         val subsonic = source.client() ?: return null
         return runCatching {
-            val row = subsonic.call("getSong.view", listOf("id" to trackId)).song
-                ?: return@runCatching null
+            val row = rowOf(subsonic, trackId) ?: return@runCatching null
             SubsonicSongs.songOf(row, source.config.id, subsonic)
         }.getOrNull()
     }
+
+    /** One track as the server has it now, or as last synced when it can't be asked. */
+    private suspend fun rowOf(subsonic: SubsonicClient, trackId: String): SubsonicSong? =
+        runCatching { subsonic.call("getSong.view", listOf("id" to trackId)).song }.getOrNull()
+            ?: run {
+                SubsonicLibraryCache.ensureSongsLoaded()
+                SubsonicLibraryCache.songById(trackId)
+            }
 
     /** What the library knows about one of its tracks, for Song Info. */
     data class SongFacts(
@@ -3186,7 +3263,7 @@ object SubsonicRepository {
         subsonic: SubsonicClient,
         key: String,
     ): Song? = runCatching {
-        subsonic.call("getSong.view", listOf("id" to itemId)).song
+        rowOf(subsonic, itemId)
             ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }.getOrNull()
 

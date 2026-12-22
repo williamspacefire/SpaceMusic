@@ -719,13 +719,18 @@ fun Song.toMediaItem(): MediaItem {
     // [MediaItem.toSong], so an item waiting in the live queue can carry a URI
     // that has become stale since it was created. Checking only the lookup
     // leaves that path unguarded.
-    // "Always prefer the server version" streams a library track even when
-    // this device holds a download of it — the device files this row might
-    // otherwise name are untouched by that: only the server's own download
-    // is set aside, because the server's version is what the toggle promises.
-    val preferServer = sourceTrack != null && AppSettings.preferServerAudio.value
-    val offlineUri = localUri?.takeUnless(Downloads::isMissingLocalFile)
-        ?: Downloads.verifiedSavedUri(videoId)?.takeUnless { preferServer }
+    // "Prefer the server version", always or on Wi-Fi, streams a library track
+    // even when this device holds a download of it — the device files this row
+    // might otherwise name are untouched by that: only the server's own
+    // download is set aside, whichever page named it, because the server's
+    // version is what the toggle promises. Off that network, or with no server
+    // to ask, the item still plays the download: see [AudioCache.playbackFactory].
+    val saved = Downloads.verifiedSavedUri(videoId)
+    val preferServer = AudioCache.isLibraryTrack(videoId) && !AudioCache.preferCacheFirst()
+    val offlineUri = localUri
+        ?.takeUnless(Downloads::isMissingLocalFile)
+        ?.takeUnless { preferServer && it == saved }
+        ?: saved?.takeUnless { preferServer }
     val uriString = offlineUri ?: when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId
         // Title, artist and runtime ride along in the URI because they are what

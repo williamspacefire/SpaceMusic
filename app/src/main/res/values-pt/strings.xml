@@ -1736,4 +1736,9 @@
     <string name="smart_no_matches">Nenhum resultado</string>
     <string name="smart_type_value">Digite um valor</string>
     <string name="smart_apply">Aplicar</string>
+    <string name="simultaneous_downloads">Downloads simultâneos</string>
+    <string name="simultaneous_downloads_subtitle">Quantas músicas são baixadas ao mesmo tempo. Qualidades convertidas param em %1$d, para poupar o servidor.</string>
+    <string name="retry_failed">Repetir as que falharam</string>
+    <string name="clear_finished">Limpar concluídos</string>
+    <string name="download_first">Baixar primeiro</string>
 </resources>

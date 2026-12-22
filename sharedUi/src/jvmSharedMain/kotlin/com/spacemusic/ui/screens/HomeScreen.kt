@@ -1,5 +1,6 @@
 package com.spacemusic.ui.screens
 
+import com.spacemusic.ui.components.DownloadedBadge
 import com.spacemusic.ui.components.trackArtSize
 import com.spacemusic.ui.components.contextClick
 import com.spacemusic.ui.AppUi
@@ -335,6 +336,7 @@ private fun RecentTrackRow(
         isCurrent = isCurrent,
         isPlaying = isPlaying,
         isVideo = item.isVideo,
+        videoId = item.videoId,
     )
 }
 
@@ -354,6 +356,8 @@ fun CompactTrackRow(
     isPlaying: Boolean = false,
     /** A music video: its thumbnail at 16:9 rather than squared off. */
     isVideo: Boolean = false,
+    /** The track, for the mark that says where its download stands. */
+    videoId: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -393,6 +397,7 @@ fun CompactTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        if (videoId != null) DownloadedBadge(videoId, MaterialTheme.colorScheme.primary)
         if (onLongPress != null) {
             RowMoreButton(onClick = onLongPress)
         }

@@ -1,6 +1,7 @@
 package com.spacemusic.data.sources
 
 import android.net.Uri
+import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
@@ -156,6 +157,7 @@ object SourceResolver {
             target = targetIn(uri),
             pickedMix = uri.getQueryParameter(MIX_PARAM),
             renditionKbps = uri.getQueryParameter(RENDITION_PARAM)?.toIntOrNull()?.takeIf { it > 0 },
+            offsetSec = offsetOf(uri),
             // A rendition the URI names outranks whatever the caller holds.
             heldQuality = uri.getQueryParameter(RENDITION_QUALITY_PARAM)
                 ?.let { AudioQuality.entries.firstOrNull { quality -> quality.name == it } }
@@ -188,7 +190,7 @@ object SourceResolver {
     fun withRendition(uri: Uri, quality: AudioQuality): Uri {
         val builder = uri.buildUpon().clearQuery()
         uri.queryParameterNames
-            .filterNot { it == RENDITION_PARAM || it == RENDITION_QUALITY_PARAM }
+            .filterNot { it == RENDITION_PARAM || it == RENDITION_QUALITY_PARAM || it == OFFSET_PARAM }
             .forEach { name -> uri.getQueryParameters(name).forEach { builder.appendQueryParameter(name, it) } }
         return when (quality) {
             AudioQuality.LOSSLESS ->
@@ -196,6 +198,23 @@ object SourceResolver {
             else -> builder.appendQueryParameter(RENDITION_PARAM, libraryKbps(quality).toString()).build()
         }
     }
+
+    /** [uri] as it was queued: no rendition named, and no offset. */
+    fun withoutRendition(uri: Uri): Uri {
+        val builder = uri.buildUpon().clearQuery()
+        uri.queryParameterNames
+            .filterNot { it == RENDITION_PARAM || it == RENDITION_QUALITY_PARAM || it == OFFSET_PARAM }
+            .forEach { name -> uri.getQueryParameters(name).forEach { builder.appendQueryParameter(name, it) } }
+        return builder.build()
+    }
+
+    /** [uri], its stream beginning [seconds] into the track. */
+    fun withOffset(uri: Uri, seconds: Long): Uri =
+        uri.buildUpon().appendQueryParameter(OFFSET_PARAM, seconds.toString()).build()
+
+    /** The second of the track [uri]'s stream begins at, or null for one that begins at its start. */
+    fun offsetOf(uri: Uri): Long? =
+        if (uri.authority != "source") null else uri.getQueryParameter(OFFSET_PARAM)?.toLongOrNull()?.takeIf { it > 0 }
 
     private fun libraryKbps(quality: AudioQuality): Int = when (quality) {
         AudioQuality.HIGH -> LIBRARY_HIGH_KBPS
@@ -247,6 +266,9 @@ object SourceResolver {
     /** `&rq=` on a playback URI: the rendition by name — see [RENDITION_PARAM]. */
     const val RENDITION_QUALITY_PARAM = "rq"
 
+    /** `&o=` on a playback URI: the second of the track its stream begins at — see `TranscodeOffset`. */
+    const val OFFSET_PARAM = "o"
+
     /** Whether [uri] is an addon row played as itself — see [MIX_PARAM]. */
     fun isPickedAddonRow(uri: Uri): Boolean =
         uri.authority == "source" && uri.getQueryParameter(MIX_PARAM) != null
@@ -279,6 +301,12 @@ object SourceResolver {
         return attempt(source) {
             if (source is AddonSource) {
                 source.stream(trackId, request, stereoOnly = mixOf(sourceQuality) == MIX_STEREO)
+            } else if (source is SubsonicSource) {
+                source.stream(
+                    trackId,
+                    forDownloadFrom(source.kind, request),
+                    known = SubsonicLibraryCache.songById(trackId),
+                )
             } else {
                 source.stream(trackId, forDownloadFrom(source.kind, request))
             }
@@ -314,6 +342,7 @@ object SourceResolver {
         pickedMix: String? = null,
         renditionKbps: Int? = null,
         heldQuality: AudioQuality? = null,
+        offsetSec: Long? = null,
     ): SourceStream? {
         val request = renditionKbps?.let { StreamRequest.Capped(it) } ?: requestForNow()
         val active = SourceRegistry.activeForPlayback()
@@ -342,7 +371,15 @@ object SourceResolver {
                 ?: heldQuality?.let { requestForLibrary(it) }
                 ?: requestForLibrary(AppSettings.effectiveAudioQuality)
             return attempt(pinned) {
-                pinned.stream(trackId, request)
+                // A rendition the URI names is one a network change is
+                // waiting on. The library already knows the row, and asking
+                // the server for it first is a round trip before the audio.
+                val known = if (downgraded != null) SubsonicLibraryCache.songById(trackId) else null
+                if (pinned is SubsonicSource && (known != null || offsetSec != null)) {
+                    pinned.stream(trackId, request, known, offsetSec)
+                } else {
+                    pinned.stream(trackId, request)
+                }
             }?.let { it.copy(sourceConfigId = pinned.configId) }
         }
 

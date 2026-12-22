@@ -2,6 +2,7 @@ package com.spacemusic.data.subsonic
 
 import android.content.Context
 import com.spacemusic.data.TrackLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -17,7 +18,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.io.IOException
 
 /**
  * Fills [SubsonicLibraryCache] from the server, in the background.
@@ -27,13 +27,16 @@ import java.io.IOException
  * and refreshed on the listener's schedule, so the app opens on its own
  * library and browsing never waits on the network. The walk is sequential
  * enough to be gentle (three album reads at a time) and incremental (an
- * album whose track count is unchanged is not re-read), and it never blocks
+ * album whose row is unchanged and whose tracks are all held is not re-read),
+ * and it never blocks
  * the screens: they serve the cache, and when this finishes they gain
  * whatever changed.
  *
  * Runs are deduplicated — [start] while one is running joins nothing and
- * starts nothing — and every run ends with a timestamp the settings sheet
- * and the auto-scheduler read.
+ * starts nothing — and every complete run ends with a timestamp the settings
+ * sheet and the auto-scheduler read. A run the server left halfway is not
+ * complete: what it read is kept, nothing it could not read is erased, and it
+ * is due again as soon as the server is back.
  */
 object SubsonicSync {
 
@@ -52,11 +55,22 @@ object SubsonicSync {
     val state: StateFlow<State> = _state.asStateFlow()
 
     @Volatile private var running: Job? = null
+    @Volatile private var extras: Job? = null
+
+    @Volatile private var periodicity: () -> Int? = { null }
 
     /** Starts a sync unless one is running. Never blocks; answers immediately. */
     fun start(context: Context) {
         if (running?.isActive == true) return
+        // Asked for, so the server is asked — even one that just failed.
+        ServerReach.reset()
         running = scope.launch { runCatching { sync(context) } }
+    }
+
+    /** [start], when the listener's periodicity says a sync is owed. */
+    fun startIfDue(context: Context) {
+        val hours = periodicity()
+        if (hours != null && due(hours)) start(context)
     }
 
     /**
@@ -64,13 +78,11 @@ object SubsonicSync {
      * hour while the process is alive. [periodicityHours] null means off.
      */
     fun startAuto(context: Context, periodicityHours: () -> Int?) {
+        periodicity = periodicityHours
         scope.launch {
-            val hours = periodicityHours()
-            if (hours != null && due(hours)) start(context)
             while (true) {
+                startIfDue(context)
                 delay(60 * 60 * 1000L)
-                val next = periodicityHours()
-                if (next != null && due(next)) start(context)
             }
         }
     }
@@ -84,144 +96,201 @@ object SubsonicSync {
      * stopped next time.
      */
     suspend fun sync(context: Context): State = withContext(Dispatchers.IO) {
-        SubsonicLibraryCache.init(context)
-        SubsonicLibraryCache.ensureLoaded()
         val subsonic = SubsonicRepository.client()
-        val serverKey = SubsonicRepository.activeSource()?.config?.id.orEmpty()
         if (subsonic == null) {
             State.Failed("No Subsonic server configured", System.currentTimeMillis()).also { _state.value = it }
         } else {
-            _state.value = State.Running("Library", 0, 0)
-            try {
-                val startedAt = System.currentTimeMillis()
-
-                val (artists, genres) = coroutineScope {
-                    val a = async { runCatching { subsonic.artists() }.getOrElse { it -> throw it }.flatMap { it.artist } }
-                    val g = async { runCatching { subsonic.genres() }.getOrDefault(emptyList()) }
-                    a.await() to g.await().map { it.value }
-                }
-                SubsonicLibraryCache.storeArtists(artists)
-                SubsonicLibraryCache.storeGenres(genres)
-
-                _state.value = State.Running("Albums", 0, 0)
-                val previousCounts = SubsonicLibraryCache.cachedAlbums()
-                    .associate { it.id to it.songCount }
-                val albums = buildList {
-                    var offset = 0
-                    while (true) {
-                        val page = runCatching { subsonic.albums(type = "alphabeticalByName", size = 500, offset = offset) }
-                            .getOrElse { error -> throw error }
-                        if (page.isEmpty()) break
-                        addAll(page)
-                        offset += page.size
-                        _state.value = State.Running("Albums", offset, offset + 500)
-                        if (page.size < 500) break
+            fill(subsonic).also { result ->
+                // After the library is whole and stamped, and in a job of
+                // their own: neither is worth holding a playlist, a first
+                // launch or the next sync for.
+                if (result is State.Succeeded && extras?.isActive != true) {
+                    extras = scope.launch {
+                        runCatching { SubsonicCovers.fill(subsonic) }
+                            .onFailure { TrackLog.d(TAG, "covers not kept: ${it.message}") }
+                        refreshRankings(subsonic)
                     }
                 }
-                SubsonicLibraryCache.storeAlbums(albums)
-
-                // One read per album, three at a time, skipping albums whose
-                // stored track count matches — the only cheap signal the list
-                // gives that its songs are unchanged.
-                var done = 0
-                val semaphore = Semaphore(3)
-                coroutineScope {
-                    albums.map { album ->
-                        async {
-                            semaphore.withPermit {
-                                // Unchanged is judged against what the last
-                                // sync stored — not against the fresh list,
-                                // which of course agrees with itself — and
-                                // only when the album's tracks are actually
-                                // held: metadata without them is not a sync.
-                                val storedCount = previousCounts[album.id]
-                                val holdsTracks = SubsonicLibraryCache.songsOfAlbum(album.id).isNotEmpty()
-                                if (!holdsTracks || storedCount != album.songCount) {
-                                    runCatching {
-                                        subsonic.album(album.id)?.song?.let { rows ->
-                                            SubsonicLibraryCache.storeSongs(album.id, rows)
-                                        }
-                                    }.onFailure { TrackLog.d(TAG, "album ${album.name} skipped: ${it.message}") }
-                                }
-                                done++
-                                _state.value = State.Running("Tracks", done, albums.size)
-                            }
-                        }
-                    }.awaitAll()
-                }
-
-                // The songs just stored consolidate into one file, so the next
-                // launch parses the library once rather than per album.
-                SubsonicLibraryCache.writeSongsSnapshot()
-
-                // The popularity rankings an artist page opens on: refreshed
-                // for a bounded batch each sync — the artists with no ranking
-                // yet first, then the stalest — so the library fills ahead of
-                // the listener reaching any given page instead of every page
-                // opening on a fetch.
-                SubsonicLibraryCache.ensureLoaded()
-                val ranked = SubsonicLibraryCache.cachedAlbums()
-                    .filter { it.artistId != null && it.artist.isNotBlank() }
-                    .associate { it.artistId.orEmpty() to it.artist }
-                val now = System.currentTimeMillis()
-                val candidates = ranked.entries
-                    .map { (id, name) ->
-                        val age = SubsonicLibraryCache.ytArtistOf(id)?.fetchedAt ?: 0L
-                        Triple(id, name, age)
-                    }
-                    .sortedBy { it.third }
-                    .take(RANKINGS_PER_SYNC)
-                if (candidates.isNotEmpty()) {
-                    _state.value = State.Running("Rankings", 0, candidates.size)
-                    var done = 0
-                    for ((id, name, _) in candidates) {
-                        runCatching {
-                            SubsonicRepository.artistMetadata(
-                                SubsonicArtist(id = id, name = name),
-                                subsonic,
-                                serverKey,
-                            )
-                        }
-                        done++
-                        _state.value = State.Running("Rankings", done, candidates.size)
-                        kotlinx.coroutines.delay(RANKING_PACE_MS)
-                    }
-                }
-
-                runCatching { subsonic.starred() }.getOrNull()?.let { SubsonicLibraryCache.storeStarred(it) }
-                // The starred artists ride along — the Library page's Favorite
-                // artists shelf, which the offline page would otherwise drop.
-                runCatching { subsonic.starredArtists() }.getOrNull()
-                    ?.let { SubsonicLibraryCache.storeStarredArtists(it) }
-                runCatching { subsonic.starredAlbums() }.getOrNull()
-                    ?.let { SubsonicLibraryCache.storeStarredAlbums(it) }
-                val lists = runCatching { subsonic.playlists() }.getOrNull().orEmpty()
-                SubsonicLibraryCache.storePlaylists(lists)
-                _state.value = State.Running("Playlists", 0, lists.size)
-                var listed = 0
-                coroutineScope {
-                    lists.map { list ->
-                        async {
-                            semaphore.withPermit {
-                                runCatching { subsonic.playlist(list.id)?.entry?.let { SubsonicLibraryCache.storePlaylistSongs(list.id, it) } }
-                                listed++
-                                _state.value = State.Running("Playlists", listed, lists.size)
-                            }
-                        }
-                    }.awaitAll()
-                }
-
-                SubsonicLibraryCache.markSynced(startedAt)
-                State.Succeeded(
-                    startedAt,
-                    SubsonicLibraryCache.cachedSongs().size,
-                    albums.size,
-                ).also { _state.value = it }
-            } catch (failure: IOException) {
-                State.Failed(failure.message ?: "unreachable", System.currentTimeMillis()).also { _state.value = it }
-            } catch (failure: Exception) {
-                State.Failed(failure.message ?: "failed", System.currentTimeMillis()).also { _state.value = it }
             }
+        }
+    }
+
+    /** Reads the library off [subsonic] into the cache. */
+    internal suspend fun fill(subsonic: SubsonicClient): State {
+        _state.value = State.Running("Library", 0, 0)
+        val result = try {
+            walk(subsonic)
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            TrackLog.w(TAG, "library sync stopped: ${failure.message}")
+            State.Failed(failure.message ?: "unreachable", System.currentTimeMillis())
+        }
+        _state.value = result
+        return result
+    }
+
+    private suspend fun walk(subsonic: SubsonicClient): State {
+        val startedAt = System.currentTimeMillis()
+        // Both halves off the disk before anything is compared with them or
+        // written over them: a sync can start before the launch's own load is
+        // through, and against an empty memory every album looks unread.
+        SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
+
+        val (artists, genres) = coroutineScope {
+            val a = async { subsonic.artists().flatMap { it.artist } }
+            val g = async { runCatching { subsonic.genres() }.getOrNull() }
+            a.await() to g.await()?.map { it.value }
+        }
+
+        _state.value = State.Running("Albums", 0, 0)
+        val previous = SubsonicLibraryCache.cachedAlbums().associateBy { it.id }
+        val albums = buildList {
+            var offset = 0
+            while (true) {
+                val page = subsonic.albums(type = "alphabeticalByName", size = 500, offset = offset)
+                if (page.isEmpty()) break
+                addAll(page)
+                offset += page.size
+                _state.value = State.Running("Albums", offset, offset + 500)
+                if (page.size < 500) break
+            }
+        }.distinctBy { it.id }
+        // A server whose music folder is not mounted, or that is still
+        // scanning a fresh database, answers with nothing at all. That is not
+        // a reason to erase a library the device holds.
+        if (albums.isEmpty() && previous.isNotEmpty()) {
+            return State.Failed("The server answered with an empty library", System.currentTimeMillis())
+        }
+
+        SubsonicLibraryCache.storeArtists(artists)
+        genres?.let { SubsonicLibraryCache.storeGenres(it) }
+        // The first sync has nothing to show until this is written. Later
+        // ones write it when the tracks are in, so no album is listed that
+        // would open empty offline, and a stopped run still knows which rows
+        // had changed.
+        if (previous.isEmpty()) SubsonicLibraryCache.storeAlbums(albums)
+
+        // One read per album, three at a time, skipping the ones whose row is
+        // as it was and whose tracks are all held — judged against the tracks
+        // themselves, since a count stored by a run that never got to them
+        // agrees with the server and proves nothing.
+        fun unread(album: SubsonicAlbum): Boolean {
+            val held = SubsonicLibraryCache.songsOfAlbum(album.id)
+            return held.size != album.songCount || (previous.isNotEmpty() && previous[album.id] != album)
+        }
+        val wanted = albums.filter(::unread)
+        var done = albums.size - wanted.size
+        _state.value = State.Running("Tracks", done, albums.size)
+        val semaphore = Semaphore(3)
+        val counter = Any()
+        suspend fun read(rows: List<SubsonicAlbum>, counting: Boolean): List<SubsonicAlbum> = coroutineScope {
+            rows.map { album ->
+                async {
+                    semaphore.withPermit {
+                        val read = attempt("album ${album.name}") {
+                            subsonic.album(album.id)?.song?.let { SubsonicLibraryCache.storeSongs(album.id, it) }
+                        }
+                        if (counting) synchronized(counter) {
+                            done++
+                            _state.value = State.Running("Tracks", done, albums.size)
+                        }
+                        album.takeUnless { read }
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        var missed = read(wanted, counting = true)
+        // One dropped request in thousands should not cost the album: ask
+        // again for whatever failed. The ping settles whether there is still a
+        // server to ask, and ends its rest if there is.
+        if (missed.isNotEmpty()) {
+            subsonic.ping()
+            missed = read(missed, counting = false)
+            // Gone in the meantime: not complete, and the ping says so.
+            if (missed.isNotEmpty()) subsonic.ping()
+        }
+        // What is still missing is an album this server cannot answer for. Its
+        // old row stays, so the next sync sees a difference and asks again.
+        val unanswered = missed.mapTo(HashSet()) { it.id }
+        if (unanswered.isNotEmpty()) TrackLog.w(TAG, "library sync: ${unanswered.size} albums not answered")
+        SubsonicLibraryCache.storeAlbums(albums.map { if (it.id in unanswered) previous[it.id] ?: it else it })
+        SubsonicLibraryCache.retainAlbums(albums.mapTo(HashSet()) { it.id })
+
+        // The songs just stored consolidate into one file, so the next
+        // launch parses the library once rather than per album.
+        SubsonicLibraryCache.writeSongsSnapshot()
+
+        SubsonicLibraryCache.storeStarred(subsonic.starred())
+        // The starred artists ride along — the Library page's Favorite
+        // artists shelf, which the offline page would otherwise drop.
+        SubsonicLibraryCache.storeStarredArtists(subsonic.starredArtists())
+        SubsonicLibraryCache.storeStarredAlbums(subsonic.starredAlbums())
+
+        val lists = subsonic.playlists()
+        _state.value = State.Running("Playlists", 0, lists.size)
+        var listed = 0
+        val listsRead = coroutineScope {
+            lists.map { list ->
+                async {
+                    semaphore.withPermit {
+                        val read = attempt("playlist ${list.name}") {
+                            subsonic.playlist(list.id)?.entry
+                                ?.let { SubsonicLibraryCache.storePlaylistSongs(list.id, it) }
+                        }
+                        synchronized(counter) {
+                            listed++
+                            _state.value = State.Running("Playlists", listed, lists.size)
+                        }
+                        read
+                    }
+                }
+            }.awaitAll()
+        }
+        if (listsRead.any { !it }) subsonic.ping()
+        SubsonicLibraryCache.storePlaylists(lists)
+        SubsonicLibraryCache.retainPlaylists(lists.mapTo(HashSet()) { it.id })
+
+        SubsonicLibraryCache.markSynced(startedAt)
+        return State.Succeeded(startedAt, SubsonicLibraryCache.cachedSongs().size, albums.size)
+    }
+
+    /** Whether [block] went through; what stopped it is only worth a line. */
+    private suspend fun attempt(what: String, block: suspend () -> Unit): Boolean =
+        try {
+            block()
+            true
+        } catch (failure: CancellationException) {
+            throw failure
+        } catch (failure: Exception) {
+            TrackLog.d(TAG, "$what skipped: ${failure.message}")
+            false
+        }
+
+    /**
+     * The popularity rankings an artist page opens on: refreshed for a bounded
+     * batch each sync — the artists with no ranking yet first, then the
+     * stalest — so the library fills ahead of the listener reaching any given
+     * page instead of every page opening on a fetch.
+     */
+    private suspend fun refreshRankings(subsonic: SubsonicClient) {
+        val serverKey = SubsonicRepository.activeSource()?.config?.id.orEmpty()
+        val ranked = SubsonicLibraryCache.cachedAlbums()
+            .filter { it.artistId != null && it.artist.isNotBlank() }
+            .associate { it.artistId.orEmpty() to it.artist }
+        val candidates = ranked.entries
+            .map { (id, name) ->
+                val age = SubsonicLibraryCache.ytArtistOf(id)?.fetchedAt ?: 0L
+                Triple(id, name, age)
+            }
+            .sortedBy { it.third }
+            .take(RANKINGS_PER_SYNC)
+        for ((id, name, _) in candidates) {
+            runCatching {
+                SubsonicRepository.artistMetadata(SubsonicArtist(id = id, name = name), subsonic, serverKey)
+            }
+            delay(RANKING_PACE_MS)
         }
     }
 

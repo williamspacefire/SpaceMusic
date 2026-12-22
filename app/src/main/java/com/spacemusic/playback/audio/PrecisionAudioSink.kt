@@ -108,6 +108,10 @@ class PrecisionAudioSink(
 
     private var processCounter: Long = 0L
 
+    /** The rate and layout [targetOutputEncoding] was last chosen for. */
+    private var activeOutputRate = 0
+    private var activeOutputChannels = 0
+
     /** Sample rate of the configured format, for timestamping split sub-blocks. */
     private var configuredSampleRate: Int = 0
 
@@ -230,10 +234,22 @@ class PrecisionAudioSink(
                     .setPcmEncoding(C.ENCODING_PCM_16BIT)
                     .build()
 
-                val targetEncoding = resolveTargetEncoding(
-                    preferred = preferredOutputEncodingProvider?.invoke(format),
-                    floatFormat = floatFormat,
-                )
+                // A handover's continuation goes on in the encoding the old
+                // rendition was being written in. A 24-bit file and the 16-bit
+                // transcode that follows it would each be given their own,
+                // and moving between them reopens the output: a gap, in the
+                // one place there must not be one.
+                val targetEncoding = targetOutputEncoding
+                    ?.takeIf {
+                        isPrecisionActive && activeOutputRate == sampleRate &&
+                            activeOutputChannels == channelCount && isContinuation(audioSinkConfig)
+                    }
+                    ?: resolveTargetEncoding(
+                        preferred = preferredOutputEncodingProvider?.invoke(format),
+                        floatFormat = floatFormat,
+                    )
+                activeOutputRate = sampleRate
+                activeOutputChannels = channelCount
 
                 // 4. Configure delegate DefaultAudioSink
                 val delegateFormat = format.buildUpon()
@@ -770,14 +786,17 @@ class PrecisionAudioSink(
      * decoding on a codec of its own is announced here; one on a shared codec is
      * recognised by its clock instead, see [RenditionSeam.follows].
      */
-    private fun speaksForContinuation(config: AudioSink.AudioSinkConfig): Boolean {
-        val held = seamFollowing() ?: return false
+    private fun speaksForContinuation(config: AudioSink.AudioSinkConfig): Boolean =
+        isContinuation(config, seamFollowing()?.flip)
+
+    private fun isContinuation(config: AudioSink.AudioSinkConfig, flip: RenditionHandover? = handover()): Boolean {
+        if (flip == null) return false
         val periodId = config.mediaPeriodId ?: return false
         val timeline = config.timeline
         return try {
             val period = timeline.getPeriodByUid(periodId.periodUid, Timeline.Period())
             val window = timeline.getWindow(period.windowIndex, Timeline.Window())
-            window.mediaItem.localConfiguration?.uri?.toString() == held.flip.newUri.toString()
+            window.mediaItem.localConfiguration?.uri?.toString() == flip.newUri.toString()
         } catch (_: Exception) {
             false
         }

@@ -16,6 +16,11 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.text.Normalizer
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The listener's library, kept on the device.
@@ -101,13 +106,32 @@ object SubsonicLibraryCache {
     private val explorePageFile get() = File(folder, "explore-page.json")
     private val mixAnswersFile get() = File(folder, "mix-answers.json")
     private val songsFolder get() = File(folder, "songs")
+    private val songsSnapshotFile get() = File(folder, "songs.json")
+    private val playlistSongsFolder get() = File(folder, "playlists-songs")
 
     /** When the cache was last filled, in epoch millis — 0 for never. */
     @Volatile var lastSyncAt: Long = 0L
         private set
 
-    fun init(context: Context) {
-        folder = File(context.filesDir, "subsonic-library").apply { mkdirs() }
+    fun init(context: Context) = open(File(context.filesDir, "subsonic-library"))
+
+    /** [init], on any directory, holding nothing until it is loaded — a launch, as far as the cache can tell. */
+    internal fun open(directory: File) {
+        folder = directory.apply { mkdirs() }
+        loaded = false
+        songsLoaded = false
+        artists = emptyList()
+        albums = emptyList()
+        playlists = emptyList()
+        starred = emptyList()
+        starredIds = emptySet()
+        starredAlbums = emptyList()
+        starredAlbumIds = emptySet()
+        starredArtists = emptyList()
+        starredArtistIds = emptySet()
+        songsByAlbum.clear()
+        songsByPlaylist.clear()
+        songsMoved()
         lastSyncAt = File(folder, "last-sync").let { marker ->
             // Any value that is not a sane epoch millis — one an earlier
             // build wrote as something else — reads as never.
@@ -131,74 +155,41 @@ object SubsonicLibraryCache {
     suspend fun ensureLoaded() = withContext(Dispatchers.IO) {
         lock.withLock {
             if (loaded || !::folder.isInitialized) return@withLock
-            runCatching {
-                if (artistsFile.exists()) {
-                    artists = json.decodeFromString(ListSerializer(SubsonicArtist.serializer()), artistsFile.readText())
-                }
-                if (albumsFile.exists()) {
-                    albums = json.decodeFromString(ListSerializer(SubsonicAlbum.serializer()), albumsFile.readText())
-                }
-                if (starredFile.exists()) {
-                    starred = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), starredFile.readText())
-                    starredIds = starred.map { it.id }.toSet()
-                    starredChanged.value += 1
-                }
-                if (starredArtistsFile.exists()) {
-                    starredArtists = json.decodeFromString(ListSerializer(SubsonicArtist.serializer()), starredArtistsFile.readText())
-                    starredArtistIds = starredArtists.map { it.id }.toSet()
-                    starredArtistsChanged.value += 1
-                }
-                if (starredAlbumsFile.exists()) {
-                    starredAlbums = json.decodeFromString(ListSerializer(SubsonicAlbum.serializer()), starredAlbumsFile.readText())
-                    starredAlbumIds = starredAlbums.map { it.id }.toSet()
-                    starredChanged.value += 1
-                }
-                if (playlistsFile.exists()) {
-                    playlists = json.decodeFromString(ListSerializer(SubsonicPlaylist.serializer()), playlistsFile.readText())
-                }
-                if (genresFile.exists()) {
-                    genres = json.decodeFromString(ListSerializer(String.serializer()), genresFile.readText())
-                }
-                if (topPicksFile.exists()) {
-                    topPicks = json.decodeFromString(ListSerializer(TopPick.serializer()), topPicksFile.readText())
-                }
-                if (ytArtistsFile.exists()) {
-                    val rows = json.decodeFromString(
-                        ListSerializer(YtArtistMeta.serializer()), ytArtistsFile.readText(),
-                    )
-                    rows.forEach { ytArtists[it.artistId] = it }
-                }
-                if (aiPlaylistsFile.exists()) {
-                    aiPlaylists = json.decodeFromString(ListSerializer(AiPlaylist.serializer()), aiPlaylistsFile.readText())
-                }
-                if (generatedPlaylistsFile.exists()) {
-                    generatedPlaylists = json.decodeFromString(
-                        ListSerializer(GeneratedPlaylist.serializer()), generatedPlaylistsFile.readText(),
-                    )
-                }
-                if (mixesPageFile.exists()) {
-                    mixesPages = json.decodeFromString(ListSerializer(MixesPage.serializer()), mixesPageFile.readText())
-                }
-                if (explorePageFile.exists()) {
-                    explorePages = json.decodeFromString(ListSerializer(ExplorePage.serializer()), explorePageFile.readText())
-                }
-                if (mixAnswersFile.exists()) {
-                    mixAnswers = json.decodeFromString(ListSerializer(MixAnswer.serializer()), mixAnswersFile.readText())
-                }
-                if (smartPlaylistsFile.exists()) {
-                    smartPlaylists = json.decodeFromString(
-                        ListSerializer(SmartPlaylistRecord.serializer()),
-                        smartPlaylistsFile.readText(),
-                    )
-                }
-                File(folder, "playlists-songs").listFiles().orEmpty().forEach { file ->
-                    runCatching {
-                        songsByPlaylist[file.nameWithoutExtension] =
-                            json.decodeFromString(ListSerializer(SubsonicSong.serializer()), file.readText())
-                    }.onFailure { TrackLog.w(TAG, "unreadable cached playlist ${file.name}") }
-                }
-                loaded = true
-            }.onFailure { TrackLog.w(TAG, "library cache unreadable: ${it.message}") }
+            // Each file on its own: one that cannot be read costs what it
+            // held and nothing else. Read as one block, a single truncated
+            // file used to leave the whole library unloaded — empty screens
+            // over a full disk.
+            readList(artistsFile, SubsonicArtist.serializer())?.let { artists = it }
+            readList(albumsFile, SubsonicAlbum.serializer())?.let { albums = it }
+            readList(starredFile, SubsonicSong.serializer())?.let { rows ->
+                starred = rows
+                starredIds = rows.map { it.id }.toSet()
+                starredChanged.value += 1
+            }
+            readList(starredArtistsFile, SubsonicArtist.serializer())?.let { rows ->
+                starredArtists = rows
+                starredArtistIds = rows.map { it.id }.toSet()
+                starredArtistsChanged.value += 1
+            }
+            readList(starredAlbumsFile, SubsonicAlbum.serializer())?.let { rows ->
+                starredAlbums = rows
+                starredAlbumIds = rows.map { it.id }.toSet()
+                starredChanged.value += 1
+            }
+            readList(playlistsFile, SubsonicPlaylist.serializer())?.let { playlists = it }
+            readList(genresFile, String.serializer())?.let { genres = it }
+            readList(topPicksFile, TopPick.serializer())?.let { topPicks = it }
+            readList(ytArtistsFile, YtArtistMeta.serializer())?.forEach { ytArtists[it.artistId] = it }
+            readList(aiPlaylistsFile, AiPlaylist.serializer())?.let { aiPlaylists = it }
+            readList(generatedPlaylistsFile, GeneratedPlaylist.serializer())?.let { generatedPlaylists = it }
+            readList(mixesPageFile, MixesPage.serializer())?.let { mixesPages = it }
+            readList(explorePageFile, ExplorePage.serializer())?.let { explorePages = it }
+            readList(mixAnswersFile, MixAnswer.serializer())?.let { mixAnswers = it }
+            readList(smartPlaylistsFile, SmartPlaylistRecord.serializer())?.let { smartPlaylists = it }
+            jsonFiles(playlistSongsFolder).forEach { file ->
+                readList(file, SubsonicSong.serializer())?.let { songsByPlaylist[file.nameWithoutExtension] = it }
+            }
+            loaded = true
         }
     }
 
@@ -206,45 +197,75 @@ object SubsonicLibraryCache {
      * Reads the songs into memory, once, off the main thread.
      *
      * The consolidated snapshot ([writeSongsSnapshot], rewritten at the end
-     * of every sync) is one read for the whole library; the per-album files
-     * remain the fallback, for a snapshot an earlier build never wrote.
+     * of every sync) is one read for the whole library. Over it go the
+     * per-album files it does not account for: the ones written since, by a
+     * sync that was stopped before its end or an album page read live, and
+     * all of them when there is no snapshot or it cannot be read.
      */
     suspend fun ensureSongsLoaded() = withContext(Dispatchers.IO) {
-        songsLock.withLock {
-            if (songsLoaded || !::folder.isInitialized) return@withLock
-            runCatching {
-                val snapshot = File(folder, "songs.json")
-                if (snapshot.exists()) {
-                    json.decodeFromString(ListSerializer(SubsonicSong.serializer()), snapshot.readText())
-                        .groupBy { it.albumId.orEmpty() }
-                        .forEach { (albumId, rows) -> songsByAlbum[albumId] = rows }
-                } else {
-                    songsFolder.listFiles().orEmpty().forEach { file ->
-                        runCatching {
-                            val rows = json.decodeFromString(ListSerializer(SubsonicSong.serializer()), file.readText())
-                            rows.firstOrNull()?.albumId?.let { songsByAlbum[it] = rows }
-                        }.onFailure { TrackLog.w(TAG, "unreadable cache songs ${file.name}") }
-                    }
-                }
-                songsLoaded = true
-            }.onFailure { TrackLog.w(TAG, "library songs unreadable: ${it.message}") }
-        }
+        songsLock.withLock { loadSongs() }
+    }
+
+    /** [ensureSongsLoaded]'s body; [songsLock] is held. */
+    private fun loadSongs() {
+        if (songsLoaded || !::folder.isInitialized) return
+        val snapshot = readList(songsSnapshotFile, SubsonicSong.serializer())
+            ?.groupBy { it.albumId.orEmpty() }
+            .orEmpty()
+        val snapshotAt = if (snapshot.isEmpty()) 0L else songsSnapshotFile.lastModified()
+        val inSnapshot = snapshot.keys.mapTo(HashSet()) { it.urlSafe() }
+        songsByAlbum.putAll(snapshot)
+        jsonFiles(songsFolder)
+            .filter { it.lastModified() >= snapshotAt || it.nameWithoutExtension !in inSnapshot }
+            .forEach { file ->
+                val rows = readList(file, SubsonicSong.serializer()) ?: return@forEach
+                rows.firstOrNull()?.albumId?.let { songsByAlbum[it] = rows }
+            }
+        songsLoaded = true
+        songsMoved()
     }
 
     /**
      * Writes every song the cache holds as one file, so the next launch reads
      * the library in a single parse instead of one per album. Called at the
-     * end of a sync, when the per-album writes are done.
+     * end of a sync, when the per-album writes are done. Loads what is on disk
+     * first: written from a half-filled memory, the snapshot would drop every
+     * album that had not been read back yet.
      */
     suspend fun writeSongsSnapshot() = withContext(Dispatchers.IO) {
         songsLock.withLock {
-            write(File(folder, "songs.json"), encode(cachedSongs(), SubsonicSong.serializer()))
+            loadSongs()
+            write(songsSnapshotFile, encode(cachedSongs(), SubsonicSong.serializer()))
         }
     }
 
-    private fun write(file: File, text: String) {
+    /** The rows of one stored list, or null when there is no such file or it cannot be read. */
+    private fun <T> readList(file: File, serializer: kotlinx.serialization.KSerializer<T>): List<T>? {
+        if (!file.exists()) return null
+        return runCatching { json.decodeFromString(ListSerializer(serializer), file.readText()) }
+            .onFailure { TrackLog.w(TAG, "library cache: ${file.name} unreadable: ${it.message}") }
+            .getOrNull()
+    }
+
+    private fun jsonFiles(folder: File): List<File> =
+        folder.listFiles().orEmpty().filter { it.extension == "json" }
+
+    /**
+     * Replaces [file] whole or not at all. The text goes to a file beside it
+     * which then takes its name, so a process killed mid-write — Android does
+     * that to a background sync freely — leaves the previous copy, never half
+     * of the new one. [flush] forces it to the disk first, against the phone
+     * itself going off; the per-album files go without, being thousands and
+     * read again by the next sync if one is lost.
+     */
+    private fun write(file: File, text: String, flush: Boolean = true) {
         file.parentFile?.mkdirs()
-        file.writeText(text)
+        val pending = File(file.parentFile, "${file.name}.tmp")
+        FileOutputStream(pending).use { out ->
+            out.write(text.toByteArray())
+            if (flush) out.fd.sync()
+        }
+        if (!pending.renameTo(file)) throw IOException("could not replace ${file.name}")
     }
 
     private inline fun <reified T> encode(list: List<T>, serializer: kotlinx.serialization.KSerializer<T>): String =
@@ -267,10 +288,39 @@ object SubsonicLibraryCache {
     /** Stores one album's tracks; the album's own row rides along if it changed. */
     suspend fun storeSongs(albumId: String, rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
         songsLock.withLock {
-            songsByAlbum[albumId] = rows
-            write(File(songsFolder, "${albumId.urlSafe()}.json"), encode(rows, SubsonicSong.serializer()))
+            // Loaded first, or the load that follows would put the older copy
+            // back over this one.
+            loadSongs()
+            // Filed under the album it was asked for: the snapshot regroups by
+            // this field, and a row without it would come back belonging to none.
+            val filed = rows.map { if (it.albumId == albumId) it else it.copy(albumId = albumId) }
+            if (songsByAlbum[albumId] == filed) return@withLock
+            songsByAlbum[albumId] = filed
+            songsMoved()
+            write(songsFileOf(albumId), encode(filed, SubsonicSong.serializer()), flush = false)
         }
     }
+
+    /** Drops the tracks of every album not in [ids] — the ones the server no longer has. */
+    suspend fun retainAlbums(ids: Set<String>) = withContext(Dispatchers.IO) {
+        songsLock.withLock {
+            loadSongs()
+            if (songsByAlbum.keys.retainAll(ids)) songsMoved()
+            val files = ids.mapTo(HashSet()) { songsFileOf(it).name }
+            jsonFiles(songsFolder).forEach { if (it.name !in files) it.delete() }
+        }
+    }
+
+    /** The playlists' twin of [retainAlbums]. */
+    suspend fun retainPlaylists(ids: Set<String>) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val names = ids.mapTo(HashSet()) { it.urlSafe() }
+            songsByPlaylist.keys.retainAll(names)
+            jsonFiles(playlistSongsFolder).forEach { if (it.nameWithoutExtension !in names) it.delete() }
+        }
+    }
+
+    private fun songsFileOf(albumId: String) = File(songsFolder, "${albumId.urlSafe()}.json")
 
     suspend fun storeStarred(rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -391,8 +441,11 @@ object SubsonicLibraryCache {
 
     suspend fun storePlaylistSongs(playlistId: String, rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
         lock.withLock {
-            songsByPlaylist[playlistId] = rows
-            write(File(folder, "playlists-songs/${playlistId.urlSafe()}.json"), encode(rows, SubsonicSong.serializer()))
+            // Keyed as the file is named, which is all the load has to go by.
+            val name = playlistId.urlSafe()
+            if (songsByPlaylist[name] == rows) return@withLock
+            songsByPlaylist[name] = rows
+            write(File(playlistSongsFolder, "$name.json"), encode(rows, SubsonicSong.serializer()), flush = false)
         }
     }
 
@@ -586,6 +639,10 @@ object SubsonicLibraryCache {
     fun mixAnswerOf(spec: String, day: Long): MixAnswer? =
         mixAnswers.firstOrNull { it.spec == spec && it.day == day }
 
+    /** The last answer kept for [spec], whatever its day — for when nothing can answer it again. */
+    fun latestMixAnswer(spec: String): MixAnswer? =
+        mixAnswers.filter { it.spec == spec }.maxByOrNull { it.day }
+
     suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
         lock.withLock {
             lastSyncAt = at
@@ -611,14 +668,50 @@ object SubsonicLibraryCache {
     fun artistById(id: String): SubsonicArtist? = artists.firstOrNull { it.id == id }
     fun albumsOfArtist(artistId: String): List<SubsonicAlbum> = albums.filter { it.artistId == artistId }
     fun songsOfAlbum(albumId: String): List<SubsonicSong> = songsByAlbum[albumId].orEmpty()
-    fun songsOfPlaylist(playlistId: String): List<SubsonicSong> = songsByPlaylist[playlistId].orEmpty()
+    fun songsOfPlaylist(playlistId: String): List<SubsonicSong> = songsByPlaylist[playlistId.urlSafe()].orEmpty()
 
     /** One track's row by the server's own id — the library the cache synced. */
-    fun songById(id: String): SubsonicSong? {
-        for (rows in songsByAlbum.values) {
-            for (row in rows) if (row.id == id) return row
+    fun songById(id: String): SubsonicSong? = index().byId[id]
+
+    /**
+     * The cover id of the album behind a cover URL that could not be loaded:
+     * [coverArt] is a track's own cover id, which servers mint per track.
+     */
+    fun albumCoverFor(coverArt: String): String? =
+        index().albumOfCover[coverArt]?.let { albumById(it)?.coverArt }
+
+    /** The cover id of the artist whose picture is at [url], if it is one of the library's. */
+    fun artistCoverFor(url: String): String? =
+        artists.firstOrNull { it.artistImageUrl == url }?.coverArt
+
+    /**
+     * The songs, arranged for the reads that look one up or search them all.
+     * Built when first asked for after a change, so a sync storing album after
+     * album pays nothing for it.
+     */
+    private class SongIndex(val version: Int, songs: List<SubsonicSong>) {
+        val byId: Map<String, SubsonicSong> = songs.associateBy { it.id }
+        val albumOfCover: Map<String, String> by lazy {
+            songs.mapNotNull { row -> row.coverArt?.let { cover -> row.albumId?.let { cover to it } } }.toMap()
         }
-        return null
+        /** Each song with its title, and its whole searchable text, as [fold] writes them. */
+        val searchable: List<Triple<SubsonicSong, String, String>> by lazy {
+            songs.map { row ->
+                val title = row.title.fold()
+                Triple(row, title, "$title ${row.artist.orEmpty().fold()} ${row.album.orEmpty().fold()}")
+            }
+        }
+    }
+
+    private val songsVersion = AtomicInteger()
+    @Volatile private var songIndex: SongIndex? = null
+
+    private fun songsMoved() { songsVersion.incrementAndGet() }
+
+    private fun index(): SongIndex {
+        val version = songsVersion.get()
+        songIndex?.takeIf { it.version == version }?.let { return it }
+        return SongIndex(version, cachedSongs()).also { songIndex = it }
     }
 
     /** Every track the cache holds — the songs list of each album it synced. */
@@ -646,15 +739,52 @@ object SubsonicLibraryCache {
 
     fun randomSongs(size: Int): List<SubsonicSong> = cachedSongs().shuffled().take(size)
 
-    fun searchSongs(query: String, limit: Int): List<SubsonicSong> =
-        cachedSongs().filter { it.title.contains(query, ignoreCase = true) }.take(limit)
+    /**
+     * Songs matching every word of [query], in the title, the artist or the
+     * album — what the server's own search looks through — with the title's
+     * matches first. Case and accents don't count: "coracao" finds "Coração".
+     */
+    fun searchSongs(query: String, limit: Int): List<SubsonicSong> {
+        val asked = query.fold().trim()
+        val words = asked.words()
+        if (words.isEmpty()) return emptyList()
+        return index().searchable
+            .filter { (_, _, text) -> words.all { it in text } }
+            .sortedBy { (_, title, _) ->
+                when {
+                    title.startsWith(asked) -> 0
+                    asked in title -> 1
+                    words.all { it in title } -> 2
+                    else -> 3
+                }
+            }
+            .take(limit)
+            .map { it.first }
+    }
 
     fun searchAlbums(query: String, limit: Int): List<SubsonicAlbum> =
-        albums.filter { it.name.contains(query, ignoreCase = true) }.take(limit)
+        matching(albums, query) { "${it.name} ${it.artist}" }.take(limit)
 
     fun searchArtists(query: String, limit: Int): List<SubsonicArtist> =
-        artists.filter { it.name.contains(query, ignoreCase = true) }.take(limit)
+        matching(artists, query) { it.name }.take(limit)
 
     fun playlistsByName(query: String): List<SubsonicPlaylist> =
-        playlists.filter { it.name.contains(query, ignoreCase = true) }
+        matching(playlists, query) { it.name }
+
+    private fun <T> matching(rows: List<T>, query: String, text: (T) -> String): List<T> {
+        val words = query.fold().words()
+        if (words.isEmpty()) return emptyList()
+        return rows.filter { row -> text(row).fold().let { folded -> words.all { it in folded } } }
+    }
+
+    private fun String.words(): List<String> = split(' ').filter { it.isNotBlank() }
+
+    /** Lower case, without accents. */
+    private fun String.fold(): String {
+        val lower = lowercase(Locale.ROOT)
+        if (lower.all { it.code < 0x80 }) return lower
+        return Normalizer.normalize(lower, Normalizer.Form.NFD).replace(MARKS, "")
+    }
+
+    private val MARKS = Regex("\\p{M}+")
 }

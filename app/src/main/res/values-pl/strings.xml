@@ -1777,4 +1777,9 @@
     <string name="smart_no_matches">Brak wyników</string>
     <string name="smart_type_value">Wpisz wartość</string>
     <string name="smart_apply">Zastosuj</string>
+    <string name="simultaneous_downloads">Jednoczesne pobieranie</string>
+    <string name="simultaneous_downloads_subtitle">Ile utworów pobierać naraz. Dla jakości konwertowanych najwyżej %1$d, by nie obciążać serwera.</string>
+    <string name="retry_failed">Ponów nieudane</string>
+    <string name="clear_finished">Usuń ukończone</string>
+    <string name="download_first">Pobierz najpierw</string>
 </resources>

@@ -23,9 +23,12 @@ interface AppUiHost {
     /** How a Library "Show all" grid is ordered. */
     val librarySort: StateFlow<LibrarySort>
 
-    /** Video ids of the tracks already downloaded, for the mark on their rows. */
+    /**
+     * Where the download of [videoId] stands, for the mark on its rows — null
+     * for a track that isn't downloaded and hasn't been asked for.
+     */
     @Composable
-    fun downloadedIds(): Set<String>
+    fun downloadMark(videoId: String): DownloadMark?
 
     /**
      * A release's motion cover, for Home's Top Picks — the same lookup the
@@ -38,6 +41,16 @@ interface AppUiHost {
      * Apple Music's looping clip of the YouTube artist [browseId], billed as
      * [artistName], for Home's Top Picks. Null as for [releaseMotion].
      */
+}
+
+/** What a track's row says about its download. [label] is for screen readers. */
+data class DownloadMark(
+    val stage: Stage,
+    val label: String,
+    /** How much has arrived, while [Stage.RUNNING] — 0f until the size is known. */
+    val fraction: Float = 0f,
+) {
+    enum class Stage { QUEUED, RUNNING, FAILED, SAVED }
 }
 
 object AppUi {
