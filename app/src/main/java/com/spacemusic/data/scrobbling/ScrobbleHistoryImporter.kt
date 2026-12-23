@@ -116,6 +116,13 @@ object ScrobbleHistoryImporter {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    /** Where ListenBrainz answers. */
+    internal var listenBrainzApi = "https://api.listenbrainz.org/1"
+
+    /** How often a call that found the service unwell is made, and how long apart. */
+    private const val TRIES = 4
+    internal var retryPauseMs = 3_000L
+
     const val LAST_FM = "Last.fm"
     const val LISTENBRAINZ = "ListenBrainz"
 
@@ -124,6 +131,9 @@ object ScrobbleHistoryImporter {
         data class Running(val service: String, val imported: Int) : State
         data class Done(val service: String, val imported: Int) : State
         data class Failed(val service: String, val message: String) : State
+
+        /** Last.fm keeps reading for API keys whose owner has Pro, and this build's has not. */
+        data class NeedsPro(val service: String) : State
     }
 
     private val _state = MutableStateFlow<State>(State.Idle)
@@ -194,39 +204,43 @@ object ScrobbleHistoryImporter {
         }
     }
 
-    /** Imports what the connected ListenBrainz account has and this device doesn't. */
-    suspend fun importListenBrainz(): Boolean {
+    /** Imports what the connected ListenBrainz account has and this device doesn't; [quietly] as for Last.fm. */
+    suspend fun importListenBrainz(quietly: Boolean = false): Boolean {
         val token = AppSettings.listenBrainzToken.value
         if (token.isBlank()) {
-            _state.value = State.Failed(LISTENBRAINZ, "not connected")
+            if (!quietly) _state.value = State.Failed(LISTENBRAINZ, "not connected")
             return false
         }
-        return run(LISTENBRAINZ, quietly = false) { filing ->
+        return run(LISTENBRAINZ, quietly) { filing ->
             // The token names its owner; the history is read under that name.
-            val user = json.parseToJsonElement(
-                get("https://api.listenbrainz.org/1/validate-token", token),
-            ).jsonObject["user_name"]?.jsonPrimitive?.contentOrNull
+            val user = json.parseToJsonElement(get("$listenBrainzApi/validate-token", token))
+                .jsonObject["user_name"]?.jsonPrimitive?.contentOrNull
             if (user.isNullOrBlank()) error("token is not valid")
+            val listensOf = "$listenBrainzApi/user/${java.net.URLEncoder.encode(user, "UTF-8").replace("+", "%20")}/listens"
             val until = System.currentTimeMillis()
-            val since = filing.from / 1000
-            // Pages walk back in time by the oldest listen each one held, and
-            // are filed forward once they are all here.
-            val history = mutableListOf<Listen>()
-            var before = until / 1000 + 1
+            // Asked for what follows a moment, ListenBrainz answers with the
+            // listens nearest to it, so the walk goes forward and each page is
+            // filed as it comes. Never with a max_ts too: that still answers
+            // with the oldest, and a walk back from them ends at once.
+            var after = filing.from / 1000 - 1
+            var edge = emptySet<Listen>()
+            var any = false
             while (true) {
-                val url = "https://api.listenbrainz.org/1/user/$user/listens?count=$LISTENBRAINZ_PAGE" +
-                    "&max_ts=$before&min_ts=$since"
-                val listens = json.parseToJsonElement(get(url, token))
+                val rows = json.parseToJsonElement(get("$listensOf?count=$LISTENBRAINZ_PAGE&min_ts=$after", token))
                     .jsonObject["payload"]?.jsonObject?.get("listens").asObjects()
-                if (listens.isEmpty()) break
-                history += listenBrainzListens(listens)
-                val oldest = listens.minOf { it.jsonObject["listened_at"]?.jsonPrimitive?.longOrNull ?: before }
-                if (oldest <= since || oldest >= before) break
-                before = oldest
+                val newest = rows.mapNotNull { it.jsonObject["listened_at"]?.jsonPrimitive?.longOrNull }.maxOrNull() ?: break
+                val listens = listenBrainzListens(rows)
+                filing.file(listens.filter { it !in edge && it.playedAtMillis <= until })
+                any = true
+                // From a second before the newest: a page can end between two
+                // listens of the same second, and "after" would skip the other.
+                if (newest - 1 <= after) break
+                after = newest - 1
+                edge = listens.filterTo(HashSet()) { it.playedAtMillis == newest * 1000 }
                 kotlinx.coroutines.delay(PACED_CALL_MS)
             }
-            history.sortedBy { it.playedAtMillis }.chunked(LASTFM_PAGE).forEach { filing.file(it) }
-            until
+            // An account with nothing in it yet may still be given its past.
+            if (any) until else PlayLedger.through(LISTENBRAINZ)
         }
     }
 
@@ -435,7 +449,8 @@ object ScrobbleHistoryImporter {
                 val safeTitle = title.replace("\"", "")
                 val safeArtist = artist.replace("\"", "")
                 val query = "recording:\"$safeTitle\" AND artist:\"$safeArtist\""
-                val body = get(
+                // Once: a busy MusicBrainz has rounds of its own.
+                val body = getOnce(
                     "https://musicbrainz.org/ws/2/recording?fmt=json&limit=1&query=" +
                         java.net.URLEncoder.encode(query, "UTF-8"),
                     token = "",
@@ -586,7 +601,12 @@ object ScrobbleHistoryImporter {
                 throw failure
             }
             Log.w(TAG, "$service history import failed", failure)
-            _state.value = if (quietly) State.Idle else State.Failed(service, failure.message ?: "failed")
+            _state.value = when {
+                // Told even by the quiet one: no later look will do better by itself.
+                (failure as? LastFM.LastFmException)?.code == LastFM.ERROR_PRO_REQUIRED -> State.NeedsPro(service)
+                quietly -> State.Idle
+                else -> State.Failed(service, failure.message?.lineSequence()?.firstOrNull()?.take(120) ?: "failed")
+            }
             return false
         } finally {
             importing.unlock()
@@ -653,7 +673,20 @@ object ScrobbleHistoryImporter {
     private fun serverKeyOf(): String =
         SubsonicRepository.activeSource()?.config?.id.orEmpty()
 
-    private suspend fun get(url: String, token: String): String = withContext(Dispatchers.IO) {
+    /** A history is many calls, and one that fails in passing is not worth losing the rest over. */
+    private suspend fun get(url: String, token: String): String {
+        repeat(TRIES - 1) { tried ->
+            try {
+                return getOnce(url, token)
+            } catch (failure: java.io.IOException) {
+                Log.w(TAG, "a history call failed, trying again: ${failure.message}")
+                kotlinx.coroutines.delay(retryPauseMs * (tried + 1))
+            }
+        }
+        return getOnce(url, token)
+    }
+
+    private suspend fun getOnce(url: String, token: String): String = withContext(Dispatchers.IO) {
         val builder = Request.Builder().url(url)
         if (token.isNotBlank()) builder.header("Authorization", "Token $token")
         Http.client.newCall(
@@ -662,6 +695,7 @@ object ScrobbleHistoryImporter {
                 .build(),
         ).execute().use { response ->
             val body = response.body?.string().orEmpty()
+            if (response.code == 429 || response.code >= 500) throw java.io.IOException("HTTP ${response.code}")
             if (!response.isSuccessful) error("HTTP ${response.code}: ${body.take(120)}")
             body
         }

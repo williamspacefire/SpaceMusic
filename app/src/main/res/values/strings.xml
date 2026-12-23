@@ -55,10 +55,11 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">Brings plays made in other apps into the Replay. Plays already here aren\'t counted again.</string>
     <string name="import_listens_automatically">Import automatically</string>
-    <string name="import_listens_automatically_subtitle">Checks Last.fm every few hours for plays from other apps</string>
+    <string name="import_listens_automatically_subtitle">Checks %1$s every few hours for plays from other apps</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm now only shares listening history with apps whose API key has a Last.fm Pro subscription. Scrobbling still works.</string>
     <string name="prefer_server_wifi_detail">On Wi-Fi the server\'s version always plays; elsewhere this device\'s copy leads</string>
     <string name="search_source_addons">Addons</string>
     <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>

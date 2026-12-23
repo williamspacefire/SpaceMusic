@@ -184,7 +184,12 @@ object LastFM {
             }
         val responseText = response.bodyAsText()
         if (!response.status.isSuccess()) {
-            throw LastFmException(response.status.value, "HTTP ${response.status.value}")
+            // The body says which refusal it is; the status is the same for all of them.
+            val error = runCatching { json.decodeFromString<LastFmError>(responseText) }.getOrNull()
+            throw LastFmException(
+                error?.error ?: response.status.value,
+                error?.message ?: "HTTP ${response.status.value}",
+            )
         }
         return responseText
     }
@@ -333,6 +338,12 @@ object LastFM {
         }
         return responseText
     }
+
+    /**
+     * Since December 2026 reading anything takes an API key whose owner pays
+     * for Last.fm Pro. Signing in and scrobbling do not.
+     */
+    const val ERROR_PRO_REQUIRED = 33
 
     const val DEFAULT_SCROBBLE_DELAY_PERCENT = 0.5f
     const val DEFAULT_SCROBBLE_MIN_SONG_DURATION = 30

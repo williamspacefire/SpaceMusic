@@ -233,7 +233,7 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         // Initialize LastFM with saved settings if available
         initLastfm()
         // On the main thread, for its lifecycle observer.
-        com.spacemusic.data.scrobbling.LastFmImport.init(this)
+        com.spacemusic.data.scrobbling.HistoryImport.init(this)
         // The public "apps open right now" count; see Presence.
         com.spacemusic.data.presence.AndroidPresence.install(this)
         backgroundInit.join()

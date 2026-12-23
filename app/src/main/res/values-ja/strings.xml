@@ -1529,9 +1529,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">ほかのアプリでの再生をReplayに取り込みます。すでにある再生は二重に数えません。</string>
     <string name="import_listens_automatically">自動で取り込む</string>
-    <string name="import_listens_automatically_subtitle">数時間ごとにLast.fmでほかのアプリの再生を確認します</string>
+    <string name="import_listens_automatically_subtitle">数時間ごとに%1$sでほかのアプリの再生を確認します</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm の再生履歴は、API キーの所有者が Last.fm Pro に加入しているアプリでのみ取得できるようになりました。Scrobble は引き続き利用できます。</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

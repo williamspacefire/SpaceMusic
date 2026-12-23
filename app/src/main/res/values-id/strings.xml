@@ -1528,9 +1528,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">Membawa pemutaran dari aplikasi lain ke Replay. Yang sudah ada tidak dihitung lagi.</string>
     <string name="import_listens_automatically">Impor otomatis</string>
-    <string name="import_listens_automatically_subtitle">Memeriksa Last.fm setiap beberapa jam untuk pemutaran dari aplikasi lain</string>
+    <string name="import_listens_automatically_subtitle">Memeriksa %1$s setiap beberapa jam untuk pemutaran dari aplikasi lain</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm kini hanya membagikan riwayat ke aplikasi yang kunci API-nya berlangganan Last.fm Pro. Scrobble tetap berfungsi.</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

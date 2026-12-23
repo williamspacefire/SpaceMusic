@@ -1534,9 +1534,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">Trae al Replay lo que escuchaste en otras apps. Lo que ya está aquí no se cuenta de nuevo.</string>
     <string name="import_listens_automatically">Importar automáticamente</string>
-    <string name="import_listens_automatically_subtitle">Busca en Last.fm cada pocas horas lo escuchado en otras apps</string>
+    <string name="import_listens_automatically_subtitle">Busca en %1$s cada pocas horas lo escuchado en otras apps</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm ahora solo comparte el historial con apps cuya clave de API tiene una suscripción a Last.fm Pro. El scrobbling sigue funcionando.</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

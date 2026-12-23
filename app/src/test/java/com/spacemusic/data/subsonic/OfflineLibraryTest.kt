@@ -1,6 +1,7 @@
 package com.spacemusic.data.subsonic
 
 import com.spacemusic.data.model.SearchFilter
+import com.spacemusic.data.scrobbling.HistoryImport
 import com.spacemusic.data.scrobbling.LastFM
 import com.spacemusic.data.scrobbling.PlayLedger
 import com.spacemusic.data.scrobbling.ScrobbleHistoryImporter
@@ -448,6 +449,113 @@ class OfflineLibraryTest {
                 PlayLedger.restart()
                 assertTrue(ScrobbleHistoryImporter.importLastFm())
                 assertEquals(mapOf("Cais" to 4, "Cotidiano" to 3), plays())
+            }
+        } finally {
+            AppSettings.lastfmUsername.value = ""
+            AppSettings.lastfmSessionKey.value = ""
+            fm.shutdown()
+        }
+    }
+
+    /** ListenBrainz as it pages: the listens nearest after `min_ts`, told newest first. [failing] says which calls it drops. */
+    private fun listenBrainz(size: Int, failing: (Int) -> Boolean = { false }, plays: () -> List<Triple<String, String, Long>>) =
+        MockWebServer().apply {
+            var calls = 0
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (failing(calls++)) return MockResponse().setResponseCode(500).setBody("""{"code":500}""")
+                    if (request.path!!.startsWith("/1/validate-token")) return MockResponse().setBody("""{"user_name":"some one"}""")
+                    val url = request.requestUrl!!
+                    assertEquals("/1/user/some%20one/listens", url.encodedPath)
+                    assertNull("both ends at once answers with the oldest", url.queryParameter("max_ts"))
+                    val after = url.queryParameter("min_ts")!!.toLong()
+                    val listens = plays().filter { it.third > after }.sortedBy { it.third }.take(size).reversed()
+                        .joinToString(",") { (artist, title, at) ->
+                            """{"listened_at":$at,"track_metadata":{"artist_name":"$artist","track_name":"$title"}}"""
+                        }
+                    return MockResponse().setBody("""{"payload":{"listens":[$listens]}}""")
+                }
+            }
+            start()
+        }
+
+    @Test
+    fun `ListenBrainz is read to the end, unasked, and none twice`() {
+        sync()
+        ListeningStats.open(temporary.newFolder("listening"))
+        PlayLedger.open(fakePreferences(), temporary.newFolder("ledger"))
+        ScrobbleHistoryImporter.open(temporary.newFolder("history"))
+        val now = System.currentTimeMillis() / 1000
+        val chico = SubsonicLibraryCache.cachedSongs().first { it.title == "Cotidiano" }.artist!!
+        val milton = SubsonicLibraryCache.cachedSongs().first { it.title == "Cais" }.artist!!
+        PlayLedger.add(listOf(PlayLedger.Row(now * 1000, chico, "Cotidiano")))
+        val history = mutableListOf<Triple<String, String, Long>>()
+        // Every third call fails, which is less than an import gives up at.
+        val server = listenBrainz(size = 3, failing = { it % 3 == 1 }) { history }
+        val (api, pause) = ScrobbleHistoryImporter.listenBrainzApi to ScrobbleHistoryImporter.retryPauseMs
+        ScrobbleHistoryImporter.listenBrainzApi = server.url("/1").toString()
+        ScrobbleHistoryImporter.retryPauseMs = 1
+        AppSettings.listenBrainzToken.value = "token"
+        AppSettings.listenBrainzEnabled.value = true
+        fun plays() = runBlocking {
+            ListeningStats.exportAll().flatMap { it.tracks }.groupBy { it.title }.mapValues { (_, rows) -> rows.sumOf { it.plays } }
+        }
+        try {
+            runBlocking {
+                assertEquals(setOf("ListenBrainz"), HistoryImport.services())
+                HistoryImport.run()
+                assertEquals("an empty account is not one read", 0L, PlayLedger.through("ListenBrainz"))
+
+                // Then given its past: two of a page's edge in the same second.
+                val old = now - 300L * 86_400
+                history += listOf(
+                    Triple(milton, "Cais", old), Triple(milton, "Cais", old + 3_600),
+                    Triple(milton, "Cais", old + 7_200), Triple(chico, "Cotidiano", old + 7_200),
+                    Triple(milton, "Cais", now - 30L * 86_400), Triple(milton, "Cais", now - 7_200),
+                    Triple(chico, "Cotidiano", now - 5),
+                )
+                HistoryImport.run()
+                assertEquals(mapOf("Cais" to 5, "Cotidiano" to 1), plays())
+                assertEquals(ScrobbleHistoryImporter.State.Done("ListenBrainz", 6), ScrobbleHistoryImporter.state.value)
+
+                HistoryImport.run()
+                assertEquals("again finds nothing", mapOf("Cais" to 5, "Cotidiano" to 1), plays())
+
+                history += Triple(milton, "Cais", now - 60)
+                HistoryImport.run()
+                assertEquals(mapOf("Cais" to 6, "Cotidiano" to 1), plays())
+
+                AppSettings.listenBrainzAutoImport.value = false
+                assertEquals(emptySet<String>(), HistoryImport.services())
+            }
+        } finally {
+            AppSettings.listenBrainzAutoImport.value = true
+            AppSettings.listenBrainzEnabled.value = false
+            AppSettings.listenBrainzToken.value = ""
+            ScrobbleHistoryImporter.listenBrainzApi = api
+            ScrobbleHistoryImporter.retryPauseMs = pause
+            server.shutdown()
+        }
+    }
+
+    @Test
+    fun `Last_fm keeping its history for Pro is told as that, even unasked`() {
+        sync()
+        PlayLedger.open(fakePreferences(), temporary.newFolder("ledger"))
+        ScrobbleHistoryImporter.open(temporary.newFolder("history"))
+        val fm = MockWebServer().apply {
+            repeat(2) {
+                enqueue(MockResponse().setResponseCode(403).setBody("""{"message":"Pro Required","error":33}"""))
+            }
+            start()
+        }
+        LastFM.configure(fm.url("/2.0").toString(), "key", "secret", "session")
+        AppSettings.lastfmUsername.value = "someone"
+        AppSettings.lastfmSessionKey.value = "session"
+        try {
+            for (quietly in listOf(false, true)) {
+                assertFalse(runBlocking { ScrobbleHistoryImporter.importLastFm(quietly) })
+                assertEquals(ScrobbleHistoryImporter.State.NeedsPro("Last.fm"), ScrobbleHistoryImporter.state.value)
             }
         } finally {
             AppSettings.lastfmUsername.value = ""

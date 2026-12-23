@@ -1567,9 +1567,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">מביא ל-Replay השמעות מאפליקציות אחרות. השמעות שכבר כאן לא נספרות שוב.</string>
     <string name="import_listens_automatically">ייבוא אוטומטי</string>
-    <string name="import_listens_automatically_subtitle">בודק ב-Last.fm כל כמה שעות אם יש השמעות מאפליקציות אחרות</string>
+    <string name="import_listens_automatically_subtitle">בודק ב-%1$s כל כמה שעות אם יש השמעות מאפליקציות אחרות</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">‏Last.fm משתף כעת את היסטוריית ההאזנה רק עם אפליקציות שלמפתח ה-API שלהן יש מינוי Last.fm Pro. ה-scrobbling עדיין פועל.</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

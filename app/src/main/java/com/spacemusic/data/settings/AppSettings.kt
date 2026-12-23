@@ -935,6 +935,9 @@ object AppSettings {
     val listenBrainzEnabled = MutableStateFlow(false)
     val listenBrainzToken = MutableStateFlow("")
 
+    /** Whether plays made in other apps are looked for in ListenBrainz every few hours. */
+    val listenBrainzAutoImport = MutableStateFlow(true)
+
     /**
      * Whether this app submits listens to ListenBrainz itself. Off by
      * default: a listener whose own server already scrobbles there would
@@ -1317,6 +1320,7 @@ object AppSettings {
         listenBrainzEnabled.value = prefs.getBoolean(KEY_LISTENBRAINZ_ENABLED, false)
         listenBrainzScrobbleEnabled.value = prefs.getBoolean(KEY_LISTENBRAINZ_SCROBBLE_ENABLED, false)
         listenBrainzToken.value = secret(KEY_LISTENBRAINZ_TOKEN)
+        listenBrainzAutoImport.value = prefs.getBoolean(KEY_LISTENBRAINZ_AUTO_IMPORT, true)
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
@@ -2192,6 +2196,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_LISTENBRAINZ_ENABLED, value).apply()
     }
 
+    fun setListenBrainzAutoImport(value: Boolean) {
+        listenBrainzAutoImport.value = value
+        prefs.edit().putBoolean(KEY_LISTENBRAINZ_AUTO_IMPORT, value).apply()
+    }
+
     fun setListenBrainzToken(value: String) {
         listenBrainzToken.value = value
         putSecret(KEY_LISTENBRAINZ_TOKEN, value)
@@ -2741,6 +2750,7 @@ object AppSettings {
     private const val KEY_SCROBBLE_DELAY_SECONDS = "scrobble_delay_seconds"
     private const val KEY_LISTENBRAINZ_ENABLED = "listenbrainz_enabled"
     private const val KEY_LISTENBRAINZ_SCROBBLE_ENABLED = "listenbrainz_scrobble_enabled"
+    private const val KEY_LISTENBRAINZ_AUTO_IMPORT = "listenbrainz_auto_import"
     private const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     private const val KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY = "listenbrainz_primary_artist_only"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"

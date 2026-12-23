@@ -59,10 +59,23 @@ private fun ImportHistoryRow(
                 stringResource(R.string.import_listen_history_done, state.imported)
             state is ScrobbleHistoryImporter.State.Failed && state.service == service ->
                 stringResource(R.string.import_listen_history_failed, state.message)
+            state is ScrobbleHistoryImporter.State.NeedsPro && state.service == service ->
+                stringResource(R.string.import_listen_history_needs_pro)
             else -> stringResource(R.string.import_listen_history_detail)
         },
         enabled = !ScrobbleHistoryImporter.isRunning(),
         onClick = onImport,
+    )
+}
+
+@Composable
+private fun AutoImportRow(service: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    SettingsRow(
+        icon = SfIcons.History,
+        title = stringResource(R.string.import_listens_automatically),
+        subtitle = stringResource(R.string.import_listens_automatically_subtitle, service),
+        trailing = { IosSwitch(checked = checked, onCheckedChange = onChange) },
+        onClick = { onChange(!checked) },
     )
 }
 
@@ -86,6 +99,7 @@ fun AccountAndScrobblingScreen(
     val scrobbleDelayPercent by AppSettings.scrobbleDelayPercent.collectAsStateWithLifecycle()
     val scrobbleDelaySeconds by AppSettings.scrobbleDelaySeconds.collectAsStateWithLifecycle()
     val listenBrainzEnabled by AppSettings.listenBrainzEnabled.collectAsStateWithLifecycle()
+    val listenBrainzAutoImport by AppSettings.listenBrainzAutoImport.collectAsStateWithLifecycle()
     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsStateWithLifecycle()
     val listenBrainzPrimaryArtistOnly by AppSettings.listenBrainzPrimaryArtistOnly.collectAsStateWithLifecycle()
     val listenBrainzScrobbleEnabled by AppSettings.listenBrainzScrobbleEnabled.collectAsStateWithLifecycle()
@@ -205,6 +219,8 @@ fun AccountAndScrobblingScreen(
                         state = historyState,
                         onImport = { historyScope.launch { ScrobbleHistoryImporter.importListenBrainz() } },
                     )
+                    RowDivider()
+                    AutoImportRow("ListenBrainz", listenBrainzAutoImport, AppSettings::setListenBrainzAutoImport)
                 }
                 RowDivider()
                 SettingsRow(
@@ -269,15 +285,7 @@ fun AccountAndScrobblingScreen(
                         onImport = { historyScope.launch { ScrobbleHistoryImporter.importLastFm() } },
                     )
                     RowDivider()
-                    SettingsRow(
-                        icon = SfIcons.History,
-                        title = stringResource(R.string.import_listens_automatically),
-                        subtitle = stringResource(R.string.import_listens_automatically_subtitle),
-                        trailing = {
-                            IosSwitch(checked = lastfmAutoImport, onCheckedChange = AppSettings::setLastfmAutoImport)
-                        },
-                        onClick = { AppSettings.setLastfmAutoImport(!lastfmAutoImport) },
-                    )
+                    AutoImportRow("Last.fm", lastfmAutoImport, AppSettings::setLastfmAutoImport)
                     RowDivider()
                     SettingsRow(
                         icon = SfIcons.GraphicEq,

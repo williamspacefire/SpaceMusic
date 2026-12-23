@@ -49,6 +49,7 @@ object PlayLedger {
     private const val KEY_SINCE = "since"
     private const val KEY_THROUGH = "through:"
     private const val KEY_CHECKED = "checked:"
+    private const val KEY_REREAD = "listenbrainz_reread"
 
     /** The most a play is said to have lasted; a track left paused overnight is not one long play. */
     private const val LONGEST_PLAY_MS = 30 * 60 * 1000L
@@ -74,6 +75,10 @@ object PlayLedger {
         file = File(directory.apply { mkdirs() }, "plays.jsonl")
         held = null
         if (since() == 0L) prefs.edit().putLong(KEY_SINCE, System.currentTimeMillis()).apply()
+        // 1.3.0 took ListenBrainz for read to the end after its oldest page.
+        if (!prefs.getBoolean(KEY_REREAD, false)) {
+            prefs.edit().remove(KEY_THROUGH + ScrobbleHistoryImporter.LISTENBRAINZ).putBoolean(KEY_REREAD, true).apply()
+        }
     }
 
     private val ready: Boolean get() = this::file.isInitialized

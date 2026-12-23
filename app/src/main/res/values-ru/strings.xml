@@ -1601,9 +1601,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">Добавляет в Replay прослушивания из других приложений. Уже имеющиеся не засчитываются повторно.</string>
     <string name="import_listens_automatically">Импортировать автоматически</string>
-    <string name="import_listens_automatically_subtitle">Каждые несколько часов ищет в Last.fm прослушивания из других приложений</string>
+    <string name="import_listens_automatically_subtitle">Каждые несколько часов ищет в %1$s прослушивания из других приложений</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Теперь Last.fm отдаёт историю только приложениям, чей ключ API имеет подписку Last.fm Pro. Скробблинг по-прежнему работает.</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

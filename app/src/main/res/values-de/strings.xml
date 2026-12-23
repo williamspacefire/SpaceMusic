@@ -1557,9 +1557,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">Übernimmt Wiedergaben aus anderen Apps ins Replay. Bereits vorhandene werden nicht erneut gezählt.</string>
     <string name="import_listens_automatically">Automatisch importieren</string>
-    <string name="import_listens_automatically_subtitle">Sucht alle paar Stunden bei Last.fm nach Wiedergaben aus anderen Apps</string>
+    <string name="import_listens_automatically_subtitle">Sucht alle paar Stunden bei %1$s nach Wiedergaben aus anderen Apps</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm gibt den Hörverlauf nur noch an Apps weiter, deren API-Schlüssel ein Last.fm-Pro-Abo hat. Scrobbeln funktioniert weiterhin.</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

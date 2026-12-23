@@ -1534,9 +1534,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">นำการเล่นจากแอปอื่นเข้ามาใน Replay การเล่นที่มีอยู่แล้วจะไม่ถูกนับซ้ำ</string>
     <string name="import_listens_automatically">นำเข้าอัตโนมัติ</string>
-    <string name="import_listens_automatically_subtitle">ตรวจสอบ Last.fm ทุกสองสามชั่วโมงเพื่อหาการเล่นจากแอปอื่น</string>
+    <string name="import_listens_automatically_subtitle">ตรวจสอบ %1$s ทุกสองสามชั่วโมงเพื่อหาการเล่นจากแอปอื่น</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">ตอนนี้ Last.fm ให้ประวัติการฟังเฉพาะแอปที่คีย์ API มีการสมัคร Last.fm Pro เท่านั้น การ scrobble ยังใช้งานได้</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

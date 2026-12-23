@@ -1518,9 +1518,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">将其他应用中的播放记录带入 Replay。已有的播放不会重复计算。</string>
     <string name="import_listens_automatically">自动导入</string>
-    <string name="import_listens_automatically_subtitle">每隔几小时在 Last.fm 查找其他应用的播放记录</string>
+    <string name="import_listens_automatically_subtitle">每隔几小时在 %1$s 查找其他应用的播放记录</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm 现在仅向 API 密钥已订阅 Last.fm Pro 的应用提供收听记录。Scrobble 仍可正常使用。</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

@@ -1468,9 +1468,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">Đưa lượt nghe từ ứng dụng khác vào Replay. Những lượt đã có không bị tính lại.</string>
     <string name="import_listens_automatically">Tự động nhập</string>
-    <string name="import_listens_automatically_subtitle">Vài giờ một lần, kiểm tra Last.fm để tìm lượt nghe từ ứng dụng khác</string>
+    <string name="import_listens_automatically_subtitle">Vài giờ một lần, kiểm tra %1$s để tìm lượt nghe từ ứng dụng khác</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm hiện chỉ chia sẻ lịch sử nghe với ứng dụng có khóa API đăng ký Last.fm Pro. Scrobble vẫn hoạt động.</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>

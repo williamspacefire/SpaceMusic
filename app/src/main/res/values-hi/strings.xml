@@ -1557,9 +1557,10 @@
     <string name="import_listen_history">Import listen history</string>
     <string name="import_listen_history_detail">दूसरे ऐप्स में सुने गए गाने Replay में लाता है। जो पहले से यहाँ हैं, वे दोबारा नहीं गिने जाते।</string>
     <string name="import_listens_automatically">अपने आप आयात करें</string>
-    <string name="import_listens_automatically_subtitle">दूसरे ऐप्स में सुने गए गानों के लिए हर कुछ घंटों में Last.fm देखता है</string>
+    <string name="import_listens_automatically_subtitle">दूसरे ऐप्स में सुने गए गानों के लिए हर कुछ घंटों में %1$s देखता है</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
+    <string name="import_listen_history_needs_pro">Last.fm अब सुनने का इतिहास केवल उन ऐप्स को देता है जिनकी API कुंजी के पास Last.fm Pro सदस्यता है। स्क्रॉबलिंग अब भी काम करती है।</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="library_sync">Library sync</string>
     <string name="library_sync_failed">Couldn\'t sync: %1$s</string>
