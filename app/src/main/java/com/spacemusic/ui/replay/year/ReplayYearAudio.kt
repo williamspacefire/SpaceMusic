@@ -6,22 +6,30 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.extractor.DefaultExtractorsFactory
+import com.spacemusic.data.DebugLog as Log
 import com.spacemusic.data.Http
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.subsonic.SubsonicRepository
-import com.spacemusic.playback.AudioCache
+import com.spacemusic.download.Downloads
+import com.spacemusic.playback.TranscodeOffset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import okhttp3.Request
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /**
@@ -61,6 +69,11 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
 
     private val decks = Array(2) { Deck(newPlayer()) }
 
+    init {
+        // Whole songs an earlier version kept here, one per card.
+        scope.launch(Dispatchers.IO) { File(context.cacheDir, "replay_clips").deleteRecursively() }
+    }
+
     /** Which deck is the one being heard. */
     private var live = 0
 
@@ -73,7 +86,27 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
             if (deck.key != null) fade(deck, if (value) 0f else 1f, MUTE_FADE_MS)
         }
 
-    private fun newPlayer(): ExoPlayer = ExoPlayer.Builder(context).build().apply {
+    // Constant-bitrate seeking is what lets a bare run of AAC or MP3 frames,
+    // which carries no index, be opened anywhere but at its start.
+    private val sources by lazy {
+        DefaultMediaSourceFactory(
+            DefaultDataSource.Factory(context, TranscodeOffset.Guard.Factory(OkHttpDataSource.Factory(Http.client))),
+            DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true),
+        )
+    }
+
+    private fun newPlayer(): ExoPlayer = ExoPlayer.Builder(context).setLoadControl(
+        // A card's worth and a little over: the rest of the song is never heard.
+        DefaultLoadControl.Builder()
+            .setBufferDurationsMs(CLIP_BUFFER_MS, CLIP_BUFFER_MS, START_BUFFER_MS, START_BUFFER_MS)
+            .build(),
+    ).build().apply {
+        addListener(object : Player.Listener {
+            // A silent card says nothing of why it is silent.
+            override fun onPlayerError(error: PlaybackException) {
+                Log.w(TAG, "a card's clip would not play: ${error.errorCodeName}")
+            }
+        })
         setAudioAttributes(
             AudioAttributes.Builder()
                 .setUsage(C.USAGE_MEDIA)
@@ -86,59 +119,34 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
     }
 
     /**
-     * [song]'s audio from [startMs], or null when there is none to read: a
-     * device file plays as it is, a library track reads its own server, and
-     * any other row has no copy to cut from.
+     * [song]'s audio from [startMs], or null when there is none to read: any
+     * row that is neither a file on the device nor on a configured server.
      *
-     * A library track reads its own server, the way it is played from: the
-     * server's AAC rendition downloaded whole to a clip file first, because
-     * the same HTTP seek that silences the lyrics-share video silences these
-     * players too. The download happens here, off the caller's card turn —
-     * [prime] runs a card early, so the bytes land while the previous card
-     * plays.
+     * A copy on the device comes first. Without one the server is asked for
+     * the clip alone, streamed from where it starts. Fetching the whole song
+     * first, as this once did, is a dozen megabytes standing between the card
+     * and its music: on a phone network the card had turned before they came.
      */
     suspend fun clipFor(song: Song, startMs: Long): Clip? {
         val id = song.videoId
         val key = "$id@$startMs"
-        if (id.startsWith("content://") || id.startsWith("file://")) {
-            return Clip(key, startMs) {
-                DefaultMediaSourceFactory(context).createMediaSource(MediaItem.fromUri(Uri.parse(id)))
-            }
+        val file = id.takeIf { it.startsWith("content://") || it.startsWith("file://") }
+            // An offline package is a playlist of segments, not a file.
+            ?: withContext(Dispatchers.IO) { Downloads.verifiedSavedUri(id) }?.takeUnless { it.endsWith(".m3u8") }
+        if (file != null) {
+            return Clip(key, startMs) { sources.createMediaSource(MediaItem.fromUri(Uri.parse(file))) }
         }
-        if (SubsonicRepository.owns(id)) {
-            val file = serverClipFile(id) ?: return null
-            return Clip(key, startMs) {
-                DefaultMediaSourceFactory(context).createMediaSource(MediaItem.fromUri(Uri.fromFile(file)))
-            }
-        }
-        return null
+        val stream = SubsonicRepository.clipStream(id, startMs) ?: return null
+        return Clip(key, stream.startMs) { sources.createMediaSource(MediaItem.fromUri(stream.url)) }
     }
 
     /**
-     * The song's server AAC, downloaded whole to the story's clip folder and
-     * reused across cards; the same request the lyrics share makes, a few
-     * megabytes made once per song. Null when the server can't answer.
+     * Waits until [clip], primed, can sound the moment it is played, or [timeoutMs] is up.
      */
-    private suspend fun serverClipFile(videoId: String): File? {
-        val folder = File(context.cacheDir, CLIP_FOLDER)
-        val file = File(folder, videoId.replace(Regex("[^A-Za-z0-9._-]"), "_") + ".aac")
-        if (file.length() > 0) return file
-        val url = SubsonicRepository.shareStreamUrl(videoId) ?: return null
-        val ok = kotlinx.coroutines.withContext(Dispatchers.IO) {
-            runCatching {
-                folder.mkdirs()
-                val temporary = File(folder, "${file.name}.part")
-                Http.client.newCall(Request.Builder().url(url).build()).execute().use { delivered ->
-                    check(delivered.isSuccessful) { "HTTP ${delivered.code}" }
-                    delivered.body?.byteStream()?.use { input ->
-                        temporary.outputStream().use { output -> input.copyTo(output) }
-                    } ?: error("empty body")
-                    check(temporary.length() > 0) { "empty download" }
-                    temporary.renameTo(file) || file.length() > 0
-                }
-            }.getOrDefault(false)
+    suspend fun awaitReady(clip: Clip, timeoutMs: Long) {
+        withTimeoutOrNull(timeoutMs) {
+            while (decks.none { it.key == clip.key && it.player.playbackState == Player.STATE_READY }) delay(50)
         }
-        return file.takeIf { ok && it.length() > 0 }
     }
 
     /** Loads [clip] on the waiting deck, so [play] can start it without a gap. */
@@ -256,8 +264,8 @@ class YearClipPlayer(private val context: Context, private val scope: CoroutineS
         const val FADE_OUT_MS = 420L
         const val MUTE_FADE_MS = 200L
         const val STEP_MS = 16L
-
-        /** Where the story's downloaded server clips live, under the cache dir. */
-        const val CLIP_FOLDER = "replay_clips"
+        const val CLIP_BUFFER_MS = 20_000
+        const val START_BUFFER_MS = 500
+        const val TAG = "SpaceMusicReplay"
     }
 }

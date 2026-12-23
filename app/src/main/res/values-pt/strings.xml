@@ -1566,7 +1566,9 @@
     <string name="creator_start_song">Música inicial</string>
     <string name="creator_working">Trabalhando…</string>
     <string name="import_listen_history">Importar histórico de escutas</string>
-    <string name="import_listen_history_detail">Traz as reproduções passadas desta conta para o Replay. Rodar de novo conta de novo.</string>
+    <string name="import_listen_history_detail">Traz para o Replay o que você ouviu em outros apps. O que já está aqui não é contado de novo.</string>
+    <string name="import_listens_automatically">Importar automaticamente</string>
+    <string name="import_listens_automatically_subtitle">Procura no Last.fm, a cada poucas horas, o que você ouviu em outros apps</string>
     <string name="import_listen_history_done">%1$d escutas importadas</string>
     <string name="import_listen_history_failed">Não foi possível importar: %1$s</string>
     <string name="import_listen_history_running">Importando… %1$d escutas até agora</string>

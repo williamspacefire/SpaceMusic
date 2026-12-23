@@ -117,6 +117,16 @@ class ReplayYearModelTest {
     }
 
     @Test
+    fun songsThatCannotBeHeardScoreNoCard() {
+        val songs = summary(chart, listOf("Lead", "Second", "Third", "Fourth"), albums = 3, genres = 2)
+        val silent = setOf("aaaaaaaaaa1", "aaaaaaaaaa4")
+        val year = ReplayYear(year(songs).data) { it.videoId !in silent }
+        year.clips.forEach { (slide, song) -> assertFalse("$slide", song?.videoId in silent) }
+        // The number one can't be heard, so its artist's next best is.
+        assertEquals("aaaaaaaaaa2", year.clips[YearSlide.SONG_REVEAL]?.videoId)
+    }
+
+    @Test
     fun theNumberOneSongIsKeptForItsOwnReveal() {
         val full = year(summary(chart, listOf("Lead", "Second", "Third", "Fourth"), albums = 3, genres = 2))
         val top = chart.first().song.videoId

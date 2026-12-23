@@ -549,6 +549,34 @@ data class AccountChannel(
     val key: String get() = pageId ?: dataSyncId ?: name
 }
 
+/**
+ * What a shelf the app builds itself is about. It says where on Home the shelf
+ * goes and how its heading reads: for the kinds with a line above the title,
+ * [HomeShelf.title] is only the name under it — the artist, the song.
+ */
+enum class ShelfKind {
+    OTHER,
+    RECENTS,
+    /** One artist's albums, under the artist's name and picture. */
+    MORE_FROM,
+    /** What sounds like one track played lately, under that track's name. */
+    BECAUSE_YOU_PLAYED,
+    MADE_FOR_YOU,
+    QUICK_PICKS,
+    NEW_TO_YOU,
+    /** An artist and the ones who sound like them; each card is titled with the artist's name. */
+    STATIONS,
+    PLAYLISTS,
+    RECENTLY_ADDED,
+    FORGOTTEN_FAVORITES,
+    /** One genre's albums, under the genre's name. */
+    GENRE,
+    ARTISTS,
+    MOST_PLAYED,
+    GENRES,
+    REDISCOVER,
+}
+
 data class HomeShelf(
     val title: String,
     val items: List<ShelfItem>,
@@ -557,6 +585,9 @@ data class HomeShelf(
     val moreBrowseId: String? = null,
     val moreParams: String? = null,
     val layout: ShelfLayout = ShelfLayout.CARDS,
+    val kind: ShelfKind = ShelfKind.OTHER,
+    /** The picture beside the heading: the artist's, or the track's cover. */
+    val imageUrl: String? = null,
 )
 
 /** These shelves without their music videos, and without any shelf that leaves empty. */

@@ -1516,7 +1516,9 @@
     <string name="creator_start_song">Start song</string>
     <string name="creator_working">Working…</string>
     <string name="import_listen_history">Import listen history</string>
-    <string name="import_listen_history_detail">Brings this account\'s past plays into the Replay. Running it again counts them again.</string>
+    <string name="import_listen_history_detail">将其他应用中的播放记录带入 Replay。已有的播放不会重复计算。</string>
+    <string name="import_listens_automatically">自动导入</string>
+    <string name="import_listens_automatically_subtitle">每隔几小时在 Last.fm 查找其他应用的播放记录</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>

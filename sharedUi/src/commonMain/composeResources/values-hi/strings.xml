@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">आज के हिट्स</string>
     <string name="shelf_listen_again">फिर से सुनें</string>
     <string name="shelf_mixed_for_you">आपके लिए मिक्स</string>
+    <string name="shelf_made_for_you">आपके लिए बनाया गया</string>
+    <string name="shelf_more_from">इनसे और</string>
+    <string name="shelf_because_you_played">क्योंकि आपने सुना</string>
+    <string name="shelf_new_to_you">आपके लिए नया</string>
+    <string name="shelf_stations_for_you">आपके लिए स्टेशन</string>
+    <string name="shelf_your_artists">आपके कलाकार</string>
+    <string name="shelf_most_played">सबसे ज़्यादा चलाए गए</string>
+    <string name="shelf_recently_added">हाल ही में जोड़े गए</string>
+    <string name="shelf_genres">शैलियाँ</string>
+    <string name="shelf_rediscover">अपनी लाइब्रेरी फिर से खोजें</string>
     <string name="shelf_new_releases">नई रिलीज़</string>
     <string name="shelf_quick_picks">त्वरित चयन</string>
     <string name="shelf_recents">हाल ही के</string>

@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">今日热门</string>
     <string name="shelf_listen_again">再次收听</string>
     <string name="shelf_mixed_for_you">为你精选</string>
+    <string name="shelf_made_for_you">为你打造</string>
+    <string name="shelf_more_from">更多作品</string>
+    <string name="shelf_because_you_played">因为你听过</string>
+    <string name="shelf_new_to_you">你没听过的歌</string>
+    <string name="shelf_stations_for_you">为你推荐的电台</string>
+    <string name="shelf_your_artists">你的艺人</string>
+    <string name="shelf_most_played">最常播放</string>
+    <string name="shelf_recently_added">最近添加</string>
+    <string name="shelf_genres">流派</string>
+    <string name="shelf_rediscover">重温你的资料库</string>
     <string name="shelf_new_releases">最新发行</string>
     <string name="shelf_quick_picks">快速选择</string>
     <string name="shelf_recents">最近播放</string>

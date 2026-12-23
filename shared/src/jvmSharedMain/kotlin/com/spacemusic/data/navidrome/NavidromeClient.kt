@@ -121,6 +121,15 @@ data class NavidromePlaylist(
 
 private val GROUP_KEYS = listOf("all", "any")
 
+/** What the server's accounting says of one track this account has played, in whichever app. */
+@Serializable
+data class NavidromePlay(
+    val id: String = "",
+    val playCount: Long? = null,
+    /** ISO 8601, in the server's own offset. */
+    val playDate: String? = null,
+)
+
 /**
  * The fields one update changes. Anything left out is left alone on the
  * server — it reads only the keys the request carries, so a rename is a
@@ -145,13 +154,15 @@ class PlaylistPatch private constructor(private val fields: Map<String, JsonElem
 
 /**
  * Navidrome's own API — the one its web player speaks, under `/api` — for the
- * one thing the Subsonic API has no way to say: a playlist defined by rules.
+ * things the Subsonic API has no way to say: a playlist defined by rules, and
+ * which tracks were played last.
  *
  * The Subsonic API lists a smart playlist as an ordinary read-only one. Which
  * playlists are smart, what their rules are, and how to write either exist
  * only here. It is the route every third-party client takes; Navidrome calls
  * it unstable, so the surface used is the smallest that covers the feature —
- * playlists, and the sign-in they need — and every answer is read leniently.
+ * playlists, the played songs, and the sign-in they need — and every answer is
+ * read leniently.
  *
  * Authentication is a session token: minted by `POST /auth/login` with the
  * username and password the Subsonic calls already use, and sent as
@@ -186,6 +197,21 @@ class NavidromeClient(
             ?: throw NavidromeException(NavidromeException.Kind.NOT_AN_API, "Not Navidrome's API")
         return runCatching { json.decodeFromJsonElement(ListSerializer(NavidromePlaylist.serializer()), list) }
             .getOrElse { throw NavidromeException(NavidromeException.Kind.INVALID, "Couldn't read the playlists") }
+    }
+
+    /**
+     * Rows [start] until [end] of the tracks this account has played, the
+     * latest play first. The Subsonic API dates plays too, but only on a track
+     * already in hand: it lists albums by their last play and never songs.
+     */
+    suspend fun played(start: Int, end: Int): List<NavidromePlay> {
+        val answer = call("GET", "/api/song?_start=$start&_end=$end&_sort=play_date&_order=DESC")
+        if (!answer.ok) throw failure(answer)
+        val list = answer.element() as? JsonArray
+            ?: throw NavidromeException(NavidromeException.Kind.NOT_AN_API, "Not Navidrome's API")
+        return runCatching { json.decodeFromJsonElement(ListSerializer(NavidromePlay.serializer()), list) }
+            .getOrElse { throw NavidromeException(NavidromeException.Kind.INVALID, "Couldn't read the plays") }
+            .filter { it.id.isNotBlank() && !it.playDate.isNullOrBlank() }
     }
 
     /** One playlist, or null when this account can't see one by that id. */

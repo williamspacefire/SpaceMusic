@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">Tubes du moment</string>
     <string name="shelf_listen_again">Réécouter</string>
     <string name="shelf_mixed_for_you">Mix pour vous</string>
+    <string name="shelf_made_for_you">Conçu pour vous</string>
+    <string name="shelf_more_from">Plus de</string>
+    <string name="shelf_because_you_played">Parce que vous avez écouté</string>
+    <string name="shelf_new_to_you">Nouveau pour vous</string>
+    <string name="shelf_stations_for_you">Stations pour vous</string>
+    <string name="shelf_your_artists">Vos artistes</string>
+    <string name="shelf_most_played">Les plus écoutés</string>
+    <string name="shelf_recently_added">Ajouts récents</string>
+    <string name="shelf_genres">Genres</string>
+    <string name="shelf_rediscover">Redécouvrez votre bibliothèque</string>
     <string name="shelf_new_releases">Nouveautés</string>
     <string name="shelf_quick_picks">Sélection rapide</string>
     <string name="shelf_recents">Récents</string>

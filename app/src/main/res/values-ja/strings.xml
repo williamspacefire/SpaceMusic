@@ -1527,7 +1527,9 @@
     <string name="creator_start_song">Start song</string>
     <string name="creator_working">Working…</string>
     <string name="import_listen_history">Import listen history</string>
-    <string name="import_listen_history_detail">Brings this account\'s past plays into the Replay. Running it again counts them again.</string>
+    <string name="import_listen_history_detail">ほかのアプリでの再生をReplayに取り込みます。すでにある再生は二重に数えません。</string>
+    <string name="import_listens_automatically">自動で取り込む</string>
+    <string name="import_listens_automatically_subtitle">数時間ごとにLast.fmでほかのアプリの再生を確認します</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>

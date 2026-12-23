@@ -372,13 +372,18 @@ class SubsonicClient(
      * *was* played" (it counts). A client that only ever sends `true` never
      * appears in the server's now-playing view — which is exactly how a
      * listener's own dashboard stays blank while their music plays.
+     *
+     * [at] dates the play, in epoch millis. Without it the server uses the
+     * moment the report arrives, which for one kept on the phone while the
+     * network was away is hours or days after the music.
      */
-    suspend fun scrobble(trackId: String, submission: Boolean) =
+    suspend fun scrobble(trackId: String, submission: Boolean, at: Long? = null) =
         call(
             "scrobble.view",
-            listOf(
+            listOfNotNull(
                 "id" to trackId,
                 "submission" to submission.toString(),
+                at?.let { "time" to it.toString() },
             ),
         )
 

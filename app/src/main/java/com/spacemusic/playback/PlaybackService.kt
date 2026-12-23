@@ -146,6 +146,7 @@ import com.spacemusic.data.remote.RemoteArtworkStore
 import com.spacemusic.data.scrobbling.LastFM
 import com.spacemusic.data.scrobbling.ListenBrainzManager
 import com.spacemusic.data.scrobbling.ScrobbleRetry
+import com.spacemusic.data.scrobbling.PlayLedger
 import com.spacemusic.data.scrobbling.ScrobbleManager
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.AudioQuality
@@ -805,7 +806,7 @@ class PlaybackService : MediaLibraryService() {
             // stop being told about play: its sampler measures the gap between
             // ticks, and an unclosed one across a pause is an afternoon on the
             // lock screen arriving as an afternoon of listening.
-            if (!isPlaying) ListeningRecorder.onStopped()
+            if (!isPlaying) ListeningRecorder.onPaused()
 
             // ListenBrainz: "now playing" on play/resume too, not just on
             // transition — a track started from idle or resumed from pause
@@ -3593,6 +3594,11 @@ class PlaybackService : MediaLibraryService() {
             about = mediaItem?.mediaId,
         )
 
+        // Before the record below lets go of it: whether the track being left
+        // was listened to, or only skipped past.
+        val subsonicPrev = subsonicPlayingSong
+        val heardOfPrev = subsonicPrev?.let { ListeningRecorder.heardOf(it.videoId) }
+
         // Scrobbling: stop old song, start new song
         scrobbleManager?.onSongStop()
         // And the local record, which needs the transition even when the track
@@ -3609,9 +3615,18 @@ class PlaybackService : MediaLibraryService() {
         // on the transition itself rather than behind isPlaying — a track
         // that is buffering is still the track that is playing, and the
         // server's now-playing list should name it before the first sample.
-        val subsonicPrev = subsonicPlayingSong
         subsonicPlayingSong = newSong
-        if (subsonicPrev != null) SubsonicScrobbler.onStopped(subsonicPrev)
+        if (subsonicPrev != null && heardOfPrev != null) {
+            // A track that ran to its end was played, however short it is.
+            val played = heardOfPrev.counted || previousEnded
+            // Before the server hears of it: whatever it passes on to Last.fm
+            // must be known as this app's own play when the import reads it back.
+            // Last.fm can also be told by this app itself, on a threshold the
+            // listener sets, so anything heard for a while is written down.
+            if (played || heardOfPrev.ms >= RECENT_NOTE_DELAY_MS) PlayLedger.onStopped(subsonicPrev)
+            SubsonicScrobbler.onStopped(subsonicPrev, played)
+        }
+        newSong?.let(PlayLedger::onPlaying)
         newSong?.let(SubsonicScrobbler::onPlaying)
 
         if (exoPlayer.isPlaying) {
@@ -5840,12 +5855,12 @@ class PlaybackService : MediaLibraryService() {
                         }
                     } else if (remoteSampling) {
                         // Paused on the speaker: close the gap like a local pause does.
-                        ListeningRecorder.onStopped()
+                        ListeningRecorder.onPaused()
                     }
                     remoteSampling = playingRemotely
                 } else if (remoteSampling) {
                     remoteSampling = false
-                    ListeningRecorder.onStopped()
+                    ListeningRecorder.onPaused()
                 }
                 delay(PROGRESS_SAMPLE_MS)
             }

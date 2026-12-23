@@ -27,6 +27,7 @@ import com.spacemusic.data.model.MoodGenre
 import com.spacemusic.data.model.MoodGenreSection
 import com.spacemusic.data.model.SearchResult
 import com.spacemusic.data.model.ShelfItem
+import com.spacemusic.data.model.ShelfKind
 import com.spacemusic.data.model.ShelfLayout
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.UiState
@@ -34,6 +35,7 @@ import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.data.sources.SubsonicSource
+import com.spacemusic.playback.TranscodeOffset
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -136,7 +138,7 @@ object SubsonicRepository {
      * Shape-compatible with [com.spacemusic.data.YtMusicRepository.home]
      * so the home screen consumes either without branching.
      */
-    suspend fun home(): Result<HomeFeed> = homeRemote()
+    suspend fun home(turn: Long = 0): Result<HomeFeed> = homeRemote(turn)
 
     /**
      * The home feed as the cache can build it — the server's own shelves from
@@ -144,7 +146,7 @@ object SubsonicRepository {
      * moods) is absent, and "Recently played"/"Most played" read as newest
      * since the cache holds no play accounting. Null when nothing is synced.
      */
-    suspend fun homeFromCache(): HomeFeed? {
+    suspend fun homeFromCache(turn: Long = 0): HomeFeed? {
         SubsonicLibraryCache.ensureLoaded()
         SubsonicLibraryCache.ensureSongsLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
@@ -154,49 +156,182 @@ object SubsonicRepository {
         val genres = SubsonicLibraryCache.cachedGenres().map { name ->
             SubsonicGenre(value = name, songCount = SubsonicLibraryCache.songsByGenre(name, Int.MAX_VALUE).size)
         }
-        val aiCards = SubsonicLibraryCache
-            .aiPlaylistsOf(LocalDate.now().toEpochDay())
-            .ifEmpty { SubsonicLibraryCache.latestAiPlaylists(LocalDate.now().toEpochDay() + 1).orEmpty() }
-            .map { playlist ->
-                ShelfItem(
-                    title = playlist.title,
-                    subtitle = if (playlist.local) "${playlist.songs.size} songs" else "AudioMuse · ${playlist.songs.size} songs",
-                    thumbnailUrl = playlist.songs.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it) },
-                    videoId = null,
-                    browseId = SubsonicSongs.mixBrowseId(playlist.title, "ai:${playlist.day}:${playlist.index}"),
-                )
-            }
         val shelves = buildList {
-            recents(subsonic, key, emptyList())?.let(::add)
-            quickPicksFromCache(subsonic, key)?.let(::add)
-            aiCards.takeIf { it.isNotEmpty() }?.let { add(HomeShelf(title = "Made for you", items = it)) }
-            artists(subsonic, newest, emptyList())?.let(::add)
+            recents(subsonic, key)?.let(::add)
+            addAll(suggestedShelves(subsonic, key))
+            addAll(tasteShelves(subsonic, key, turn))
             playlistShelf(subsonic, SubsonicLibraryCache.cachedPlaylists())?.let(::add)
-            albumShelf("Recently added", newest, subsonic)?.let(::add)
+            albumShelf("Recently added", newest, subsonic, ShelfKind.RECENTLY_ADDED)?.let(::add)
             genreShelf(subsonic, genres)?.let(::add)
-            albumShelf("Rediscover your library", SubsonicLibraryCache.albumsAsListed("random", 10), subsonic)?.let(::add)
-            starredShelf(subsonic, key, SubsonicLibraryCache.cachedStarred())?.let(::add)
+            albumShelf(
+                "Rediscover your library", SubsonicLibraryCache.albumsAsListed("random", 10), subsonic, ShelfKind.REDISCOVER,
+            )?.let(::add)
         }
         return HomeFeed(shelves = shelves, continuation = null)
     }
 
-    /** "Quick picks" from the cache: a track off each album, then the starred ones. */
-    private suspend fun quickPicksFromCache(
-        subsonic: SubsonicClient,
-        key: String,
-    ): HomeShelf? = coroutineScope {
-        val played = SubsonicLibraryCache.albumsAsListed("newest", QUICK_PICK_ALBUMS)
-            .map { album -> async { SubsonicLibraryCache.songsOfAlbum(album.id).firstOrNull() } }
-            .awaitAll()
-            .filterNotNull()
-        val songs = (played + SubsonicLibraryCache.cachedStarred())
-            .distinctBy { it.id }
-            .take(QUICK_PICK_ROWS)
+    /**
+     * The shelves the listening itself fills, off the synced library and the
+     * server's plays: nobody is asked, so they are the same with the server
+     * away. [turn] deals another hand of the same taste.
+     */
+    private suspend fun tasteShelves(subsonic: SubsonicClient, key: String, turn: Long): List<HomeShelf> =
+        withContext(Dispatchers.Default) {
+            SubsonicLibraryCache.ensureSongsLoaded()
+            val now = System.currentTimeMillis()
+            val library = SubsonicLibraryCache.cachedSongs()
+            val byId = library.associateBy { it.id }
+            val heard = Suggestions.heardOf(library)
+            val random = Random(turn * 1_000_003 + LocalDate.now().toEpochDay())
+            val weights = heard.associate { it.id to Taste.weight(it, now) }
+            // An artist here is one the library can open, compilations' "Various" aside.
+            val artists = Taste.artists(heard, now)
+                .mapNotNull(SubsonicLibraryCache::artistById)
+                .filter { isAnArtist(it.name) }
+            val rankOf = artists.withIndex().associate { (rank, artist) -> artist.id to rank }
+            fun albumCard(album: SubsonicAlbum) = ShelfItem(
+                title = album.name,
+                subtitle = album.artist,
+                thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
+                videoId = null,
+                browseId = albumBrowseId(album.id),
+            )
+            fun songs(rows: List<SubsonicSong>) = rows.map { SubsonicSongs.songOf(it, key, subsonic) }
+
+            buildList {
+                // The artists they are into now, not always the same three.
+                val leading = Taste.draw(artists.take(MORE_FROM_AMONG), MORE_FROM_EASE, random)
+                    .map { it to SubsonicLibraryCache.albumsOfArtist(it.id) }
+                    .filter { (_, albums) -> albums.size >= MORE_FROM_LEAST }
+                    .take(MORE_FROM_SHELVES)
+                leading.forEach { (artist, albums) ->
+                    add(
+                        HomeShelf(
+                            title = artist.name,
+                            items = albums.shuffled(random).take(SHELF_ALBUMS).map(::albumCard),
+                            kind = ShelfKind.MORE_FROM,
+                            moreBrowseId = artistBrowseId(artist.id),
+                            imageUrl = pictureOf(artist, subsonic),
+                        ),
+                    )
+                }
+
+                val lately = SubsonicRecents.ids(key).mapNotNullTo(HashSet()) { SubsonicSongs.parsePackedId(it)?.second }
+                val favourites = heard.filterNot { it.id in lately }.sortedByDescending { weights.getValue(it.id) }
+                val picks = Taste.capped(Taste.draw(favourites.take(QUICK_PICK_AMONG), QUICK_PICK_EASE, random), 2) { it.artistId }
+                    .take(QUICK_PICK_ROWS)
+                    .mapNotNull { byId[it.id] }
+                songShelf("Quick picks", songs(picks), ShelfLayout.LIST, ShelfKind.QUICK_PICKS)?.let(::add)
+
+                // Stations are for the artists the shelves above left out.
+                val featured = leading.mapTo(HashSet()) { it.first.id }
+                val stations = Taste.draw(artists.filterNot { it.id in featured }.take(STATIONS_AMONG), MORE_FROM_EASE, random)
+                    .take(STATION_CARDS)
+                    .map { artist ->
+                        ShelfItem(
+                            title = artist.name,
+                            subtitle = "",
+                            thumbnailUrl = pictureOf(artist, subsonic),
+                            videoId = null,
+                            browseId = SubsonicSongs.mixBrowseId("${artist.name} & Similar", "artist:${artist.id}:${artist.name}"),
+                        )
+                    }
+                if (stations.size >= SHELF_LEAST) {
+                    add(HomeShelf(title = "Stations for you", items = stations, kind = ShelfKind.STATIONS))
+                }
+
+                // Played much once and not in a long while.
+                val away = heard
+                    .filter { it.count >= FORGOTTEN_PLAYS && it.at > 0L && now - it.at > FORGOTTEN_DAYS * Taste.DAY_MS }
+                    .sortedByDescending { it.count }
+                val forgotten = Taste.capped(Taste.draw(away.take(FORGOTTEN_AMONG), FORGOTTEN_EASE, random), 2) { it.artistId }
+                    .take(QUICK_PICK_ROWS)
+                    .mapNotNull { byId[it.id] }
+                if (forgotten.size >= SHELF_LEAST) {
+                    songShelf("Forgotten favorites", songs(forgotten), ShelfLayout.LIST, ShelfKind.FORGOTTEN_FAVORITES)?.let(::add)
+                }
+
+                // The genres they listen to rather than the ones they own most
+                // of, each led by the artists in it they already care for.
+                val genres = heard
+                    .mapNotNull { track -> byId[track.id]?.genre?.trim()?.takeIf { it.isNotEmpty() }?.let { it to weights.getValue(track.id) } }
+                    .groupBy({ it.first }, { it.second })
+                    .entries.sortedByDescending { it.value.sum() }
+                    .map { it.key }
+                val ofGenre = library.groupBy { it.genre?.trim() }
+                Taste.draw(genres.take(GENRE_SHELVES_AMONG), GENRE_SHELVES_EASE, random)
+                    .mapNotNull { genre ->
+                        val albums = ofGenre[genre].orEmpty()
+                            .mapNotNull { it.albumId }.distinct()
+                            .mapNotNull(SubsonicLibraryCache::albumById)
+                            .sortedBy { rankOf[it.artistId] ?: Int.MAX_VALUE }
+                        val cards = Taste.capped(Taste.draw(albums, GENRE_ALBUM_EASE, random), 2) { it.artistId }.take(SHELF_ALBUMS)
+                        if (cards.size < SHELF_LEAST) return@mapNotNull null
+                        HomeShelf(
+                            title = genre,
+                            items = cards.map(::albumCard),
+                            kind = ShelfKind.GENRE,
+                            moreBrowseId = genreBrowseId(genre),
+                        )
+                    }
+                    .take(GENRE_SHELVES)
+                    .let(::addAll)
+
+                val yours = artists.take(ARTIST_CARDS).map { artist ->
+                    ShelfItem(
+                        title = artist.name,
+                        subtitle = "Artist",
+                        thumbnailUrl = pictureOf(artist, subsonic),
+                        videoId = null,
+                        browseId = artistBrowseId(artist.id),
+                    )
+                }
+                if (yours.isNotEmpty()) add(HomeShelf(title = "Your artists", items = yours, kind = ShelfKind.ARTISTS))
+            }
+        }
+
+    /** An artist's own picture, or a cover of theirs. */
+    private fun pictureOf(artist: SubsonicArtist, subsonic: SubsonicClient): String? =
+        artist.artistImageUrl?.takeIf { it.isNotBlank() }
+            ?: artist.coverArt?.let { subsonic.coverArtUrl(it) }
+            ?: SubsonicLibraryCache.albumsOfArtist(artist.id).firstNotNullOfOrNull { it.coverArt }?.let { subsonic.coverArtUrl(it) }
+
+    /**
+     * What [Suggestions] last worked out, as shelves, with the day's AI
+     * playlists beside its mixes. Read off this device alone.
+     */
+    private suspend fun suggestedShelves(subsonic: SubsonicClient, key: String): List<HomeShelf> {
+        SubsonicLibraryCache.ensureSongsLoaded()
+        val set = Suggestions.latest(key).takeIf { audiomuse() != null }
+        fun songs(ids: List<String>) = ids.mapNotNull(SubsonicLibraryCache::songById)
             .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
-        songShelf("Quick picks", songs, ShelfLayout.LIST)
+        return buildList {
+            set?.because.orEmpty().forEach { because ->
+                val seed = SubsonicLibraryCache.songById(because.seed) ?: return@forEach
+                songShelf(seed.title, songs(because.ids), ShelfLayout.LIST, ShelfKind.BECAUSE_YOU_PLAYED)
+                    ?.copy(imageUrl = SubsonicSongs.songOf(seed, key, subsonic).thumbnailUrl)
+                    ?.let(::add)
+            }
+            val covers = HashSet<String?>()
+            val mixes = set?.mixes.orEmpty().map { mix ->
+                val rows = songs(mix.ids)
+                ShelfItem(
+                    title = "Mix ${mix.index + 1}",
+                    subtitle = mix.artists.joinToString(", "),
+                    // Two mixes leading with one album would look like one mix.
+                    thumbnailUrl = (rows.firstOrNull { covers.add(it.thumbnailUrl) } ?: rows.firstOrNull())?.thumbnailUrl,
+                    videoId = null,
+                    browseId = SubsonicSongs.mixBrowseId("Mix ${mix.index + 1}", "daily:${set?.day}:${mix.index}"),
+                )
+            }
+            val made = mixes + aiMixes().map { it.item }
+            if (made.isNotEmpty()) add(HomeShelf(title = "Made for you", items = made, kind = ShelfKind.MADE_FOR_YOU))
+            songShelf("New to you", songs(set?.unheard.orEmpty()).take(NEW_ROWS), ShelfLayout.LIST, ShelfKind.NEW_TO_YOU)
+                ?.let(::add)
+        }
     }
 
-    private suspend fun homeRemote(): Result<HomeFeed> = runCatching {
+    private suspend fun homeRemote(turn: Long): Result<HomeFeed> = runCatching {
         val subsonic = client()
             ?: return@runCatching HomeFeed(shelves = emptyList(), continuation = null)
         val key = serverKey(subsonic)
@@ -208,60 +343,45 @@ object SubsonicRepository {
             // read answering a failure as "nothing", an unreachable server
             // built an empty home and put it over the cache's full one.
             val newest = async { subsonic.albums(type = "newest", size = 14) }
-            val recent = async { albums("recent", 14) }
-            val frequent = async { albums("frequent", 10) }
+            val frequent = async { albums("frequent", 14) }
             val random = async { albums("random", 10) }
             val playlists = async { listedPlaylists(subsonic) }
-            val starred = async { runCatching { subsonic.starred() }.getOrElse { SubsonicLibraryCache.cachedStarred() } }
             val genres = async { runCatching { subsonic.genres() }.getOrDefault(emptyList()) }
-            awaitAll(newest, recent, frequent, random, playlists, starred, genres)
+            val plays = async { refreshServerPlays() }
+            awaitAll(newest, frequent, random, playlists, genres, plays)
 
             val shelves = buildList {
-                recents(subsonic, key, recent.await())?.let(::add)
-                quickPicks(subsonic, key, starred.await(), recent.await())?.let(::add)
-                artists(subsonic, recent.await(), frequent.await())?.let(::add)
+                recents(subsonic, key)?.let(::add)
+                addAll(suggestedShelves(subsonic, key))
+                addAll(tasteShelves(subsonic, key, turn))
                 playlistShelf(subsonic, playlists.await())?.let(::add)
-                albumShelf("Recently played", recent.await(), subsonic)?.let(::add)
-                albumShelf("Most played", frequent.await(), subsonic)?.let(::add)
+                albumShelf("Most played", frequent.await(), subsonic, ShelfKind.MOST_PLAYED)?.let(::add)
                 genreShelf(subsonic, genres.await())?.let(::add)
-                albumShelf("Recently added", newest.await(), subsonic)?.let(::add)
-                albumShelf("Rediscover your library", random.await(), subsonic)?.let(::add)
-                starredShelf(subsonic, key, starred.await())?.let(::add)
+                albumShelf("Recently added", newest.await(), subsonic, ShelfKind.RECENTLY_ADDED)?.let(::add)
+                albumShelf("Rediscover your library", random.await(), subsonic, ShelfKind.REDISCOVER)?.let(::add)
             }
             TrackLog.d(TAG, "library home: " + shelves.joinToString { "${it.title}=${it.items.size}" })
             HomeFeed(shelves = shelves, continuation = null)
         }
     }
 
-    /**
-     * What AudioMuse adds to [home]: a mix for each mood it found in this
-     * collection, and the tracks that sound like the artist played most
-     * lately. Both are its own analysis of the listener's files, which is
-     * what no amount of server accounting can say.
-     *
-     * Kept apart from [home] because the text search behind a mix takes
-     * seconds: the page shows without these and gains them in place.
-     */
-    /**
-     * [seed] rotates the mood mixes: the query each card is asked with
-     * changes with it, so a pull turns the shelf without renaming anything.
-     * 0 leaves every mood on its first query.
-     */
     /** Whether a two-day generation is walking right now. */
     @Volatile private var aiGenerating = false
     private val aiScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     /**
-     * The shelves AudioMuse adds to the home feed, built from the cache at
-     * once. The two-day generation behind them runs beside this call, not in
-     * it: the pipeline takes minutes per playlist, and holding the shelf for
-     * it meant minutes of nothing where "Made for you" should be. What is
-     * stored shows now; what the walk lands shows on the next refresh.
+     * The shelves AudioMuse adds to the home feed, brought up to date: worked
+     * out again when they have grown old or [renew] asks — see [Suggestions].
+     * It takes seconds, which is why [home] and [homeFromCache] already carry
+     * the last ones, and these replace them in place.
+     *
+     * The two-day generation of the AI playlists runs beside this call, not
+     * in it: the pipeline takes minutes per playlist. What is stored shows
+     * now; what the walk lands shows on the next refresh.
      */
-    suspend fun homeWithAudiomuse(seed: Long = 0): List<HomeShelf> {
+    suspend fun homeWithAudiomuse(renew: Boolean = false): List<HomeShelf> {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
-        val muse = audiomuse()
         // Asked once; a walk already running is left to finish.
         if (!aiGenerating) {
             aiGenerating = true
@@ -272,26 +392,18 @@ object SubsonicRepository {
             }
         }
         return runCatching {
-            coroutineScope {
-                val day = LocalDate.now().toEpochDay()
-                val made = async {
-                    // The day's AI playlists lead the shelf — new names every
-                    // day, generated once and stored — and the mood mixes'
-                    // rotation follows the day with them. Without AudioMuse
-                    // the playlists are the library's own accounting (see
-                    // [generateAiPlaylists]) and there are no mood mixes;
-                    // the shelf is the playlists alone.
-                    val ai = aiMixes()
-                    val shelf = muse
-                        ?.let { moodMixes(it, subsonic, key, day) }
-                        ?.let { base -> base.copy(items = ai.map { it.item } + base.items) }
-                        ?: HomeShelf(title = "Made for you", items = ai.map { it.item })
-                    shelf.takeIf { it.items.isNotEmpty() }
-                }
-                val sounds = async { muse?.let { soundsLike(it, subsonic, key) } }
-                listOfNotNull(made.await(), sounds.await())
+            SubsonicLibraryCache.ensureSongsLoaded()
+            audiomuse(readTimeoutSec = MIX_TIMEOUT_SEC)?.let { muse ->
+                Suggestions.current(
+                    muse = muse,
+                    server = key,
+                    library = SubsonicLibraryCache.cachedSongs(),
+                    recent = SubsonicRecents.ids(key).mapNotNull { SubsonicSongs.parsePackedId(it)?.second },
+                    renew = renew,
+                )
             }
-        }.getOrDefault(emptyList())
+            suggestedShelves(subsonic, key)
+        }.onFailure { TrackLog.w(TAG, "suggestions failed: ${it.message}") }.getOrDefault(emptyList())
     }
 
     /**
@@ -482,37 +594,6 @@ object SubsonicRepository {
         }
     }
 
-    /** "Made for you": the mood mixes' flagships, each opening as a mix page. */
-    private suspend fun moodMixes(
-        muse: AudioMuseClient,
-        subsonic: SubsonicClient,
-        key: String,
-        seed: Long,
-    ): HomeShelf? {
-        val items = moodMixCards(subsonic, key, seed)
-            .filter { it.englishTitle.endsWith(" Supermix") }
-            .map { it.item }
-        return HomeShelf(title = "Made for you", items = items, layout = ShelfLayout.CARDS)
-            .takeIf { it.items.isNotEmpty() }
-    }
-
-    /** "Sounds like …": AudioMuse's blend of the artist played most lately. */
-    private suspend fun soundsLike(
-        muse: AudioMuseClient,
-        subsonic: SubsonicClient,
-        key: String,
-    ): HomeShelf? {
-        val recent = runCatching { subsonic.albums(type = "recent", size = 14) }.getOrDefault(emptyList())
-        val seed = recent.firstNotNullOfOrNull { album ->
-            album.artistId?.let { it to album.artist }
-        } ?: return null
-        val songs = runCatching {
-            muse.alchemy(addArtistIds = listOf(seed.first), n = SOUNDS_LIKE_ROWS)
-                .mapNotNull { track -> track.rowAsSong(subsonic, key) }
-        }.getOrDefault(emptyList())
-        return songShelf("Sounds like ${seed.second}", songs, ShelfLayout.LIST)
-    }
-
     // ── Server playlists, as the app's own playlist layer ─────────────────
 
     /**
@@ -643,165 +724,121 @@ object SubsonicRepository {
     }
 
     /**
-     * "Recents": the tracks played most lately, one row per play — what the
-     * player itself heard, newest first, as read back from the server. Behind
-     * them, the server's own per-track accounting — each recently played
-     * album's rows carry the account's `played` timestamps, so plays made in
-     * another player on the same account take their real order here instead
-     * of being unknown to this app. See [serverRecentTracks].
+     * "Recents": the tracks played most lately, one row per track — in this
+     * app or any other on the account, in the order they were played. See
+     * [SubsonicRecents] for the two records it is read from.
      */
-    private suspend fun recents(
-        subsonic: SubsonicClient,
-        key: String,
-        recent: List<SubsonicAlbum>,
-    ): HomeShelf? = coroutineScope {
-        suspend fun track(id: String): Song? {
-            // The list stores playback keys — `src:<config>::<track>` — and
-            // the server knows the track part only. Read back with the whole
-            // key and every lookup fails, which is exactly what used to
-            // happen: the failure fell through to the album fallback and a
-            // compilation's track one headlined Recents.
-            val (_, trackId) = SubsonicSongs.parsePackedId(id) ?: return null
-            // The last sync's copy of the track answers first: the offline
-            // home feed drew live getSong calls per row — a "cache" path
-            // that waited on the server after all.
-            SubsonicLibraryCache.songById(trackId)?.let { row ->
-                return SubsonicSongs.songOf(row, key, subsonic)
-            }
-            return runCatching { subsonic.call("getSong.view", listOf("id" to trackId)).song }
-                .onFailure {
-                    // A failure here once fell through to the album fallback
-                    // silently; name it.
-                    TrackLog.w(TAG, "recents read-back failed for $id", it)
-                }
-                .getOrNull()
-                ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
-        }
+    private suspend fun recents(subsonic: SubsonicClient, key: String): HomeShelf? =
+        songShelf(RECENTS_TITLE, playedLately(subsonic, key, RECENT_ROWS), ShelfLayout.LIST, ShelfKind.RECENTS)
 
-        val stored = SubsonicRecents.ids()
-            .filterNot { it.isBlank() }
-            .distinct()
-        val played = stored
-            .take(RECENT_ROWS)
-            .map { id -> async { track(id) } }
+    /** The [count] tracks played last, each row as the library now has it. */
+    private suspend fun playedLately(subsonic: SubsonicClient, key: String, count: Int): List<Song> = coroutineScope {
+        SubsonicLibraryCache.ensureSongsLoaded()
+        // A few to spare, for the ones the library no longer holds.
+        SubsonicRecents.ids(key, count + count / 2)
+            .map { id ->
+                async {
+                    // The list stores playback keys — `src:<config>::<track>`
+                    // — and the server knows the track part only.
+                    val trackId = SubsonicSongs.parsePackedId(id)?.second ?: return@async null
+                    // The last sync's copy answers first: a list this long
+                    // used to walk the server one getSong after another.
+                    (SubsonicLibraryCache.songById(trackId)
+                        ?: runCatching { subsonic.call("getSong.view", listOf("id" to trackId)).song }
+                            .onFailure { TrackLog.d(TAG, "recents: $trackId not read back: ${it.message}") }
+                            .getOrNull())
+                        ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
+                }
+            }
             .awaitAll()
             .filterNotNull()
-        // What this device never saw: the same account's plays on other
-        // players, as the server remembers them. Nothing here when the feed
-        // is cache-only — the cache's play accounting is stale by design.
-        val elsewhere = if (recent.isEmpty()) emptyList() else serverRecentTracks(subsonic, key, recent)
-            .filterNot { row -> row.videoId in played.map { it.videoId }.toSet() }
-        songShelf(RECENTS_TITLE, (played + elsewhere).take(RECENT_ROWS), ShelfLayout.LIST)
+            .take(count)
     }
 
     /**
-     * The Recents shelf from this device's own record and the synced library:
-     * what a play changes on Home, without asking the server for the page.
+     * The Recents shelf from what is already on this device — its own notes
+     * and the server's plays as last asked — and the synced library: what a
+     * play changes on Home, without asking for the page.
      */
     suspend fun recentsShelf(): HomeShelf? = withContext(Dispatchers.Default) {
         val subsonic = client() ?: return@withContext null
-        SubsonicLibraryCache.ensureSongsLoaded()
-        runCatching { recents(subsonic, serverKey(subsonic), emptyList()) }.getOrNull()
+        runCatching { recents(subsonic, serverKey(subsonic)) }.getOrNull()
+    }
+
+    private val askingPlays = Mutex()
+
+    /** When the server's plays were last asked for, and of which server. */
+    @Volatile private var playsAsked: Pair<String, Long>? = null
+
+    /**
+     * Brings [ServerPlays] up to date: whatever was played since it was last
+     * asked, in any app. One small read when little has — it is asked for at
+     * every visit to Home — and the whole history the first time, which is
+     * what the counts behind the suggestions and an artist's top songs want.
+     *
+     * Answers whether the order of the latest plays moved. Nothing is asked
+     * again within [maxAgeMs], and a server that can't be asked changes nothing.
+     */
+    suspend fun refreshServerPlays(maxAgeMs: Long = 0L): Boolean = askingPlays.withLock {
+        val subsonic = client() ?: return@withLock false
+        val key = serverKey(subsonic)
+        val now = System.currentTimeMillis()
+        playsAsked?.let { (server, at) -> if (server == key && now - at < maxAgeMs) return@withLock false }
+        val known = ServerPlays.latest(key).firstOrNull()?.at ?: 0L
+        val plays = nativePlays(known) ?: runCatching { albumPlays(subsonic) }
+            .onFailure { TrackLog.d(TAG, "plays not asked: ${it.message}") }
+            .getOrNull()
+            ?: return@withLock false
+        playsAsked = key to now
+        ServerPlays.store(key, plays).also { moved ->
+            TrackLog.d(TAG, "server plays: ${plays.size} read in ${System.currentTimeMillis() - now} ms, order moved=$moved")
+        }
+    }
+
+    /** The plays newer than [known], from Navidrome's own API; null where there is none to ask. */
+    private suspend fun nativePlays(known: Long): List<ServerPlays.Play>? {
+        val navidrome = SmartPlaylists.nativeClient() ?: return null
+        return runCatching {
+            val plays = mutableListOf<ServerPlays.Play>()
+            val page = if (known > 0L) PLAYS_PAGE else PLAYS_FIRST_PAGE
+            while (plays.size < PLAYS_MAX) {
+                val rows = navidrome.played(plays.size, plays.size + page).mapNotNull { row ->
+                    ServerPlays.millisOf(row.playDate)?.let { ServerPlays.Play(row.id, row.playCount ?: 1L, it) }
+                }
+                plays += rows
+                if (rows.size < page || rows.last().at <= known) break
+            }
+            plays
+        }.onFailure { TrackLog.d(TAG, "plays not listed natively: ${it.message}") }.getOrNull()
     }
 
     /**
-     * The server's recently played albums, walked in the list's own
-     * most-recent-first order, each album's tracks carrying the account's
-     * `played` timestamp — so a track played in another app surfaces here at
-     * its true recency, one row per track. No timestamp on a row (a server
-     * that doesn't keep one, or a track never played) leaves it out: putting
-     * an unplayed track up is how "Skin" — track one of the compilation the
-     * last single lives on — once headlined Recents.
+     * The same from the Subsonic API alone, which dates a track's last play
+     * but lists only albums by theirs: the latest few are walked.
      */
-    private suspend fun serverRecentTracks(
-        subsonic: SubsonicClient,
-        key: String,
-        recent: List<SubsonicAlbum>,
-    ): List<Song> = coroutineScope {
-        val rows = recent.take(SERVER_RECENT_ALBUMS)
+    private suspend fun albumPlays(subsonic: SubsonicClient): List<ServerPlays.Play> = coroutineScope {
+        subsonic.albums(type = "recent", size = SERVER_RECENT_ALBUMS)
             .map { album -> async { runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList()) } }
             .awaitAll()
             .flatten()
-            .filter { it.played != null }
-            .distinctBy { it.id }
-            .sortedByDescending { row ->
-                runCatching { Instant.parse(row.played) }.getOrNull() ?: Instant.EPOCH
+            // No date, no play: putting an unplayed track up is how a
+            // compilation's track one once headlined Recents.
+            .mapNotNull { row ->
+                ServerPlays.millisOf(row.played)?.let { ServerPlays.Play(row.id, row.playCount ?: 1L, it) }
             }
-            .take(RECENT_ROWS)
-        rows.mapNotNull { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }
 
-    /**
-     * The listening record: every play this app noted, newest first, each row
-     * read back from the server as it is now — the History page's whole list,
-     * where the home feed's shelf takes only the leading rows.
-     */
+    /** The listening record, newest first: the History page's whole list, and the car's Recents. */
     suspend fun listeningHistory(): Result<List<Song>> = runCatching {
         val subsonic = client() ?: return Result.success(emptyList())
-        val key = serverKey(subsonic)
-        SubsonicLibraryCache.ensureSongsLoaded()
-        val stored = SubsonicRecents.ids().filterNot { it.isBlank() }.distinct()
-        coroutineScope {
-            stored.map { id ->
-                async {
-                    // Same unpack as [recents]: the list stores playback keys,
-                    // the server knows the track part only.
-                    val (_, trackId) = SubsonicSongs.parsePackedId(id) ?: return@async null
-                    // The synced library answers first — this used to walk the
-                    // whole list one getSong after another, and the page drew
-                    // a skeleton the whole walk.
-                    SubsonicLibraryCache.songById(trackId)?.let { row ->
-                        return@async SubsonicSongs.songOf(row, key, subsonic)
-                    }
-                    runCatching { subsonic.call("getSong.view", listOf("id" to trackId)).song }
-                        .getOrNull()
-                        ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
-                }
-            }.awaitAll().filterNotNull()
-        }
-    }
-
-    /**
-     * "Quick picks": a track off each album played lately, then the starred
-     * ones — the two lists that say what this listener is into right now.
-     */
-    private suspend fun quickPicks(
-        subsonic: SubsonicClient,
-        key: String,
-        starred: List<SubsonicSong>,
-        recent: List<SubsonicAlbum>,
-    ): HomeShelf? = coroutineScope {
-        val played = recent.take(QUICK_PICK_ALBUMS)
-            .map { album ->
-                async {
-                    runCatching { subsonic.album(album.id)?.song.orEmpty() }.getOrDefault(emptyList())
-                }
-            }
-            .awaitAll()
-            .mapNotNull { it.firstOrNull() }
-        val songs = (played + starred).distinctBy { it.id }.take(QUICK_PICK_ROWS)
-            .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
-        songShelf("Quick picks", songs, ShelfLayout.LIST)
-    }
-
-    private fun starredShelf(subsonic: SubsonicClient, key: String, starred: List<SubsonicSong>): HomeShelf? {
-        val items = starred.take(10).map { row ->
-            ShelfItem(
-                title = row.title,
-                subtitle = row.artist.orEmpty(),
-                thumbnailUrl = row.coverArt?.let { subsonic.coverArtUrl(it) },
-                // The packed id, or the row taps into nothing.
-                videoId = SubsonicSongs.packedId(key, row.id),
-                browseId = null,
-            )
-        }
-        return (HomeShelf(title = "Starred", items = items, layout = ShelfLayout.LIST))
-            .takeIf { items.isNotEmpty() }
+        refreshServerPlays(maxAgeMs = PLAYS_FRESH_MS)
+        playedLately(subsonic, serverKey(subsonic), HISTORY_ROWS)
     }
 
     private fun playlistShelf(subsonic: SubsonicClient, list: List<SubsonicPlaylist>): HomeShelf? {
         val items = list.map { playlist -> playlistCard(playlist, subsonic) }
-        return HomeShelf(title = LibraryPage.PLAYLISTS_SHELF, items = items).takeIf { items.isNotEmpty() }
+        return HomeShelf(title = LibraryPage.PLAYLISTS_SHELF, items = items, kind = ShelfKind.PLAYLISTS)
+            .takeIf { items.isNotEmpty() }
     }
 
     /**
@@ -851,28 +888,6 @@ object SubsonicRepository {
         }
     }
 
-    /** The artists behind the albums played lately and most, each once. */
-    private fun artists(
-        subsonic: SubsonicClient,
-        recent: List<SubsonicAlbum>,
-        frequent: List<SubsonicAlbum>,
-    ): HomeShelf? {
-        val items = (recent + frequent)
-            .filter { it.artistId != null }
-            .distinctBy { it.artistId }
-            .take(ARTIST_CARDS)
-            .map { album ->
-                ShelfItem(
-                    title = album.artist,
-                    subtitle = "Artist",
-                    thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it) },
-                    videoId = null,
-                    browseId = album.artistId?.let(::artistBrowseId),
-                )
-            }
-        return HomeShelf(title = "Your artists", items = items).takeIf { items.isNotEmpty() }
-    }
-
     private suspend fun genreShelf(
         subsonic: SubsonicClient,
         genres: List<SubsonicGenre>,
@@ -893,7 +908,7 @@ object SubsonicRepository {
                 }
             }
             .awaitAll()
-        HomeShelf(title = "Genres", items = items, layout = ShelfLayout.CARDS)
+        HomeShelf(title = "Genres", items = items, layout = ShelfLayout.CARDS, kind = ShelfKind.GENRES)
             .takeIf { items.isNotEmpty() }
     }
 
@@ -942,6 +957,7 @@ object SubsonicRepository {
         title: String,
         albums: List<SubsonicAlbum>,
         subsonic: SubsonicClient,
+        kind: ShelfKind,
     ): HomeShelf? {
         val items = albums.map { album ->
             ShelfItem(
@@ -952,10 +968,10 @@ object SubsonicRepository {
                 browseId = albumBrowseId(album.id),
             )
         }
-        return HomeShelf(title = title, items = items).takeIf { items.isNotEmpty() }
+        return HomeShelf(title = title, items = items, kind = kind).takeIf { items.isNotEmpty() }
     }
 
-    private fun songShelf(title: String, songs: List<Song>, layout: ShelfLayout): HomeShelf? {
+    private fun songShelf(title: String, songs: List<Song>, layout: ShelfLayout, kind: ShelfKind): HomeShelf? {
         val items = songs.map { song ->
             ShelfItem(
                 title = song.title,
@@ -965,20 +981,48 @@ object SubsonicRepository {
                 browseId = null,
             )
         }
-        return HomeShelf(title = title, items = items, layout = layout).takeIf { items.isNotEmpty() }
+        return HomeShelf(title = title, items = items, layout = layout, kind = kind).takeIf { items.isNotEmpty() }
     }
 
     /** The home screen's own name for its lead list, which it lays out in two columns. */
     const val RECENTS_TITLE = "Recents"
     const val RECENT_ROWS = 12
-    /** How many of the server's recently played albums [serverRecentTracks] walks. */
-    private const val SERVER_RECENT_ALBUMS = 6
-    private const val QUICK_PICK_ALBUMS = 8
+    /** How far back the History page goes. */
+    private const val HISTORY_ROWS = 150
+    /** How many of the server's recently played albums [albumPlays] walks. */
+    private const val SERVER_RECENT_ALBUMS = 8
+    /** How old the server's plays may be before a visit asks for them again. */
+    const val PLAYS_FRESH_MS = 30_000L
+    /** The rows of one read of the plays: a visit's, and the first ever's. */
+    private const val PLAYS_PAGE = 60
+    private const val PLAYS_FIRST_PAGE = 500
+    private const val PLAYS_MAX = 5_000
     private const val QUICK_PICK_ROWS = 12
-    private const val ARTIST_CARDS = 10
+    private const val ARTIST_CARDS = 12
+
+    // How deep each shelf the listening fills draws from, how flat the draw
+    // is (see [Taste.draw]), and how much of it is shown.
+    private const val SHELF_LEAST = 4
+    private const val SHELF_ALBUMS = 12
+    private const val MORE_FROM_AMONG = 15
+    private const val MORE_FROM_EASE = 5.0
+    private const val MORE_FROM_LEAST = 3
+    private const val MORE_FROM_SHELVES = 3
+    private const val STATIONS_AMONG = 25
+    private const val STATION_CARDS = 8
+    private const val QUICK_PICK_AMONG = 200
+    private const val QUICK_PICK_EASE = 40.0
+    private const val FORGOTTEN_PLAYS = 5L
+    private const val FORGOTTEN_DAYS = 75L
+    private const val FORGOTTEN_AMONG = 250
+    private const val FORGOTTEN_EASE = 60.0
+    private const val GENRE_SHELVES = 4
+    private const val GENRE_SHELVES_AMONG = 6
+    private const val GENRE_SHELVES_EASE = 2.0
+    private const val GENRE_ALBUM_EASE = 10.0
+    private const val NEW_ROWS = 16
     private const val GENRE_CARDS = 10
     private const val MIX_CARDS = 8
-    private const val SOUNDS_LIKE_ROWS = 12
 
     /**
      * One artist, album or playlist page, as the app's detail router reads
@@ -1026,16 +1070,11 @@ object SubsonicRepository {
                     ?: SubsonicLibraryCache.cachedSongs().firstOrNull { it.artistId == id }
                         ?.let { SubsonicArtist(id = id, name = it.artist.orEmpty(), albumCount = albums.size) }
                     ?: return null
-                // YouTube's ranking of this artist's songs, as the cache
-                // holds it: the popular ones first, each the server's own
-                // row, then whatever else the library holds. Without it the
-                // first album's tracks stand in, as the server-only page did.
                 val meta = SubsonicLibraryCache.ytArtistOf(id)
                 val own = SubsonicLibraryCache.cachedSongs().filter { it.artistId == id }
-                val ranked = meta?.popularIds.orEmpty()
-                    .mapNotNull { trackId -> own.firstOrNull { it.id == trackId } }
-                val rest = (own - ranked.toSet()).sortedBy { it.year ?: 9999 }
-                val artistRows = (ranked + rest).take(ARTIST_POPULAR_LIMIT * 2)
+                // The list the live page will show, from the ranking as last
+                // read, so it doesn't change length under whoever opened it.
+                val artistRows = topSongsOf(rankedFromCache(id), own)
                     .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
                 val (topRelease, shelves) = artistReleaseShelves(subsonic, id, albums)
                 DetailPage(
@@ -1209,6 +1248,27 @@ object SubsonicRepository {
         )
     }
 
+    /** YouTube's ranking of an artist's songs as last read, as far as the library holds them. */
+    private fun rankedFromCache(artistId: String): List<SubsonicSong> =
+        SubsonicLibraryCache.ytArtistOf(artistId)?.popularIds.orEmpty().mapNotNull(SubsonicLibraryCache::songById)
+
+    /**
+     * An artist's Top songs: the ones YouTube ranks that the library holds,
+     * in its order, and then the rest of the library's by how often this
+     * account has played them, up to the page's length. YouTube's list alone
+     * was three songs long for an artist whose hits aren't on the server.
+     *
+     * One song is on the page once, however many releases carry it.
+     */
+    internal fun topSongsOf(ranked: List<SubsonicSong>, own: List<SubsonicSong>): List<SubsonicSong> =
+        (
+            ranked + own.sortedWith(
+                compareByDescending<SubsonicSong> { ServerPlays.countOf(it) }.thenByDescending { it.year ?: 0 },
+            )
+            )
+            .distinctBy { it.title.trim().lowercase() }
+            .take(MAX_ARTIST_PAGE_SONGS)
+
     private suspend fun artistPage(
         subsonic: SubsonicClient,
         key: String,
@@ -1223,23 +1283,10 @@ object SubsonicRepository {
         // answered with the library's own rows, so the order is YouTube's
         // and every track on the page is the server's — see [artistMetadata].
         val metadata = artistMetadata(artist, subsonic, key)
-        val songs = metadata?.popular.orEmpty()
-            // With no ranking to show, the stand-in is the artist's whole
-            // catalogue as the sync holds it — the listener's most played
-            // leading, the rest newest-first, capped where the page stops.
-            // The old stand-in read only the newest release, so an artist
-            // whose latest was a single answered "Top songs" with one track.
-            .ifEmpty {
-                SubsonicLibraryCache.ensureSongsLoaded()
-                SubsonicLibraryCache.cachedSongs()
-                    .filter { it.artistId == artist.id }
-                    .sortedWith(
-                        compareByDescending<SubsonicSong> { it.playCount ?: 0L }
-                            .thenByDescending { it.year ?: 0 },
-                    )
-                    .take(MAX_ARTIST_PAGE_SONGS)
-                    .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
-            }
+        SubsonicLibraryCache.ensureSongsLoaded()
+        val ranked = metadata?.popular ?: rankedFromCache(artist.id)
+        val songs = topSongsOf(ranked, SubsonicLibraryCache.cachedSongs().filter { it.artistId == artist.id })
+            .map { row -> SubsonicSongs.songOf(row, key, subsonic) }
         val (topRelease, shelves) = artistReleaseShelves(subsonic, artist.id, albums)
         return DetailPage(
             browseId = browseId,
@@ -1548,7 +1595,7 @@ object SubsonicRepository {
 
     /** What YouTube adds to a library artist's page. */
     internal data class ArtistMetadata(
-        val popular: List<Song>,
+        val popular: List<SubsonicSong>,
         val thumbnailUrl: String?,
         val description: String?,
         val monthlyListenerCount: String?,
@@ -1570,24 +1617,28 @@ object SubsonicRepository {
         key: String,
     ): ArtistMetadata? = runCatching {
         val page = youtubeArtistPage(artist.name) ?: return@runCatching null
-        val byArtist = runCatching {
-            subsonic.search(artist.name, songCount = 200, artistCount = 0, albumCount = 0).song
-                .filter { it.artistId == artist.id }
-        }.getOrDefault(emptyList())
+        // The synced copy names all of the artist's songs; the search stops
+        // at two hundred, other artists' among them.
+        SubsonicLibraryCache.ensureSongsLoaded()
+        val byArtist = SubsonicLibraryCache.cachedSongs().filter { it.artistId == artist.id }.ifEmpty {
+            runCatching {
+                subsonic.search(artist.name, songCount = 200, artistCount = 0, albumCount = 0).song
+                    .filter { it.artistId == artist.id }
+            }.getOrDefault(emptyList())
+        }
+        val rowOf = byArtist.associateBy { row -> SubsonicSongs.packedId(key, row.id) }
         val rows = byArtist.map { row -> SubsonicSongs.songOf(row, key, subsonic) }
         val popular = page.songs.take(ARTIST_POPULAR_LIMIT)
             .mapNotNull { hit -> TrackMatcher.best(rows, TrackMatcher.targetOf(hit)) }
-            .distinctBy { it.videoId }
+            .mapNotNull { rowOf[it.videoId] }
+            .distinctBy { it.id }
         if (popular.isEmpty()) TrackLog.d(TAG, "YouTube ranking came back empty for ${artist.name}")
         // Kept with the offline library, so the artist page opens ranked
         // from the cache and this network read is only a refresh.
         SubsonicLibraryCache.storeYtArtist(
             SubsonicLibraryCache.YtArtistMeta(
                 artistId = artist.id,
-                popularIds = popular.map { row ->
-                    // The server's own track id, out of the packed row id.
-                    SubsonicSongs.parsePackedId(row.videoId)?.second ?: row.videoId
-                },
+                popularIds = popular.map { it.id },
                 thumbnailUrl = page.thumbnailUrl,
                 description = page.description,
                 monthlyListenerCount = page.monthlyListenerCount,
@@ -2578,7 +2629,7 @@ object SubsonicRepository {
      * already stored whole, so they are not doubled here.
      */
     private suspend fun storeMixAnswer(spec: String, songs: List<Song>, subsonic: SubsonicClient) {
-        if (spec.startsWith("ai:") || spec.startsWith("aip:")) return
+        if (spec.startsWith("ai:") || spec.startsWith("aip:") || spec.startsWith("daily:") || spec == "unheard") return
         val rows = songs.map { song ->
             val trackId = trackIdOf(song)
             SubsonicLibraryCache.songById(trackId)
@@ -2631,7 +2682,7 @@ object SubsonicRepository {
                 val order = MixRotation.order(
                     pool = pool.keys.toList(),
                     lastServed = MixRotation.lastServed(SubsonicLibraryCache.servedMixes() + siblings, family),
-                    played = SubsonicRecents.ids().mapNotNullTo(HashSet()) { SubsonicSongs.parsePackedId(it)?.second },
+                    played = SubsonicRecents.ids(key).mapNotNullTo(HashSet()) { SubsonicSongs.parsePackedId(it)?.second },
                     today = today,
                     random = Random("$spec#$today".hashCode()),
                 )
@@ -2667,6 +2718,17 @@ object SubsonicRepository {
                         .orEmpty()
                         .map(row)
                 }
+
+                // "daily:<day>:<index>": one of the day's mixes, and "unheard":
+                // the station of what the listener never played. Both were
+                // worked out for Home and are only read here.
+                spec.startsWith("daily:") -> {
+                    val (day, index) = spec.removePrefix("daily:").split(':').map { it.toLongOrNull() ?: 0L }
+                    Suggestions.mixOf(key, day, index.toInt()).mapNotNull(SubsonicLibraryCache::songById).map(row)
+                }
+
+                spec == "unheard" -> Suggestions.latest(key)?.unheard.orEmpty()
+                    .mapNotNull(SubsonicLibraryCache::songById).map(row)
 
                 spec.startsWith("path:") -> {
                     // "path:<start>:<end>:<steps>": the Song Path walk from
@@ -3092,7 +3154,14 @@ object SubsonicRepository {
                             liked.firstOrNull()?.coverArt?.let { listOf(subsonic.coverArtUrl(it)) }.orEmpty(),
                         ),
                     ),
-                    listOf(station(TopPickKind.DISCOVERY_STATION, "Discover Mix", "random")),
+                    // What the library holds near their taste and they never
+                    // played; without AudioMuse, whatever the server draws.
+                    listOf(
+                        station(
+                            TopPickKind.DISCOVERY_STATION, "Discover Mix",
+                            if (audiomuse() != null && !Suggestions.latest(serverKey(subsonic))?.unheard.isNullOrEmpty()) "unheard" else "random",
+                        ),
+                    ),
                 )
                 // Kept for the next open: the shelf reads it before the server
                 // is asked, whatever rotation named it.
@@ -3135,6 +3204,9 @@ object SubsonicRepository {
         name.trim().trim('[', ']').lowercase() !in NOT_AN_ARTIST
 
     private const val SHARE_KBPS = 320
+
+    /** Enough for a few seconds under a card, and quick to start on a phone network. */
+    private const val CLIP_KBPS = 192
     private const val MIX_ROWS = 40
     /** How many tracks AudioMuse is asked for behind a mix of [MIX_ROWS] — see [MixRotation]. */
     private const val MIX_POOL = 200
@@ -3364,6 +3436,29 @@ object SubsonicRepository {
         val (source, trackId) = sourceOf(videoId) ?: return null
         val subsonic = source.client() ?: return null
         return runCatching { subsonic.streamUrl(trackId, SHARE_KBPS) }.getOrNull()
+    }
+
+    /** Where to read a few seconds of a track from the middle of: see [clipStream]. */
+    class ClipStream(val url: String, val startMs: Long)
+
+    /**
+     * A stream of one of this library's tracks to be heard from [startMs] on,
+     * reading next to nothing before it.
+     *
+     * A transcode comes down a pipe and cannot be opened in the middle, so it
+     * is asked to *begin* there, on a server that can. Everything else is read
+     * as stored: a file with a length, which the player seeks in by itself.
+     */
+    suspend fun clipStream(videoId: String, startMs: Long): ClipStream? {
+        val (source, trackId) = sourceOf(videoId) ?: return null
+        val subsonic = source.client() ?: return null
+        return runCatching {
+            if (TranscodeOffset.startsPartWay(source.configId, trackId, CLIP_KBPS)) {
+                ClipStream(subsonic.streamUrl(trackId, CLIP_KBPS, offsetSec = (startMs + 500L) / 1_000L), 0L)
+            } else {
+                ClipStream(subsonic.streamUrl(trackId), startMs)
+            }
+        }.getOrNull()
     }
 
     /**

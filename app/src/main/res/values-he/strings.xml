@@ -1565,7 +1565,9 @@
     <string name="creator_start_song">Start song</string>
     <string name="creator_working">Working…</string>
     <string name="import_listen_history">Import listen history</string>
-    <string name="import_listen_history_detail">Brings this account\'s past plays into the Replay. Running it again counts them again.</string>
+    <string name="import_listen_history_detail">מביא ל-Replay השמעות מאפליקציות אחרות. השמעות שכבר כאן לא נספרות שוב.</string>
+    <string name="import_listens_automatically">ייבוא אוטומטי</string>
+    <string name="import_listens_automatically_subtitle">בודק ב-Last.fm כל כמה שעות אם יש השמעות מאפליקציות אחרות</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>

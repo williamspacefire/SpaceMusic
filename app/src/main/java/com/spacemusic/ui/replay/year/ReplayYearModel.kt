@@ -11,6 +11,7 @@ import com.spacemusic.data.stats.ArtistFacts
 import com.spacemusic.data.stats.ListeningStats
 import com.spacemusic.data.stats.RankedSong
 import com.spacemusic.data.stats.ReplayYearData
+import com.spacemusic.data.subsonic.SubsonicRepository
 import kotlinx.coroutines.delay
 import java.time.LocalDate
 import java.time.Month
@@ -62,7 +63,15 @@ enum class ListeningPersonality { NIGHT_OWL, EARLY_BIRD, GOLDEN_HOUR, DAYTIME, A
  * be planned together: the number-one song is kept back for its own reveal,
  * and the cards on either side of each other aren't scored by the same track.
  */
-class ReplayYear(val data: ReplayYearData) {
+class ReplayYear(
+    val data: ReplayYearData,
+    /**
+     * Whether there is any audio to play a song from. A year can hold plays
+     * imported from elsewhere, of songs that are neither on the device nor on
+     * the server: they count on every card and can be heard on none.
+     */
+    private val audible: (Song) -> Boolean = { true },
+) {
     val year: Int get() = data.year
     private val summary get() = data.summary
 
@@ -94,8 +103,12 @@ class ReplayYear(val data: ReplayYearData) {
      * different song, so the run doesn't keep coming back to the same few.
      */
     private fun planClips(): Map<YearSlide, Song?> {
-        val songs = summary.songs
-        val first = songs.firstOrNull()?.song
+        val songs = summary.songs.filter { audible(it.song) }
+        // The year's own number one, or the nearest thing to it that can be heard.
+        val number = summary.songs.firstOrNull()?.song
+        val first = number?.takeIf(audible)
+            ?: number?.let { topSongBy(songs, ListeningStats.primaryArtist(it.artist) ?: it.artist, emptySet()) }
+            ?: songs.firstOrNull()?.song
         val top = songs.take(TOP_RESERVED).map { it.song.videoId }.toSet()
         val used = mutableSetOf<String>().apply { first?.let { add(it.videoId) } }
         fun claim(song: Song?): Song? = song?.also { used += it.videoId }
@@ -130,13 +143,13 @@ class ReplayYear(val data: ReplayYearData) {
         planned[YearSlide.TOP_SONGS] = topSongs
         // The cards with a song of their own to hand take it first, if it is
         // outside the top five; then the rest in the order they are told.
-        if (YearSlide.BUSIEST_DAY in slides) planned[YearSlide.BUSIEST_DAY] = prefer(data.busiestDaySong)
+        if (YearSlide.BUSIEST_DAY in slides) planned[YearSlide.BUSIEST_DAY] = prefer(data.busiestDaySong?.takeIf(audible))
         if (YearSlide.GENRES in slides) planned[YearSlide.GENRES] = prefer(byOutsideTop(genreArtist))
         if (YearSlide.ALBUMS in slides) {
             planned[YearSlide.ALBUMS] = prefer(songs.firstOrNull { it.song.albumName == topAlbum && free(it.song) != null }?.song)
         }
         if (YearSlide.MONTHS in slides) {
-            planned[YearSlide.MONTHS] = prefer(data.monthTops.asReversed().firstOrNull { free(it.song.song) != null }?.song?.song)
+            planned[YearSlide.MONTHS] = prefer(data.monthTops.asReversed().firstOrNull { free(it.song.song) != null && audible(it.song.song) }?.song?.song)
         }
         slides.filter { it !in planned }.forEach { planned[it] = next() }
 
@@ -209,7 +222,9 @@ fun rememberReplayYear(active: Boolean): ReplayYear? {
         val shown = ReplayYear.yearShown(LocalDate.now()) ?: run { year = null; return@LaunchedEffect }
         delay(HOME_SETTLE_MS)
         val data = ListeningStats.year(shown)
-        year = if (data.summary.isEmpty) null else ReplayYear(data)
+        year = if (data.summary.isEmpty) null else ReplayYear(data) {
+            it.videoId.startsWith("content://") || it.videoId.startsWith("file://") || SubsonicRepository.owns(it.videoId)
+        }
     }
     return year
 }

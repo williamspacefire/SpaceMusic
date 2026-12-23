@@ -272,6 +272,16 @@ object SmartPlaylists {
             .onFailure { TrackLog.w(TAG, "smart playlist cache not written: ${it.message}") }
     }
 
+    /**
+     * The server's own API for whoever else needs it, on the session kept
+     * here. Null without a server, or with one known not to have it.
+     */
+    internal suspend fun nativeClient(): NavidromeClient? {
+        val source = SubsonicRepository.activeSource() ?: return null
+        if (AppSettings.smartPlaylistsOnServer(source.config.id) == false) return null
+        return source.client()?.let { client(source, it) }
+    }
+
     private fun client(source: SubsonicSource, subsonic: SubsonicClient): NavidromeClient {
         val configId = source.config.id
         return NavidromeClient(

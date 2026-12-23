@@ -53,7 +53,9 @@
     <string name="prefer_server_wifi">Prefer the server version on Wi-Fi</string>
     <string name="scrobble_tracks_own_server_subtitle">Off when your own server already scrobbles there, so a play is not counted twice</string>
     <string name="import_listen_history">Import listen history</string>
-    <string name="import_listen_history_detail">Brings this account\'s past plays into the Replay. Running it again counts them again.</string>
+    <string name="import_listen_history_detail">Brings plays made in other apps into the Replay. Plays already here aren\'t counted again.</string>
+    <string name="import_listens_automatically">Import automatically</string>
+    <string name="import_listens_automatically_subtitle">Checks Last.fm every few hours for plays from other apps</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>

@@ -3,6 +3,7 @@ package com.spacemusic.data.stats
 import android.content.Context
 import android.util.Log
 import com.spacemusic.data.model.Song
+import com.spacemusic.data.scrobbling.PlayLedger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -110,7 +111,7 @@ object ListeningStats {
     )
 
     fun init(context: Context) {
-        directory = File(context.filesDir, DIRECTORY)
+        open(File(context.filesDir, DIRECTORY))
         // Other devices' months, added in by [summary]; see PeerListening.
         PeerListening.init(context)
         // Opening a month means reading and parsing it, and the first thing to
@@ -118,6 +119,13 @@ object ListeningStats {
         // seconds into the first track. Done here instead, it has happened long
         // before anything is playing.
         writer.launch { synchronized(lock) { bucketFor(YearMonth.now()) } }
+    }
+
+    internal fun open(folder: File) = synchronized(lock) {
+        directory = folder
+        open = null
+        dirty = false
+        cached = null
     }
 
     private val ready: Boolean get() = this::directory.isInitialized
@@ -137,121 +145,163 @@ object ListeningStats {
         recordAt(song, playedMs, countsAsPlay, System.currentTimeMillis())
     }
 
-    /**
-     * Adds a listen made at [atMillis] — the live sampler writes "now", and a
-     * history imported from Last.fm or ListenBrainz writes the day each play
-     * actually happened, which is the month the Replay reads it from.
-     *
-     * Everything else is the live path's: same buckets, same caps, so an
-     * imported play and a played one are indistinguishable on the page.
-     */
-    fun recordAt(song: Song, playedMs: Long, countsAsPlay: Boolean, atMillis: Long) {
+    private fun recordAt(song: Song, playedMs: Long, countsAsPlay: Boolean, atMillis: Long) {
         if (!ready) return
         if (playedMs <= 0 && !countsAsPlay) return
         if (song.videoId.isBlank()) return
+        synchronized(lock) {
+            fill(bucketFor(monthOf(atMillis)), song, playedMs, countsAsPlay, atMillis)
+            dirty = true
+        }
+    }
+
+    private fun monthOf(atMillis: Long): YearMonth =
+        YearMonth.from(Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault()))
+
+    /** One listen from a scrobbling account, to be filed on the day it happened. */
+    class PastPlay(val song: Song, val ms: Long, val at: Long)
+
+    /**
+     * Files plays made in the past, each in the month it happened, which is
+     * where the Replay reads it from. Filled in exactly as the live path does,
+     * so an imported play and a played one are indistinguishable on the page.
+     *
+     * Months other than the one being written to are read, filled and written
+     * here in one go, never opened: this runs while music plays, and the
+     * sampler and an import taking turns at [open] would each read back a
+     * month the other had not finished writing. Everything is on disk when
+     * this returns.
+     */
+    suspend fun recordPast(plays: List<PastPlay>) = withContext(Dispatchers.IO) {
+        if (!ready) return@withContext
+        plays.filter { it.song.videoId.isNotBlank() && it.ms > 0 }.groupBy { monthOf(it.at) }.forEach { (month, past) ->
+            val key = month.toString()
+            val live = synchronized(lock) {
+                val bucket = if (month == YearMonth.now()) bucketFor(month) else open?.takeIf { it.key == key }
+                bucket?.also { past.forEach { play -> fill(it, play.song, play.ms, true, play.at) }; dirty = true } != null
+            }
+            if (live) {
+                flushAndAwait()
+                return@forEach
+            }
+            writeLock.withLock {
+                val bucket = OpenBucket.of(key, read(key) ?: StoredBucket(month = key))
+                past.forEach { play -> fill(bucket, play.song, play.ms, true, play.at) }
+                trim(bucket)
+                writeFile(key, bucket.snapshot())
+            }
+        }
+        synchronized(lock) { prune() }
+    }
+
+    /** This device's own copy of [month] as it stands now, for [ListenFilter][com.spacemusic.data.scrobbling] to read. */
+    suspend fun ownMonth(month: YearMonth): StoredBucket? = withContext(Dispatchers.IO) {
+        if (!ready) return@withContext null
+        flushAndAwait()
+        read(month.toString())
+    }
+
+    /** Adds one listen to [bucket]. The caller holds whatever guards it. */
+    private fun fill(bucket: OpenBucket, song: Song, playedMs: Long, countsAsPlay: Boolean, atMillis: Long) {
         val at = Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault())
         val dayKey = "${at.year}-${"%02d".format(at.monthValue)}-${"%02d".format(at.dayOfMonth)}"
-        synchronized(lock) {
-            val bucket = bucketFor(YearMonth.from(at))
-            val track = bucket.tracks.getOrPut(song.videoId) {
-                TrackEntry(
-                    id = song.videoId,
-                    title = song.title,
-                    artist = song.artist,
-                    album = song.albumName,
-                    albumId = song.albumId,
-                    artistId = song.artistId,
-                    art = song.thumbnailUrl,
-                )
-            }
-            track.ms += playedMs
-            // When this track was last played — the listen's own time, not
-            // the moment it was written down.
-            track.last = maxOf(track.last, atMillis)
-            // Filled in as it becomes known: a track queued from search reaches
-            // the player with no album, and the lookup that finds one lands
-            // while it is already playing. The entry was created without it.
-            if (track.album == null) track.album = song.albumName
-            if (track.albumId == null) track.albumId = song.albumId
-            if (track.artistId == null) track.artistId = song.artistId
-            if (track.art == null) track.art = song.thumbnailUrl
-            if (countsAsPlay) track.plays++
+        val track = bucket.tracks.getOrPut(song.videoId) {
+            TrackEntry(
+                id = song.videoId,
+                title = song.title,
+                artist = song.artist,
+                album = song.albumName,
+                albumId = song.albumId,
+                artistId = song.artistId,
+                art = song.thumbnailUrl,
+            )
+        }
+        track.ms += playedMs
+        // When this track was last played — the listen's own time, not
+        // the moment it was written down.
+        track.last = maxOf(track.last, atMillis)
+        // Filled in as it becomes known: a track queued from search reaches
+        // the player with no album, and the lookup that finds one lands
+        // while it is already playing. The entry was created without it.
+        if (track.album == null) track.album = song.albumName
+        if (track.albumId == null) track.albumId = song.albumId
+        if (track.artistId == null) track.artistId = song.artistId
+        if (track.art == null) track.art = song.thumbnailUrl
+        if (countsAsPlay) track.plays++
 
-            // Day-level sub-bucket for the track.
-            val trackDay = bucket.trackDays.computeIfAbsent(dayKey) { DayStats() }
-            trackDay.ms += playedMs
-            if (countsAsPlay) trackDay.plays++
+        // Day-level sub-bucket for the track.
+        val trackDay = bucket.trackDays.computeIfAbsent(dayKey) { DayStats() }
+        trackDay.ms += playedMs
+        if (countsAsPlay) trackDay.plays++
+
+        // Also populate per-entity days map so weekRange() can read it.
+        track.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
+            d.ms += playedMs
+            if (countsAsPlay) d.plays++
+        }
+
+        // The lead artist, not the credit as a string. A track billed
+        // "Cheema Y & Gur Sidhu" is not a third artist who happens to share
+        // both their names, and filing it as one is how a chart lists the
+        // same person twice — once solo and again in each collaboration —
+        // with their listening split between the rows.
+        //
+        // The *lead* rather than everyone named, which is the reading the
+        // rest of the app already makes: a row's artist id points at
+        // whoever its page opens, and crediting a feature the same as a
+        // headline act puts a guest verse on a chart of what someone
+        // listens to.
+        primaryArtist(song.artist)?.let { name ->
+            // Asked here rather than in the recorder, because here is where
+            // the credit has already been reduced to a person: asking about
+            // "Cheema Y & Gur Sidhu" gets a picture of nobody and a genre of
+            // nothing.
+            ArtistFacts.noticed(name)
+            val artist = bucket.artists.getOrPut(name.lowercase(Locale.ROOT)) {
+                NameEntry(name = name, art = song.thumbnailUrl)
+            }
+            artist.ms += playedMs
+            if (countsAsPlay) artist.plays++
+            if (artist.id == null) artist.id = song.artistId
+
+            // Day-level sub-bucket for the artist.
+            val artistDay = bucket.artistDays.computeIfAbsent(dayKey) { DayStats() }
+            artistDay.ms += playedMs
+            if (countsAsPlay) artistDay.plays++
 
             // Also populate per-entity days map so weekRange() can read it.
-            track.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
+            artist.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
                 d.ms += playedMs
                 if (countsAsPlay) d.plays++
             }
-
-            // The lead artist, not the credit as a string. A track billed
-            // "Cheema Y & Gur Sidhu" is not a third artist who happens to share
-            // both their names, and filing it as one is how a chart lists the
-            // same person twice — once solo and again in each collaboration —
-            // with their listening split between the rows.
-            //
-            // The *lead* rather than everyone named, which is the reading the
-            // rest of the app already makes: a row's artist id points at
-            // whoever its page opens, and crediting a feature the same as a
-            // headline act puts a guest verse on a chart of what someone
-            // listens to.
-            primaryArtist(song.artist)?.let { name ->
-                // Asked here rather than in the recorder, because here is where
-                // the credit has already been reduced to a person: asking about
-                // "Cheema Y & Gur Sidhu" gets a picture of nobody and a genre of
-                // nothing.
-                ArtistFacts.noticed(name)
-                val artist = bucket.artists.getOrPut(name.lowercase(Locale.ROOT)) {
-                    NameEntry(name = name, art = song.thumbnailUrl)
-                }
-                artist.ms += playedMs
-                if (countsAsPlay) artist.plays++
-                if (artist.id == null) artist.id = song.artistId
-
-                // Day-level sub-bucket for the artist.
-                val artistDay = bucket.artistDays.computeIfAbsent(dayKey) { DayStats() }
-                artistDay.ms += playedMs
-                if (countsAsPlay) artistDay.plays++
-
-                // Also populate per-entity days map so weekRange() can read it.
-                artist.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
-                    d.ms += playedMs
-                    if (countsAsPlay) d.plays++
-                }
-            }
-
-            song.albumName?.trim()?.takeIf { it.isNotEmpty() }?.let { name ->
-                // Keyed on albumId when available (stable across artist-credit
-                // variations), falling back to name+artist for local files.
-                val key = albumKey(song.albumId, name, song.artist)
-                val album = bucket.albums.getOrPut(key) {
-                    NameEntry(name = name, sub = song.artist, art = song.thumbnailUrl)
-                }
-                album.ms += playedMs
-                if (countsAsPlay) album.plays++
-                if (album.id == null) album.id = song.albumId
-
-                // Day-level sub-bucket for the album.
-                val albumDay = bucket.albumDays.computeIfAbsent(dayKey) { DayStats() }
-                albumDay.ms += playedMs
-                if (countsAsPlay) albumDay.plays++
-
-                // Also populate per-entity days map so weekRange() can read it.
-                album.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
-                    d.ms += playedMs
-                    if (countsAsPlay) d.plays++
-                }
-            }
-
-            bucket.hours[at.hour] += playedMs
-            val day = at.dayOfMonth
-            bucket.days[day] = (bucket.days[day] ?: 0L) + playedMs
-            dirty = true
         }
+
+        song.albumName?.trim()?.takeIf { it.isNotEmpty() }?.let { name ->
+            // Keyed on albumId when available (stable across artist-credit
+            // variations), falling back to name+artist for local files.
+            val key = albumKey(song.albumId, name, song.artist)
+            val album = bucket.albums.getOrPut(key) {
+                NameEntry(name = name, sub = song.artist, art = song.thumbnailUrl)
+            }
+            album.ms += playedMs
+            if (countsAsPlay) album.plays++
+            if (album.id == null) album.id = song.albumId
+
+            // Day-level sub-bucket for the album.
+            val albumDay = bucket.albumDays.computeIfAbsent(dayKey) { DayStats() }
+            albumDay.ms += playedMs
+            if (countsAsPlay) albumDay.plays++
+
+            // Also populate per-entity days map so weekRange() can read it.
+            album.days.computeIfAbsent(dayKey) { DayStats() }.also { d ->
+                d.ms += playedMs
+                if (countsAsPlay) d.plays++
+            }
+        }
+
+        bucket.hours[at.hour] += playedMs
+        val day = at.dayOfMonth
+        bucket.days[day] = (bucket.days[day] ?: 0L) + playedMs
     }
 
     /**
@@ -293,7 +343,9 @@ object ListeningStats {
      * Written aside and renamed, so a kill mid-write leaves the previous
      * month rather than a truncated one.
      */
-    private suspend fun write(key: String, snapshot: StoredBucket) = writeLock.withLock {
+    private suspend fun write(key: String, snapshot: StoredBucket) = writeLock.withLock { writeFile(key, snapshot) }
+
+    private fun writeFile(key: String, snapshot: StoredBucket) {
         runCatching {
             directory.mkdirs()
             val file = File(directory, "$key.json")
@@ -306,24 +358,6 @@ object ListeningStats {
             }
             version++
         }.onFailure { Log.w(TAG, "Could not write listening bucket $key", it) }
-    }
-
-    /**
-     * Ends a history import: whatever month it left open reaches disk and the
-     * live path's month is opened again for the sampler.
-     */
-    fun endHistoryImport() {
-        if (!ready) return
-        synchronized(lock) {
-            open?.let { current ->
-                val stale = current.snapshot()
-                writer.launch { write(current.key, stale) }
-            }
-            open = null
-            dirty = false
-            version++
-            cached = null
-        }
     }
 
     /** The bucket for [month], loading or creating it and retiring the last one. */
@@ -507,7 +541,10 @@ object ListeningStats {
                 File(directory, "$it.json").delete()
             }
         }
-        val bucket = open ?: return
+        open?.let(::trim)
+    }
+
+    private fun trim(bucket: OpenBucket) {
         bucket.tracks.trimTo(MAX_TRACKS) { it.ms }
         bucket.artists.trimTo(MAX_NAMES) { it.ms }
         bucket.albums.trimTo(MAX_NAMES) { it.ms }
@@ -569,6 +606,8 @@ object ListeningStats {
             dirty = false
             directory.listFiles()?.forEach { it.delete() }
             directory.mkdirs()
+            // The times written down belong to the record being replaced.
+            PlayLedger.restart()
             version++
             cached = null
             buckets.forEach { bucket ->

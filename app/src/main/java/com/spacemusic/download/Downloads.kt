@@ -688,8 +688,12 @@ object Downloads {
         deleted
     }
 
-    private fun forget(videoId: String) {
-        record(saved = { it - videoId }, meta = { it - videoId })
+    private fun forget(videoId: String) = forget(setOf(videoId))
+
+    /** All of them in one write: the whole record is written out each time. */
+    private fun forget(videoIds: Set<String>) {
+        if (videoIds.isEmpty()) return
+        record(saved = { it - videoIds }, meta = { it - videoIds })
     }
 
     /**
@@ -1049,6 +1053,8 @@ object Downloads {
         val seenUris = mutableSetOf<String>()
         val migratedAddedByUri = mutableMapOf<String, Long>()
         val migratedFormatByUri = mutableMapOf<String, String>()
+        val present = DownloadStore.existing(context, metaMap.values.map { it.uri })
+        val gone = HashSet<String>()
 
         for ((_, meta) in metaMap) {
             // A downloaded music video and the catalogue track it resolved to
@@ -1056,7 +1062,7 @@ object Downloads {
             // materialise that file once, not once per alias.
             if (!seenUris.add(meta.uri)) continue
             val uri = meta.uri.toUri()
-            if (DownloadStore.exists(context, uri)) {
+            if (meta.uri in present) {
                 val fileModifiedMillis = uri.takeIf { it.scheme == "file" }
                     ?.path
                     ?.let(::File)
@@ -1091,9 +1097,10 @@ object Downloads {
                 // Clear every id for the shared file. Leaving its second alias
                 // behind would make a later menu claim the missing download
                 // still exists.
-                metaMap.filterValues { it.uri == meta.uri }.keys.forEach(::forget)
+                gone += meta.uri
             }
         }
+        if (gone.isNotEmpty()) forget(metaMap.filterValues { it.uri in gone }.keys)
         if (migratedAddedByUri.isNotEmpty() || migratedFormatByUri.isNotEmpty()) {
             record(
                 saved = { it },
@@ -1121,7 +1128,8 @@ object Downloads {
      * That makes the cost of opening a ten-track playlist proportional to the
      * listener's entire Downloads folder, including a ContentResolver open for
      * every recorded id.  The collection record already says exactly which
-     * files can belong here, so only those files need to be verified.
+     * files can belong here, so only those files need to be verified — and all
+     * at once, since the liked songs are a collection of thousands.
      */
     suspend fun getCollectionSongs(context: Context, collectionId: String): List<Song> =
         withContext(Dispatchers.IO) {
@@ -1130,16 +1138,16 @@ object Downloads {
             val saved = _saved.value
             val metadataByUri = metadata.values.associateBy { it.uri }
             val seenUris = HashSet<String>()
+            val uriOf = { videoId: String -> saved[videoId] ?: metadata[videoId]?.uri }
+            val present = DownloadStore.existing(context, record.videoIds.mapNotNull(uriOf))
+            val gone = HashSet<String>()
 
-            record.videoIds.mapNotNull { videoId ->
-                val uriString = saved[videoId] ?: metadata[videoId]?.uri ?: return@mapNotNull null
+            val songs = record.videoIds.mapNotNull { videoId ->
+                val uriString = uriOf(videoId) ?: return@mapNotNull null
                 if (!seenUris.add(uriString)) return@mapNotNull null
                 val uri = uriString.toUri()
-                if (!DownloadStore.exists(context, uri)) {
-                    // Both a video id and its catalogue replacement can name
-                    // this file. Prune every alias now that the one disk check
-                    // has established that the shared file is gone.
-                    saved.filterValues { it == uriString }.keys.forEach(::forget)
+                if (uriString !in present) {
+                    gone += uriString
                     return@mapNotNull null
                 }
 
@@ -1166,6 +1174,10 @@ object Downloads {
                     localDateModifiedSeconds = dateModifiedSeconds,
                 )
             }
+            // Both a video id and its catalogue replacement can name a file
+            // that is gone. Every alias goes with it.
+            if (gone.isNotEmpty()) forget(saved.filterValues { it in gone }.keys)
+            songs
         }
 
     /**

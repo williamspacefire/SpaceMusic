@@ -41,7 +41,7 @@ import kotlin.math.roundToInt
  * The way a scrobbled past reaches the Replay: one tap walks the account's
  * listening history into the stats, and the row says how far it has got.
  * Offered once the account is on; it can be run again, and a second run
- * counts a play a second time.
+ * brings only what is new.
  */
 @Composable
 private fun ImportHistoryRow(
@@ -76,6 +76,7 @@ fun AccountAndScrobblingScreen(
     modifier: Modifier = Modifier,
 ) {
     val lastfmEnabled by AppSettings.lastfmEnabled.collectAsStateWithLifecycle()
+    val lastfmAutoImport by AppSettings.lastfmAutoImport.collectAsStateWithLifecycle()
     val lastfmUsername by AppSettings.lastfmUsername.collectAsStateWithLifecycle()
     val lastfmSessionKey by AppSettings.lastfmSessionKey.collectAsStateWithLifecycle()
     val lastfmScrobbleEnabled by AppSettings.lastfmScrobbleEnabled.collectAsStateWithLifecycle()
@@ -266,6 +267,16 @@ fun AccountAndScrobblingScreen(
                         service = "Last.fm",
                         state = historyState,
                         onImport = { historyScope.launch { ScrobbleHistoryImporter.importLastFm() } },
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.History,
+                        title = stringResource(R.string.import_listens_automatically),
+                        subtitle = stringResource(R.string.import_listens_automatically_subtitle),
+                        trailing = {
+                            IosSwitch(checked = lastfmAutoImport, onCheckedChange = AppSettings::setLastfmAutoImport)
+                        },
+                        onClick = { AppSettings.setLastfmAutoImport(!lastfmAutoImport) },
                     )
                     RowDivider()
                     SettingsRow(

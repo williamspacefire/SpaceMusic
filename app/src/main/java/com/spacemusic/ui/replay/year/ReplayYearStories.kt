@@ -156,7 +156,10 @@ fun ReplayYearStories(
         withTimeoutOrNull(BUILD_MAX_MS) {
             while (first != null && first.videoId !in starts) delay(50)
         }
-        clipOf(player, first, starts, slides.first())?.let(player::prime)
+        clipOf(player, first, starts, slides.first())?.let { clip ->
+            player.prime(clip)
+            player.awaitReady(clip, FIRST_CLIP_MAX_MS)
+        }
         delay((BUILD_MIN_MS - (System.currentTimeMillis() - began)).coerceAtLeast(0))
         ready = true
     }
@@ -528,6 +531,9 @@ private const val BUILD_MIN_MS = 1_200L
 
 /** …and never longer than this, whatever is still being looked up. */
 private const val BUILD_MAX_MS = 2_500L
+
+/** The longest the opening card then waits for its music to be there with it. */
+private const val FIRST_CLIP_MAX_MS = 3_000L
 
 private const val LOOKUPS_AT_ONCE = 3
 private const val PRIME_AFTER_MS = 1_200L

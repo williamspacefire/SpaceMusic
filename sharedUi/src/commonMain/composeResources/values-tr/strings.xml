@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">Günün hitleri</string>
     <string name="shelf_listen_again">Tekrar dinle</string>
     <string name="shelf_mixed_for_you">Sizin için karışık</string>
+    <string name="shelf_made_for_you">Senin için hazırlandı</string>
+    <string name="shelf_more_from">Daha fazlası:</string>
+    <string name="shelf_because_you_played">Şunu dinlediğin için</string>
+    <string name="shelf_new_to_you">Senin için yeni</string>
+    <string name="shelf_stations_for_you">Senin için istasyonlar</string>
+    <string name="shelf_your_artists">Sanatçıların</string>
+    <string name="shelf_most_played">En çok çalınanlar</string>
+    <string name="shelf_recently_added">Son eklenenler</string>
+    <string name="shelf_genres">Türler</string>
+    <string name="shelf_rediscover">Kitaplığını yeniden keşfet</string>
     <string name="shelf_new_releases">Yeni çıkanlar</string>
     <string name="shelf_quick_picks">Hızlı seçimler</string>
     <string name="shelf_recents">Son dinlenenler</string>

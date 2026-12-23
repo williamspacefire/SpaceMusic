@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">Hit di oggi</string>
     <string name="shelf_listen_again">Ascolta di nuovo</string>
     <string name="shelf_mixed_for_you">Mix per te</string>
+    <string name="shelf_made_for_you">Creato per te</string>
+    <string name="shelf_more_from">Altro di</string>
+    <string name="shelf_because_you_played">Perché hai ascoltato</string>
+    <string name="shelf_new_to_you">Nuovo per te</string>
+    <string name="shelf_stations_for_you">Stazioni per te</string>
+    <string name="shelf_your_artists">I tuoi artisti</string>
+    <string name="shelf_most_played">Più ascoltati</string>
+    <string name="shelf_recently_added">Aggiunti di recente</string>
+    <string name="shelf_genres">Generi</string>
+    <string name="shelf_rediscover">Riscopri la tua libreria</string>
     <string name="shelf_new_releases">Nuove uscite</string>
     <string name="shelf_quick_picks">Scelte rapide</string>
     <string name="shelf_recents">Recenti</string>

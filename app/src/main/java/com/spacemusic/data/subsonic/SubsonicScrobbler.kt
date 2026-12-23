@@ -136,29 +136,33 @@ object SubsonicScrobbler {
     /**
      * The completed-listen report for the track that was playing.
      *
-     * Called at the track change, so a skipped track counts too — the same
-     * choice Last.fm's own scrobbler makes. A report that cannot leave —
+     * Called at every track change, with [played] saying whether the track was
+     * listened to — the rule the Replay counts plays by. A skipped track is not
+     * reported: the server would add it to the play count, date it as the last
+     * thing played and pass it on to Last.fm, and everything built on those
+     * would take what was turned down for a favourite. A report that cannot leave —
      * the server down, the phone offline — is kept on the device and sent
      * when the network returns; see [flush].
      */
-    fun onStopped(song: Song) {
+    fun onStopped(song: Song, played: Boolean) {
         val (serverId, trackId) = SubsonicSongs.parsePackedId(song.videoId) ?: return
         val previous = announced ?: return
         if (previous != serverId to trackId) return
         announced = null
+        if (!played) return
+        val now = System.currentTimeMillis()
         scope.launch(TrackLog.about(song.videoId)) {
-            runCatching { report(serverId, trackId, submission = true) }
+            runCatching { report(serverId, trackId, submission = true, at = now) }
                 .onFailure {
                     if (it is kotlinx.coroutines.CancellationException) throw it
                     logIfWorthIt(it)
-                    keep(serverId, trackId)
+                    keep(serverId, trackId, now)
                 }
         }
     }
 
     /** Files a report away on the device, newest first, until it can be sent. */
-    private suspend fun keep(serverId: String, trackId: String) = queueLock.withLock {
-        val now = System.currentTimeMillis()
+    private suspend fun keep(serverId: String, trackId: String, now: Long) = queueLock.withLock {
         // The same listen reported twice (a retry that also failed) stays one
         // row; a report a month unsent is a stale backlog and is dropped.
         val rows = pending().filter { it.at >= now - PENDING_MAX_AGE_MS }
@@ -178,7 +182,7 @@ object SubsonicScrobbler {
         if (rows.isEmpty()) return@withLock
         var sent = 0
         for (row in rows.reversed()) {
-            runCatching { report(row.serverId, row.trackId, submission = true) }
+            runCatching { report(row.serverId, row.trackId, submission = true, at = row.at) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                 .onFailure {
                     TrackLog.d(TAG, "flush stopped at ${row.trackId}: ${it.message}")
@@ -190,7 +194,7 @@ object SubsonicScrobbler {
         TrackLog.d(TAG, "flushed $sent scrobble(s) kept on device")
     }
 
-    private suspend fun report(serverId: String, trackId: String, submission: Boolean) {
+    private suspend fun report(serverId: String, trackId: String, submission: Boolean, at: Long? = null) {
         // The repository answers with the first *enabled* source, which is
         // not necessarily the one this track came from — so the client is
         // built for this track's own server, from the config it names.
@@ -203,7 +207,7 @@ object SubsonicScrobbler {
             baseUrl = config.baseUrl,
             username = config.username,
             password = password,
-        ).scrobble(trackId, submission)
+        ).scrobble(trackId, submission, at)
     }
 
     /** Nothing here is worth more than a line: a missed report is not a failure the listener sees. */

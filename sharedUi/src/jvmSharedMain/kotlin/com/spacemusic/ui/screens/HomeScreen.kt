@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Cached
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -68,6 +69,7 @@ import com.spacemusic.data.model.CARD_ART_PX
 import com.spacemusic.data.model.HomeShelf
 import com.spacemusic.data.model.ROW_ART_PX
 import com.spacemusic.data.model.ShelfItem
+import com.spacemusic.data.model.ShelfKind
 import com.spacemusic.data.model.ShelfLayout
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.TopPick
@@ -225,13 +227,24 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
     onMoodClick: ((TopPickMood, String) -> Unit)? = null,
     onMoodsShowAll: () -> Unit = {},
 ) {
+    // Keyed by what a shelf is rather than where it is: suggestions are
+    // replaced in place, and the page must not jump under whoever reads it.
+    val keys = HashSet<String>()
     shelves.forEachIndexed { index, shelf ->
+        val key = "${shelf.kind}-${shelf.title}".let { if (keys.add(it)) it else "$it-$index" }
         // Find Your Mood follows the lead shelf, as on Apple Music's Home.
         if (index == 1 && onMoodClick != null) {
             item(key = "find-your-mood") { FindYourMoodShelf(onMoodClick, onMoodsShowAll) }
         }
-        item(key = shelf.title + index) {
-            val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, shelf.title) }
+        item(key = key) {
+            val heading = shelfHeading(shelf)
+            val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, heading) }
+            // The heading of an artist's or a genre's shelf opens its page.
+            val openHeading = shelf.moreBrowseId
+                ?.takeIf { shelf.kind == ShelfKind.MORE_FROM || shelf.kind == ShelfKind.GENRE }
+                ?.let { id ->
+                    { onItemClick(ShelfItem(shelf.title, "", shelf.imageUrl, videoId = null, browseId = id), heading) }
+                }
             // Listen again and Quick picks are lists on the web player, as
             // Recents is here: one pager for all three.
             if (shelf.layout == ShelfLayout.LIST ||
@@ -239,6 +252,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
             ) {
                 RecentShelf(
                     shelf = shelf,
+                    onHeadingClick = openHeading,
                     onItemClick = openItem,
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
@@ -247,6 +261,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
             } else {
                 Shelf(
                     shelf = shelf,
+                    onHeadingClick = openHeading,
                     onItemClick = openItem,
                     onItemLongPress = onItemLongPress,
                     currentSong = currentSong,
@@ -265,9 +280,14 @@ private fun RecentShelf(
     onItemLongPress: ((ShelfItem) -> Unit)?,
     currentSong: Song?,
     isPlaying: Boolean,
+    onHeadingClick: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        RecentSectionHeader(title = localizeShelfTitle(shelf.title), subtitle = localizeShelfSubtitle(shelf.subtitle))
+        if (shelf.strapline() != null) {
+            NamedShelfHeader(shelf, onHeadingClick)
+        } else {
+            RecentSectionHeader(title = localizeShelfTitle(shelf.title), subtitle = localizeShelfSubtitle(shelf.subtitle))
+        }
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         BoxWithConstraints {
             val columnWidth = trackColumnWidth(maxWidth)
@@ -287,6 +307,79 @@ private fun RecentShelf(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/** The line above a shelf that is titled with a name: whose, or what for. */
+@Composable
+private fun HomeShelf.strapline(): String? = when (kind) {
+    ShelfKind.MORE_FROM -> stringResource(Res.string.shelf_more_from)
+    ShelfKind.BECAUSE_YOU_PLAYED -> stringResource(Res.string.shelf_because_you_played)
+    else -> null
+}
+
+/** A shelf's heading in one line, for the queue it starts to say where it came from. */
+@Composable
+private fun shelfHeading(shelf: HomeShelf): String =
+    shelf.strapline()?.let { "$it ${shelf.title}" } ?: shelf.title
+
+/**
+ * The heading of a shelf about one artist, song or genre: its picture, what
+ * the shelf is to it, and its name — which, for one with a page of its own,
+ * is a way there.
+ */
+@Composable
+private fun NamedShelfHeader(shelf: HomeShelf, onClick: (() -> Unit)?) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (shelf.imageUrl != null) {
+            val shape = if (shelf.kind == ShelfKind.MORE_FROM) CircleShape else RoundedCornerShape(7.dp)
+            AsyncImage(
+                model = shelf.imageUrl.artworkAt(ROW_ART_PX),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(shape)
+                    .thumbnailBorder(shape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant),
+            )
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            shelf.strapline()?.let { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = shelf.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (onClick != null) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp),
+                    )
                 }
             }
         }
@@ -607,6 +700,15 @@ internal fun localizeShelfTitle(title: String): String {
             trimmed.equals("Thịnh hành", ignoreCase = true) ||
             trimmed.equals("急上昇", ignoreCase = true) ->
             stringResource(Res.string.shelf_trending)
+        trimmed.equals("Made for you", ignoreCase = true) -> stringResource(Res.string.shelf_made_for_you)
+        trimmed.equals("New to you", ignoreCase = true) -> stringResource(Res.string.shelf_new_to_you)
+        trimmed.equals("Stations for you", ignoreCase = true) -> stringResource(Res.string.shelf_stations_for_you)
+        trimmed.equals("Your artists", ignoreCase = true) -> stringResource(Res.string.shelf_your_artists)
+        trimmed.equals("Most played", ignoreCase = true) -> stringResource(Res.string.shelf_most_played)
+        trimmed.equals("Recently added", ignoreCase = true) -> stringResource(Res.string.shelf_recently_added)
+        trimmed.equals("Genres", ignoreCase = true) -> stringResource(Res.string.shelf_genres)
+        trimmed.equals("Rediscover your library", ignoreCase = true) ->
+            stringResource(Res.string.shelf_rediscover)
         else -> title
     }
 }
@@ -685,9 +787,14 @@ internal fun Shelf(
     leadingCard: (@Composable () -> Unit)? = null,
     currentSong: Song? = null,
     isPlaying: Boolean = false,
+    onHeadingClick: (() -> Unit)? = null,
 ) {
     Column(Modifier.padding(bottom = 26.dp)) {
-        SectionHeader(shelf.title, shelf.subtitle)
+        if (shelf.strapline() != null || onHeadingClick != null) {
+            NamedShelfHeader(shelf, onHeadingClick)
+        } else {
+            SectionHeader(shelf.title, shelf.subtitle)
+        }
         val isCurrentItem = shelf.items.playingItemMatcher(currentSong)
         ShelfRow(
             contentPadding = PaddingValues(horizontal = PAGE_GUTTER),
@@ -705,7 +812,13 @@ internal fun Shelf(
                     )
                 } else {
                     ShelfCard(
-                        item = item,
+                        // A station's card carries the artist's bare name: how
+                        // "and similar" is said is the language's business.
+                        item = if (shelf.kind == ShelfKind.STATIONS) {
+                            item.copy(title = stringResource(Res.string.top_pick_and_similar, item.title))
+                        } else {
+                            item
+                        },
                         onClick = { onItemClick(item) },
                         onLongPress = onItemLongPress?.let { { it(item) } },
                         isCurrent = isCurrentItem(item),

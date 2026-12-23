@@ -79,21 +79,12 @@ class HomeFreshnessTest {
     fun `new plays lead the recents shelf and leave the rest of the page alone`() {
         val page = listOf(shelf("Recents", "a", "elsewhere", "b"), shelf("Genres", "g"))
         assertEquals(
-            listOf("Recents" to listOf("new", "a", "elsewhere"), "Genres" to listOf("g")),
-            page.withRecents(shelf("Recents", "new", "a"), rows = 3).ids(),
+            listOf("Recents" to listOf("new", "a"), "Genres" to listOf("g")),
+            page.withRecents(shelf("Recents", "new", "a")).ids(),
         )
         assertEquals(
             listOf("Recents" to listOf("new"), "Genres" to listOf("g")),
-            listOf(shelf("Genres", "g")).withRecents(shelf("Recents", "new"), rows = 3).ids(),
-        )
-    }
-
-    @Test
-    fun `mix shelves sit under the first and replace their namesakes`() {
-        val page = listOf(shelf("Recents", "a"), shelf("Made for you", "old"), shelf("Genres", "g"))
-        assertEquals(
-            listOf("Recents" to listOf("a"), "Made for you" to listOf("new"), "Genres" to listOf("g")),
-            page.withMixShelves(listOf(shelf("Made for you", "new"))).ids(),
+            listOf(shelf("Genres", "g")).withRecents(shelf("Recents", "new")).ids(),
         )
     }
 }

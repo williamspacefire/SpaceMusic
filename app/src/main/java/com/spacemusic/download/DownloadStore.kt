@@ -303,6 +303,41 @@ internal fun nextAvailableName(name: String, taken: (String) -> Boolean): String
         context.contentResolver.openFileDescriptor(uri, "r")?.use { true } == true
     }.getOrDefault(false)
 
+    /**
+     * Which of [uris] are still there: [exists] for a whole list at once.
+     *
+     * Opening a MediaStore file to see whether it opens is a round trip to
+     * another process, and a list of thousands made one per row before its
+     * first could be drawn. MediaStore is asked for the ids instead, some
+     * hundreds to a query. Only the few it doesn't name are opened one by one
+     * — this says a download is gone, and is believed.
+     */
+    fun existing(context: Context, uris: Collection<String>): Set<String> {
+        val present = HashSet<String>()
+        val (indexed, others) = uris.toSet().partition { mediaStoreRow(it) != null }
+        indexed.groupBy { it.substringBeforeLast('/') }.forEach { (table, rows) ->
+            rows.chunked(EXISTING_CHUNK).forEach { chunk ->
+                runCatching {
+                    context.contentResolver.query(
+                        Uri.parse(table),
+                        arrayOf(MediaStore.MediaColumns._ID),
+                        "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",") { mediaStoreRow(it).toString() }})",
+                        null,
+                        null,
+                    )?.use { cursor -> while (cursor.moveToNext()) present += "$table/${cursor.getLong(0)}" }
+                }.onFailure { Log.w(TAG, "could not list $table: ${it.message}") }
+            }
+        }
+        (indexed.filterNot { it in present } + others).filterTo(present) { exists(context, Uri.parse(it)) }
+        return present
+    }
+
+    /** The row a `content://media/…/<id>` uri names, or null for any other uri. */
+    internal fun mediaStoreRow(uri: String): Long? =
+        uri.takeIf { it.startsWith("content://media/") }?.substringAfterLast('/')?.toLongOrNull()
+
+    private const val EXISTING_CHUNK = 500
+
     fun delete(context: Context, uri: Uri): Boolean = runCatching {
         if (uri.scheme == "file") {
             uri.path?.let { path ->

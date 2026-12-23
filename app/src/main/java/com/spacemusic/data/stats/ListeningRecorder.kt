@@ -43,6 +43,17 @@ object ListeningRecorder {
     private var playCounted = false
     private var samplesSinceFlush = 0
 
+    /** What was heard of one track, from when it began to now. */
+    class Heard(val ms: Long, /** Whether that is enough to be a play. */ val counted: Boolean)
+
+    /**
+     * How much of [videoId] came out of the speaker this time round, pauses
+     * left out. Has to be asked before [onStopped] forgets it.
+     */
+    @Synchronized
+    fun heardOf(videoId: String): Heard =
+        if (videoId == currentId) Heard(playedThisTrack, playCounted) else Heard(0L, false)
+
     /**
      * One tick of the player's sampler.
      *
@@ -51,8 +62,7 @@ object ListeningRecorder {
      * clear the thirty-second floor to count as a play.
      */
     @Synchronized
-    fun onSample(song: Song, durationMs: Long) {
-        val now = System.currentTimeMillis()
+    fun onSample(song: Song, durationMs: Long, now: Long = System.currentTimeMillis()) {
         if (song.videoId != currentId) {
             // A new track anchors the clock and contributes nothing yet — see
             // the class note on undercounting.
@@ -60,6 +70,11 @@ object ListeningRecorder {
             lastSampleAt = now
             playedThisTrack = 0L
             playCounted = false
+            return
+        }
+        if (lastSampleAt == 0L) {
+            // Back from a pause: the clock is anchored again, the count goes on.
+            lastSampleAt = now
             return
         }
         val step = (now - lastSampleAt).coerceIn(0L, MAX_STEP_MS)
@@ -85,15 +100,26 @@ object ListeningRecorder {
     }
 
     /**
-     * Playback stopped, paused, or moved on.
+     * Playback paused, with the same track still the current one.
      *
-     * Forgetting the current track is what makes the *next* tick anchor rather
-     * than contribute: without it, a player paused for an afternoon would hand
+     * Letting go of the clock is what makes the *next* tick anchor rather than
+     * contribute: without it, a player paused for an afternoon would hand
      * [MAX_STEP_MS] of listening to whatever was on screen when it resumed.
+     * What was heard so far stands. A track paused halfway is one listen, not
+     * two halves that each fall short of a play, or two plays.
      */
+    @Synchronized
+    fun onPaused() {
+        lastSampleAt = 0L
+        samplesSinceFlush = 0
+        ListeningStats.flush()
+    }
+
+    /** The track gave way to another, or to itself again on repeat. */
     @Synchronized
     fun onStopped() {
         currentId = null
+        lastSampleAt = 0L
         playedThisTrack = 0L
         playCounted = false
         samplesSinceFlush = 0

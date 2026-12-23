@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">Hits hari ini</string>
     <string name="shelf_listen_again">Dengarkan lagi</string>
     <string name="shelf_mixed_for_you">Campuran untuk Anda</string>
+    <string name="shelf_made_for_you">Dibuat untuk Anda</string>
+    <string name="shelf_more_from">Lainnya dari</string>
+    <string name="shelf_because_you_played">Karena Anda memutar</string>
+    <string name="shelf_new_to_you">Baru untuk Anda</string>
+    <string name="shelf_stations_for_you">Stasiun untuk Anda</string>
+    <string name="shelf_your_artists">Artis Anda</string>
+    <string name="shelf_most_played">Paling sering diputar</string>
+    <string name="shelf_recently_added">Baru ditambahkan</string>
+    <string name="shelf_genres">Genre</string>
+    <string name="shelf_rediscover">Temukan kembali koleksi Anda</string>
     <string name="shelf_new_releases">Rilisan baru</string>
     <string name="shelf_quick_picks">Pilihan cepat</string>
     <string name="shelf_recents">Terbaru</string>

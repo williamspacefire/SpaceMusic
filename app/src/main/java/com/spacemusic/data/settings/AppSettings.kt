@@ -919,6 +919,9 @@ object AppSettings {
 
     val lastfmEnabled = MutableStateFlow(false)
     val lastfmUsername = MutableStateFlow("")
+
+    /** Whether plays made in other apps are brought in from Last.fm by themselves. */
+    val lastfmAutoImport = MutableStateFlow(true)
     val lastfmSessionKey = MutableStateFlow("")
     val lastfmApiKey = MutableStateFlow("")
     val lastfmSecret = MutableStateFlow("")
@@ -1300,6 +1303,7 @@ object AppSettings {
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, false)
         lastfmEnabled.value = prefs.getBoolean(KEY_LASTFM_ENABLED, false)
         lastfmUsername.value = prefs.getString(KEY_LASTFM_USERNAME, "").orEmpty()
+        lastfmAutoImport.value = prefs.getBoolean(KEY_LASTFM_AUTO_IMPORT, true)
         lastfmSessionKey.value = secret(KEY_LASTFM_SESSION_KEY)
         lastfmApiKey.value = secret(KEY_LASTFM_API_KEY).ifBlank { BuildConfig.LASTFM_API_KEY }
         lastfmSecret.value = secret(KEY_LASTFM_SECRET).ifBlank { BuildConfig.LASTFM_SECRET }
@@ -2053,6 +2057,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_LASTFM_ENABLED, value).apply()
     }
 
+    fun setLastfmAutoImport(value: Boolean) {
+        lastfmAutoImport.value = value
+        prefs.edit().putBoolean(KEY_LASTFM_AUTO_IMPORT, value).apply()
+    }
+
     fun setLastfmUsername(value: String) {
         lastfmUsername.value = value
         prefs.edit().putString(KEY_LASTFM_USERNAME, value).apply()
@@ -2719,6 +2728,7 @@ object AppSettings {
 
     private const val KEY_LASTFM_ENABLED = "lastfm_enabled"
     private const val KEY_LASTFM_USERNAME = "lastfm_username"
+    private const val KEY_LASTFM_AUTO_IMPORT = "lastfm_auto_import"
     private const val KEY_LASTFM_SESSION_KEY = "lastfm_session_key"
     private const val KEY_LASTFM_API_KEY = "lastfm_api_key"
     private const val KEY_LASTFM_SECRET = "lastfm_secret"

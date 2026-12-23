@@ -1607,7 +1607,9 @@
     <string name="creator_start_song">Start song</string>
     <string name="creator_working">Working…</string>
     <string name="import_listen_history">Import listen history</string>
-    <string name="import_listen_history_detail">Brings this account\'s past plays into the Replay. Running it again counts them again.</string>
+    <string name="import_listen_history_detail">Dodaje do Replay odtworzenia z innych aplikacji. Te, które już tu są, nie są liczone ponownie.</string>
+    <string name="import_listens_automatically">Importuj automatycznie</string>
+    <string name="import_listens_automatically_subtitle">Co kilka godzin szuka w Last.fm odtworzeń z innych aplikacji</string>
     <string name="import_listen_history_done">Imported %1$d listens</string>
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
     <string name="import_listen_history_running">Importing… %1$d listens so far</string>

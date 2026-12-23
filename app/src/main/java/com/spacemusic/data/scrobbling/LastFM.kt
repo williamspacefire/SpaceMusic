@@ -154,6 +154,8 @@ object LastFM {
      *
      * @param from the oldest play wanted, as seconds; the Replay keeps three
      *   years and nothing asks for more.
+     * @param to the newest play wanted, as seconds: what keeps the pages still
+     *   while they are walked and new plays keep coming in.
      * @throws LastFmException on the API's own error envelope.
      */
     suspend fun getRecentTracks(
@@ -161,6 +163,7 @@ object LastFM {
         from: Long,
         page: Int,
         limit: Int = 200,
+        to: Long? = null,
     ): String {
         val config = runtimeConfig
         val response =
@@ -170,12 +173,13 @@ object LastFM {
                     apiKey = config.apiKey,
                     secret = config.secret,
                     extra =
-                        mapOf(
-                            "user" to user,
-                            "from" to from.toString(),
-                            "page" to page.toString(),
-                            "limit" to limit.toString(),
-                        ),
+                        buildMap {
+                            put("user", user)
+                            put("from", from.toString())
+                            to?.let { put("to", it.toString()) }
+                            put("page", page.toString())
+                            put("limit", limit.toString())
+                        },
                 )
             }
         val responseText = response.bodyAsText()

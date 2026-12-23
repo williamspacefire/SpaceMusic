@@ -61,20 +61,9 @@ internal class HomeFreshness(private val today: () -> Long, private val now: () 
     }
 }
 
-/**
- * The page with [fresh] leading its Recents shelf. What the shelf already
- * held follows — the plays made on other players, which only the server knows
- * of — up to the length it is drawn at.
- */
-internal fun List<HomeShelf>.withRecents(fresh: HomeShelf, rows: Int): List<HomeShelf> {
+/** The page with [fresh] in its Recents shelf's place, or leading it when it had none. */
+internal fun List<HomeShelf>.withRecents(fresh: HomeShelf): List<HomeShelf> {
     val at = indexOfFirst { it.title == fresh.title }
     if (at < 0) return listOf(fresh) + this
-    val merged = (fresh.items + this[at].items).distinctBy { it.videoId }.take(rows)
-    return toMutableList().also { it[at] = this[at].copy(items = merged) }
-}
-
-/** The page with AudioMuse's shelves under its first one, where the mixes belong. */
-internal fun List<HomeShelf>.withMixShelves(extra: List<HomeShelf>): List<HomeShelf> {
-    val titles = extra.mapTo(HashSet()) { it.title.lowercase(java.util.Locale.ROOT) }
-    return take(1) + extra + drop(1).filterNot { it.title.lowercase(java.util.Locale.ROOT) in titles }
+    return toMutableList().also { it[at] = fresh }
 }

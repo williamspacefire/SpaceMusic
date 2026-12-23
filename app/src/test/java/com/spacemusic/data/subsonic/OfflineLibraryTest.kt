@@ -1,6 +1,11 @@
 package com.spacemusic.data.subsonic
 
 import com.spacemusic.data.model.SearchFilter
+import com.spacemusic.data.scrobbling.LastFM
+import com.spacemusic.data.scrobbling.PlayLedger
+import com.spacemusic.data.scrobbling.ScrobbleHistoryImporter
+import com.spacemusic.data.stats.ListeningStats
+import com.spacemusic.fakePreferences
 import com.spacemusic.data.model.SearchResult
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.TopPickMood
@@ -304,7 +309,9 @@ class OfflineLibraryTest {
         muse.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val rows = ids() ?: return MockResponse().setResponseCode(500)
-                return MockResponse().setBody("""{"results":[${rows.joinToString(",") { """{"item_id":"$it"}""" }}]}""")
+                val list = "[${rows.joinToString(",") { """{"item_id":"$it"}""" }}]"
+                val bare = "similar_tracks" in request.requestUrl!!.encodedPath
+                return MockResponse().setBody(if (bare) list else """{"results":$list}""")
             }
         }
         muse.start()
@@ -376,5 +383,119 @@ class OfflineLibraryTest {
             muse.shutdown()
             assertEquals(listOf("Cais"), SubsonicRepository.mixSongs(moodMix(TopPickMood.RELAX)).map { it.title })
         }
+    }
+
+    /** Last.fm as it pages: newest first, and only what was asked for. */
+    private fun lastFm(plays: () -> List<Triple<String, String, Long>>) = MockWebServer().apply {
+        dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val form = request.body.readUtf8().split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+                val size = 2
+                val rows = plays().filter { it.third in form.getValue("from").toLong()..form.getValue("to").toLong() }
+                    .sortedByDescending { it.third }.chunked(size)
+                val page = rows.getOrNull(form.getValue("page").toInt() - 1).orEmpty()
+                val tracks = page.joinToString(",") { (artist, title, at) ->
+                    """{"artist":{"#text":"$artist"},"name":"$title","date":{"uts":"$at"}}"""
+                }
+                return MockResponse().setBody("""{"recenttracks":{"track":[$tracks],"@attr":{"totalPages":"${rows.size}"}}}""")
+            }
+        }
+        start()
+    }
+
+    @Test
+    fun `Last_fm brings the plays of other apps and none twice`() {
+        sync()
+        val record = temporary.newFolder("listening")
+        ListeningStats.open(record)
+        PlayLedger.open(fakePreferences(), temporary.newFolder("ledger"))
+        ScrobbleHistoryImporter.open(temporary.newFolder("history"))
+        val now = System.currentTimeMillis() / 1000
+        val chico = SubsonicLibraryCache.cachedSongs().first { it.title == "Cotidiano" }.artist!!
+        val milton = SubsonicLibraryCache.cachedSongs().first { it.title == "Cais" }.artist!!
+        // Played here a moment ago, and passed on by the server.
+        PlayLedger.add(listOf(PlayLedger.Row(now * 1000, chico, "Cotidiano")))
+        val history = mutableListOf(
+            Triple(milton, "Cais", now - 200L * 86_400),
+            Triple(milton, "Cais", now - 40L * 86_400),
+            Triple(chico, "Cotidiano", now - 40L * 86_400 + 600),
+            Triple(milton, "Cais", now - 7_200),
+            Triple(chico, "Cotidiano", now - 5),
+        )
+        val fm = lastFm { history }
+        LastFM.configure(fm.url("/2.0").toString(), "key", "secret", "session")
+        AppSettings.lastfmUsername.value = "someone"
+        AppSettings.lastfmSessionKey.value = "session"
+        fun plays() = runBlocking {
+            ListeningStats.exportAll().flatMap { it.tracks }.groupBy { it.title }.mapValues { (_, rows) -> rows.sumOf { it.plays } }
+        }
+        try {
+            runBlocking {
+                assertTrue(ScrobbleHistoryImporter.importLastFm())
+                assertEquals(mapOf("Cais" to 3, "Cotidiano" to 1), plays())
+                assertEquals(ScrobbleHistoryImporter.State.Done("Last.fm", 4), ScrobbleHistoryImporter.state.value)
+
+                assertTrue(ScrobbleHistoryImporter.importLastFm())
+                assertEquals("again finds nothing", mapOf("Cais" to 3, "Cotidiano" to 1), plays())
+
+                // One more from elsewhere, and one made offline that arrives late.
+                history += Triple(milton, "Cais", now - 60)
+                history += Triple(chico, "Cotidiano", now - 2L * 86_400)
+                assertTrue(ScrobbleHistoryImporter.importLastFm())
+                assertEquals(mapOf("Cais" to 4, "Cotidiano" to 2), plays())
+
+                // The times forgotten, as after a restored backup: its days still tell.
+                PlayLedger.restart()
+                assertTrue(ScrobbleHistoryImporter.importLastFm())
+                assertEquals(mapOf("Cais" to 4, "Cotidiano" to 3), plays())
+            }
+        } finally {
+            AppSettings.lastfmUsername.value = ""
+            AppSettings.lastfmSessionKey.value = ""
+            fm.shutdown()
+        }
+    }
+
+    @Test
+    fun `suggestions follow the listening and stand without AudioMuse`() {
+        albums = listOf(
+            Album("rap", "Rimas", "Tribo", List(30) { "Rima $it" }),
+            Album("metal", "Peso", "Banda", List(30) { "Peso $it" }),
+        )
+        sync()
+        ServerPlays.open(temporary.newFolder("plays"))
+        Suggestions.open(temporary.newFolder("suggestions"))
+        val library = SubsonicLibraryCache.cachedSongs()
+        val now = System.currentTimeMillis()
+        fun play(id: String, days: Int, count: Long) = ServerPlays.Play(id, count, now - days * 86_400_000L)
+        ServerPlays.store("home", List(4) { play("rap-$it", 1, 2) } + List(4) { play("metal-$it", 200, 60) })
+        withAudioMuse({ List(30) { "rap-$it" } }) { muse ->
+            val client = com.spacemusic.data.audiomuse.AudioMuseClient(muse.url("/").toString(), "")
+            val set = Suggestions.current(client, "home", library, listOf("rap-0"), renew = false)!!
+            assertTrue("never played, and like what is", set.unheard.isNotEmpty() && set.unheard.none { it == "rap-0" })
+            muse.shutdown()
+            assertEquals("the kept one answers", set, Suggestions.current(client, "home", library, listOf("rap-0"), renew = false))
+        }
+        ServerPlays.open(temporary.newFolder())
+    }
+
+    @Test
+    fun `the server is told of what was listened to and not of what was skipped`() {
+        val reports = CopyOnWriteArrayList<Pair<String?, String?>>()
+        answers = { request ->
+            request.requestUrl!!.takeIf { "scrobble" in it.encodedPath }
+                ?.let { reports += it.queryParameter("id") to it.queryParameter("submission") }
+            true
+        }
+        fun song(id: String) = Song(videoId = SubsonicSongs.packedId("home", id), title = id, artist = "", thumbnailUrl = null)
+        SubsonicScrobbler.onPlaying(song("al1-0"))
+        SubsonicScrobbler.onStopped(song("al1-0"), played = false)
+        SubsonicScrobbler.onPlaying(song("al2-1"))
+        SubsonicScrobbler.onStopped(song("al2-1"), played = true)
+        val until = System.currentTimeMillis() + 5_000
+        while (reports.size < 3 && System.currentTimeMillis() < until) Thread.sleep(20)
+        Thread.sleep(200)
+        assertEquals(listOf<String?>("al2-1"), reports.filter { it.second == "true" }.map { it.first })
+        assertEquals(setOf<String?>("al1-0", "al2-1"), reports.filter { it.second == "false" }.map { it.first }.toSet())
     }
 }

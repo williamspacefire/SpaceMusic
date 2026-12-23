@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">Hits today</string>
     <string name="shelf_listen_again">Listen again</string>
     <string name="shelf_mixed_for_you">Mixed for you</string>
+    <string name="shelf_made_for_you">สร้างมาเพื่อคุณ</string>
+    <string name="shelf_more_from">เพิ่มเติมจาก</string>
+    <string name="shelf_because_you_played">เพราะคุณเล่น</string>
+    <string name="shelf_new_to_you">ใหม่สำหรับคุณ</string>
+    <string name="shelf_stations_for_you">สถานีสำหรับคุณ</string>
+    <string name="shelf_your_artists">ศิลปินของคุณ</string>
+    <string name="shelf_most_played">เล่นบ่อยที่สุด</string>
+    <string name="shelf_recently_added">เพิ่มล่าสุด</string>
+    <string name="shelf_genres">แนวเพลง</string>
+    <string name="shelf_rediscover">ค้นพบคลังเพลงของคุณอีกครั้ง</string>
     <string name="shelf_new_releases">New releases</string>
     <string name="shelf_quick_picks">Quick picks</string>
     <string name="shelf_recents">Recents</string>

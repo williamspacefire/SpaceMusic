@@ -7,17 +7,21 @@ import com.spacemusic.data.model.durationMillis
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.data.stats.ListeningStats
+import com.spacemusic.data.stats.PeerListening
 import com.spacemusic.data.subsonic.SubsonicClient
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.subsonic.SubsonicSongs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -66,9 +70,19 @@ import java.time.ZoneId
  * disk, to be resolved on a later launch or import. An assumed length is
  * never written for a listen whose answer simply has not arrived.
  *
- * Each service is walked page by page, newest first, back to the Replay's
- * own horizon — it keeps [HORIZON_MONTHS] months, and asking for more is
- * bandwidth for a page nothing draws.
+ * ## Only what is not here yet
+ *
+ * The account holds this app's own plays too, sent there by the listener's
+ * server, so every listen is held against what is already counted first and
+ * only those made in other apps are filed; see [ListenFilter]. An import picks
+ * up where the last one stopped, going [OVERLAP_DAYS] back over ground already
+ * covered, because a play made offline reaches the account days after it
+ * happened.
+ *
+ * The first one goes back to the Replay's own horizon — it keeps
+ * [HORIZON_MONTHS] months, and asking for more is bandwidth for a page nothing
+ * draws. Listens are read oldest first and each page is filed before the next
+ * is asked for, so an import cut short carries on from there.
  */
 object ScrobbleHistoryImporter {
 
@@ -76,6 +90,9 @@ object ScrobbleHistoryImporter {
 
     /** The Replay keeps 36 months; a play older than that is never drawn. */
     private const val HORIZON_MONTHS = 36
+
+    /** How far back over the last import the next one looks again. */
+    private const val OVERLAP_DAYS = 7L
 
     /** A page per request; the APIs cap well below these. */
     private const val LASTFM_PAGE = 200
@@ -99,6 +116,9 @@ object ScrobbleHistoryImporter {
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
+    const val LAST_FM = "Last.fm"
+    const val LISTENBRAINZ = "ListenBrainz"
+
     sealed interface State {
         data object Idle : State
         data class Running(val service: String, val imported: Int) : State
@@ -117,9 +137,13 @@ object ScrobbleHistoryImporter {
 
     /** Called once from the app's startup, before an import can run. */
     fun init(context: android.content.Context) {
-        dir = File(context.filesDir, "scrobble-history").apply { mkdirs() }
+        open(File(context.filesDir, "scrobble-history"))
         // A previous run may have left listens queued behind a busy MusicBrainz.
         if (pendingMbRows().isNotEmpty()) resolvePendingInBackground()
+    }
+
+    internal fun open(directory: File) {
+        dir = directory.apply { mkdirs() }
     }
 
     /**
@@ -138,70 +162,71 @@ object ScrobbleHistoryImporter {
         }
     }
 
-    /** Imports the Last.fm history of the connected account. */
-    suspend fun importLastFm() {
+    /**
+     * Imports what the connected Last.fm account has and this device doesn't.
+     * [quietly] for the periodic one, which nobody is waiting on: a phone with
+     * no signal is not worth an error on the settings page. Whether it got to
+     * the end is the answer.
+     */
+    suspend fun importLastFm(quietly: Boolean = false): Boolean {
         val user = AppSettings.lastfmUsername.value
         if (user.isBlank() || AppSettings.lastfmSessionKey.value.isBlank()) {
-            _state.value = State.Failed("Last.fm", "not connected")
-            return
+            if (!quietly) _state.value = State.Failed(LAST_FM, "not connected")
+            return false
         }
-        run("Last.fm") { resolver, progress ->
-            val since = horizonSeconds()
-            var page = 1
-            var total = 0
-            while (true) {
+        return run(LAST_FM, quietly) { filing ->
+            val until = System.currentTimeMillis() / 1000
+            suspend fun page(number: Int): JsonObject? {
                 val root = json.parseToJsonElement(
-                    LastFM.getRecentTracks(user, since, page, LASTFM_PAGE),
+                    LastFM.getRecentTracks(user, filing.from / 1000, number, LASTFM_PAGE, until),
                 ).jsonObject
-                root["error"]?.let { error(it.jsonPrimitive.contentOrNull ?: "Last.fm error") }
-                val recent = root["recenttracks"]?.jsonObject ?: break
-                for (listen in lastFmListens(recent["track"])) {
-                    resolver.listen(listen.artist, listen.title, listen.album, listen.playedAtMillis)
-                    total++
-                }
-                progress(total)
-                val pages = recent["@attr"]?.jsonObject?.get("totalPages")?.jsonPrimitive?.intOrNull ?: 1
-                if (page >= pages || recent["track"].asObjects().isEmpty()) break
-                page++
+                root["error"]?.let { error(root["message"]?.jsonPrimitive?.contentOrNull ?: "Last.fm error $it") }
+                return root["recenttracks"]?.jsonObject
             }
-            total
+            // Pages count from the newest listen back, so the last comes first.
+            val newest = page(1)
+            val pages = newest?.get("@attr")?.jsonObject?.get("totalPages")?.jsonPrimitive?.intOrNull ?: 1
+            for (number in pages downTo 1) {
+                val recent = (if (number == 1) newest else page(number)) ?: continue
+                filing.file(lastFmListens(recent["track"]))
+            }
+            until * 1000
         }
     }
 
-    /** Imports the ListenBrainz history of the connected account. */
-    suspend fun importListenBrainz() {
+    /** Imports what the connected ListenBrainz account has and this device doesn't. */
+    suspend fun importListenBrainz(): Boolean {
         val token = AppSettings.listenBrainzToken.value
         if (token.isBlank()) {
-            _state.value = State.Failed("ListenBrainz", "not connected")
-            return
+            _state.value = State.Failed(LISTENBRAINZ, "not connected")
+            return false
         }
-        run("ListenBrainz") { resolver, progress ->
+        return run(LISTENBRAINZ, quietly = false) { filing ->
             // The token names its owner; the history is read under that name.
             val user = json.parseToJsonElement(
                 get("https://api.listenbrainz.org/1/validate-token", token),
             ).jsonObject["user_name"]?.jsonPrimitive?.contentOrNull
             if (user.isNullOrBlank()) error("token is not valid")
-            val since = horizonSeconds()
-            var before = Long.MAX_VALUE / 1000
-            var total = 0
+            val until = System.currentTimeMillis()
+            val since = filing.from / 1000
+            // Pages walk back in time by the oldest listen each one held, and
+            // are filed forward once they are all here.
+            val history = mutableListOf<Listen>()
+            var before = until / 1000 + 1
             while (true) {
                 val url = "https://api.listenbrainz.org/1/user/$user/listens?count=$LISTENBRAINZ_PAGE" +
                     "&max_ts=$before&min_ts=$since"
                 val listens = json.parseToJsonElement(get(url, token))
                     .jsonObject["payload"]?.jsonObject?.get("listens").asObjects()
                 if (listens.isEmpty()) break
-                for (listen in listenBrainzListens(listens)) {
-                    resolver.listen(listen.artist, listen.title, listen.album, listen.playedAtMillis)
-                    total++
-                }
-                progress(total)
-                // Pages walk back in time by the oldest listen each one held.
+                history += listenBrainzListens(listens)
                 val oldest = listens.minOf { it.jsonObject["listened_at"]?.jsonPrimitive?.longOrNull ?: before }
-                if (oldest <= since || listens.size < 2) break
-                before = oldest - 1
+                if (oldest <= since || oldest >= before) break
+                before = oldest
                 kotlinx.coroutines.delay(PACED_CALL_MS)
             }
-            total
+            history.sortedBy { it.playedAtMillis }.chunked(LASTFM_PAGE).forEach { filing.file(it) }
+            until
         }
     }
 
@@ -281,6 +306,9 @@ object ScrobbleHistoryImporter {
         /** The cached songs, indexed by normalized artist for the match. */
         private val byArtist: Map<String, List<Song>>,
     ) {
+        /** What the library answered for each pair: a history is mostly the same songs again. */
+        private val known = HashMap<String, java.util.Optional<Song>>()
+
         /** Answers resolved from off the server, once each. */
         private val answered = HashMap<String, Resolved?>()
 
@@ -292,10 +320,17 @@ object ScrobbleHistoryImporter {
             pendingMbRows().forEach { pendingMb += it }
         }
 
-        suspend fun listen(artist: String, title: String, album: String?, playedAtMillis: Long) {
+        /** The library's own row for a pair, from the sync's metadata alone. */
+        fun inLibrary(artist: String, title: String): Song? =
+            known.getOrPut(normalize(artist) + "\u0000" + normalize(title)) {
+                java.util.Optional.ofNullable(match(byArtist[normalize(artist)].orEmpty(), artist, title))
+            }.orElse(null)
+
+        /** The play [listen] is filed as, or null while its answer has to be waited for. */
+        suspend fun resolve(listen: Listen): ListeningStats.PastPlay? {
+            val (artist, title, album, playedAtMillis) = listen
             val resolved =
-                // The offline cache's own answer, from the sync's metadata.
-                match(byArtist[normalize(artist)].orEmpty(), artist, title)
+                inLibrary(artist, title)
                     ?.let { song -> Resolved(song, song.durationMillis() ?: ASSUMED_PLAY_MS) }
                     // The server, for a pair the cache's copy misses.
                     ?: resolveOnServer(artist, title)
@@ -316,10 +351,11 @@ object ScrobbleHistoryImporter {
                         }
             // A busy answer files nothing yet — the listen waits in the queue
             // and is recorded when its real metadata arrives.
-            resolved?.let {
-                ListeningStats.recordAt(it.song, it.listenedMs, true, playedAtMillis)
-            }
+            return resolved?.let { ListeningStats.PastPlay(it.song, it.listenedMs, playedAtMillis) }
         }
+
+        /** Keeps what is still unanswered on disk, where the next import finds it. */
+        fun keepPending() = storePendingMb(pendingMb)
 
         /**
          * Files every queued listen as soon as MusicBrainz answers it, in
@@ -336,19 +372,19 @@ object ScrobbleHistoryImporter {
                 val batch = pendingMb.toList()
                 pendingMb.clear()
                 val busy = mutableListOf<PendingListen>()
+                val filed = mutableListOf<ListeningStats.PastPlay>()
                 for (p in batch) {
                     when (val mb = musicBrainz(p.artist, p.title)) {
-                        is MbAnswer.Found -> {
-                            ListeningStats.recordAt(mb.song, mb.listenedMs, true, p.playedAtMillis)
-                            recorded++
-                        }
-                        is MbAnswer.Missing ->
-                            ListeningStats.recordAt(
-                                synthetic(p.artist, p.title, p.album), ASSUMED_PLAY_MS, true, p.playedAtMillis,
-                            )
+                        is MbAnswer.Found -> filed += ListeningStats.PastPlay(mb.song, mb.listenedMs, p.playedAtMillis)
+                        is MbAnswer.Missing -> filed += ListeningStats.PastPlay(
+                            synthetic(p.artist, p.title, p.album), ASSUMED_PLAY_MS, p.playedAtMillis,
+                        )
                         is MbAnswer.Busy -> busy += p
                     }
                 }
+                ListeningStats.recordPast(filed)
+                recorded += filed.size
+                storePendingMb(busy)
                 pendingMb.addAll(0, busy)
                 progress(recorded)
                 if (busy.isEmpty()) break
@@ -384,7 +420,16 @@ object ScrobbleHistoryImporter {
             data object Busy : MbAnswer
         }
 
+        private val fromMusicBrainz = HashMap<String, MbAnswer>()
+
+        /** One question per pair: a song on repeat elsewhere is one lookup, not thirty. */
         private suspend fun musicBrainz(artist: String, title: String): MbAnswer {
+            val key = normalize(artist) + "\u0000" + normalize(title)
+            fromMusicBrainz[key]?.let { return it }
+            return askMusicBrainz(artist, title).also { if (it !is MbAnswer.Busy) fromMusicBrainz[key] = it }
+        }
+
+        private suspend fun askMusicBrainz(artist: String, title: String): MbAnswer {
             kotlinx.coroutines.delay(PACED_CALL_MS)
             val found = runCatching {
                 val safeTitle = title.replace("\"", "")
@@ -456,15 +501,55 @@ object ScrobbleHistoryImporter {
 
     // ── Shared walk ─────────────────────────────────────────────────────
 
-    /**
-     * Runs [block] with a resolver and a progress callback and settles the
-     * state — the history's months are opened in turn during the walk, and
-     * the live sampler's month is opened again at the end.
-     */
-    private suspend fun run(
-        service: String,
-        block: suspend (resolver: ListenResolver, progress: (Int) -> Unit) -> Int,
+    /** Files a service's listens, a page at a time and oldest first. */
+    private class Filing(
+        private val service: String,
+        private val resolver: ListenResolver,
+        private val filter: ListenFilter,
+        /** The oldest listen to ask for. */
+        val from: Long,
+        private val progress: (Int) -> Unit,
     ) {
+        var imported = 0
+            private set
+
+        suspend fun file(page: List<Listen>) {
+            val rows = mutableListOf<PlayLedger.Row>()
+            val plays = mutableListOf<ListeningStats.PastPlay>()
+            for (listen in page.sortedBy { it.playedAtMillis }) {
+                val verdict = filter.judge(listen, resolver.inLibrary(listen.artist, listen.title)?.videoId)
+                if (verdict == ListenFilter.Verdict.DONE) continue
+                if (verdict == ListenFilter.Verdict.NEW) {
+                    resolver.resolve(listen)?.let { plays += it }
+                    imported++
+                    progress(imported)
+                }
+                rows += PlayLedger.Row(
+                    listen.playedAtMillis, listen.artist, listen.title,
+                    from = service, claimed = verdict == ListenFilter.Verdict.COUNTED,
+                )
+            }
+            // The plays, then the note that they are in, with nothing able to
+            // stop the import in between: one without the other is a page
+            // counted twice or not at all.
+            withContext(NonCancellable) {
+                ListeningStats.recordPast(plays)
+                resolver.keepPending()
+                PlayLedger.add(rows)
+                rows.maxOfOrNull { it.at }?.let { PlayLedger.readThrough(service, maxOf(it, PlayLedger.through(service))) }
+            }
+        }
+    }
+
+    /** One import at a time, whoever asked for it. */
+    private val importing = Mutex()
+
+    /**
+     * Runs [walk], which files everything from [Filing.from] on and answers
+     * with the moment it read up to, and settles the state.
+     */
+    private suspend fun run(service: String, quietly: Boolean, walk: suspend (Filing) -> Long): Boolean {
+        if (!importing.tryLock()) return false
         _state.value = State.Running(service, 0)
         try {
             val imported = withContext(Dispatchers.IO) {
@@ -472,24 +557,52 @@ object ScrobbleHistoryImporter {
                 // Listens a previous import left queued behind a busy
                 // MusicBrainz are resolved and filed first, oldest first.
                 resolver.absorbPersisted()
-                val total = block(resolver) { count ->
+                val zone = ZoneId.systemDefault()
+                val filter = ListenFilter(
+                    service = service,
+                    rows = PlayLedger.rows(),
+                    since = PlayLedger.since(),
+                    zone = zone,
+                    own = { month -> runBlocking { ListeningStats.ownMonth(month) } },
+                    peers = { month -> PeerListening.buckets(month.toString()) },
+                )
+                val filing = Filing(service, resolver, filter, startOf(PlayLedger.through(service), zone)) { count ->
                     _state.value = State.Running(service, count)
                 }
+                val until = walk(filing)
+                PlayLedger.readThrough(service, until)
+                PlayLedger.checked(service)
                 // Then the rounds for everything MusicBrainz was too busy to
-                // answer during the walk — the listen is filed the moment its
-                // real metadata arrives.
-                resolver.flushPendingMb { count -> _state.value = State.Running(service, count) }
-                ListeningStats.endHistoryImport()
-                total
+                // answer during the walk.
+                resolver.flushPendingMb { }
+                filing.imported
             }
-            Log.d(TAG, "$service history imported: $imported listens")
+            Log.d(TAG, "$service history imported: $imported listens from elsewhere")
             _state.value = State.Done(service, imported)
+            return true
         } catch (failure: Throwable) {
-            if (failure is kotlinx.coroutines.CancellationException) throw failure
-            ListeningStats.endHistoryImport()
+            if (failure is kotlinx.coroutines.CancellationException) {
+                _state.value = State.Idle
+                throw failure
+            }
             Log.w(TAG, "$service history import failed", failure)
-            _state.value = State.Failed(service, failure.message ?: "failed")
+            _state.value = if (quietly) State.Idle else State.Failed(service, failure.message ?: "failed")
+            return false
+        } finally {
+            importing.unlock()
         }
+    }
+
+    /**
+     * Where an import begins, given that the last one read [through]: some days
+     * before, at the start of a day, since a day has to be counted whole.
+     */
+    internal fun startOf(through: Long, zone: ZoneId): Long {
+        val horizon = horizonSeconds() * 1000
+        if (through <= 0L) return horizon
+        return Instant.ofEpochMilli(through).atZone(zone).toLocalDate()
+            .minusDays(OVERLAP_DAYS).atStartOfDay(zone).toInstant().toEpochMilli()
+            .coerceAtLeast(horizon)
     }
 
     // ── Resolver construction and the busy queue ────────────────────────

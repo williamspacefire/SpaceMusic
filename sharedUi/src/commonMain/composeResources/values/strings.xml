@@ -180,6 +180,16 @@
     <string name="shelf_hits_today">Hits today</string>
     <string name="shelf_listen_again">Listen again</string>
     <string name="shelf_mixed_for_you">Mixed for you</string>
+    <string name="shelf_made_for_you">Made for you</string>
+    <string name="shelf_more_from">More from</string>
+    <string name="shelf_because_you_played">Because you played</string>
+    <string name="shelf_new_to_you">New to you</string>
+    <string name="shelf_stations_for_you">Stations for you</string>
+    <string name="shelf_your_artists">Your artists</string>
+    <string name="shelf_most_played">Most played</string>
+    <string name="shelf_recently_added">Recently added</string>
+    <string name="shelf_genres">Genres</string>
+    <string name="shelf_rediscover">Rediscover your library</string>
     <string name="shelf_new_releases">New releases</string>
     <string name="shelf_quick_picks">Quick picks</string>
     <string name="shelf_recents">Recents</string>

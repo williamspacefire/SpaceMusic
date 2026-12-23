@@ -177,6 +177,16 @@
     <string name="shelf_hits_today">오늘의 히트곡</string>
     <string name="shelf_listen_again">다시 듣기</string>
     <string name="shelf_mixed_for_you">맞춤 믹스</string>
+    <string name="shelf_made_for_you">회원님을 위한 음악</string>
+    <string name="shelf_more_from">더 보기</string>
+    <string name="shelf_because_you_played">재생한 곡 기반 추천</string>
+    <string name="shelf_new_to_you">새로운 음악</string>
+    <string name="shelf_stations_for_you">회원님을 위한 스테이션</string>
+    <string name="shelf_your_artists">내 아티스트</string>
+    <string name="shelf_most_played">가장 많이 재생한 음악</string>
+    <string name="shelf_recently_added">최근 추가된 항목</string>
+    <string name="shelf_genres">장르</string>
+    <string name="shelf_rediscover">보관함 다시 둘러보기</string>
     <string name="shelf_new_releases">최신 음악</string>
     <string name="shelf_quick_picks">빠른 선곡</string>
     <string name="shelf_recents">최근</string>

@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">Bản hit hôm nay</string>
     <string name="shelf_listen_again">Nghe lại</string>
     <string name="shelf_mixed_for_you">Dành riêng cho bạn</string>
+    <string name="shelf_made_for_you">Dành riêng cho bạn</string>
+    <string name="shelf_more_from">Thêm từ</string>
+    <string name="shelf_because_you_played">Vì bạn đã nghe</string>
+    <string name="shelf_new_to_you">Mới với bạn</string>
+    <string name="shelf_stations_for_you">Đài dành cho bạn</string>
+    <string name="shelf_your_artists">Nghệ sĩ của bạn</string>
+    <string name="shelf_most_played">Nghe nhiều nhất</string>
+    <string name="shelf_recently_added">Mới thêm gần đây</string>
+    <string name="shelf_genres">Thể loại</string>
+    <string name="shelf_rediscover">Khám phá lại thư viện</string>
     <string name="shelf_new_releases">Bản phát hành mới</string>
     <string name="shelf_quick_picks">Lựa chọn nhanh</string>
     <string name="shelf_recents">Gần đây</string>

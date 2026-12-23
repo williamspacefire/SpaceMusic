@@ -124,7 +124,10 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         val backgroundInit = thread(name = "startup-init") {
             SourceRegistry.init(this, authStore)
             SubsonicRecents.init(this)
+            com.spacemusic.data.subsonic.ServerPlays.init(this)
+            com.spacemusic.data.subsonic.Suggestions.init(this)
             SubsonicScrobbler.init(this)
+            com.spacemusic.data.scrobbling.PlayLedger.init(this)
             ScrobbleHistoryImporter.init(this)
             SubsonicLibraryCache.init(this)
             com.spacemusic.data.subsonic.SubsonicCovers.init(this)
@@ -229,6 +232,8 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         com.spacemusic.data.backup.DriveBackup.init(this)
         // Initialize LastFM with saved settings if available
         initLastfm()
+        // On the main thread, for its lifecycle observer.
+        com.spacemusic.data.scrobbling.LastFmImport.init(this)
         // The public "apps open right now" count; see Presence.
         com.spacemusic.data.presence.AndroidPresence.install(this)
         backgroundInit.join()

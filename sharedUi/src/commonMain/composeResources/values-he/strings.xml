@@ -170,6 +170,16 @@
     <string name="shelf_hits_today">הלהיטים של היום</string>
     <string name="shelf_listen_again">האזן שוב</string>
     <string name="shelf_mixed_for_you">מיקסים עבורך</string>
+    <string name="shelf_made_for_you">נוצר עבורך</string>
+    <string name="shelf_more_from">עוד מאת</string>
+    <string name="shelf_because_you_played">כי האזנת ל</string>
+    <string name="shelf_new_to_you">חדש עבורך</string>
+    <string name="shelf_stations_for_you">תחנות עבורך</string>
+    <string name="shelf_your_artists">האומנים שלך</string>
+    <string name="shelf_most_played">הכי מושמעים</string>
+    <string name="shelf_recently_added">נוספו לאחרונה</string>
+    <string name="shelf_genres">ז׳אנרים</string>
+    <string name="shelf_rediscover">לגלות מחדש את הספרייה</string>
     <string name="shelf_new_releases">יציאות חדשות</string>
     <string name="shelf_quick_picks">בחירות מהירות</string>
     <string name="shelf_recents">אחרונים</string>

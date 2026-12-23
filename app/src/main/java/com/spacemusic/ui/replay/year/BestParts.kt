@@ -8,6 +8,8 @@ import com.spacemusic.data.lyrics.LyricsRepository
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.durationMillis
 import com.spacemusic.data.settings.AppSettings
+import com.spacemusic.data.subsonic.SubsonicLibraryCache
+import com.spacemusic.data.subsonic.SubsonicSongs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -40,12 +42,21 @@ object BestParts {
      */
     suspend fun startFor(context: Context, song: Song): BestPartStart {
         starts[song.videoId]?.let { return it }
-        val durationMs = song.durationText.durationMillis().takeIf { it > 0 } ?: 0L
+        // A song read back from the listening record carries no length, and
+        // without one there is neither a lyrics lookup nor a middle to fall
+        // back on; the synced library knows it.
+        val durationMs = song.durationText.durationMillis().takeIf { it > 0 } ?: libraryLengthMs(song.videoId)
         val lines = syncedLines(context, song, durationMs).orEmpty()
         val result = BestPart.pick(lines, durationMs)
         // A fallback is not remembered: the lyrics may be found next time.
         if (result.source != BestPartStart.Source.FALLBACK) starts[song.videoId] = result
         return result
+    }
+
+    private suspend fun libraryLengthMs(videoId: String): Long {
+        val (_, trackId) = SubsonicSongs.parsePackedId(videoId) ?: return 0L
+        SubsonicLibraryCache.ensureSongsLoaded()
+        return (SubsonicLibraryCache.songById(trackId)?.duration ?: 0) * 1_000L
     }
 
     /**

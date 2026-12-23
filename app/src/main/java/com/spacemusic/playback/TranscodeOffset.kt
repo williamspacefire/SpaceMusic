@@ -85,6 +85,11 @@ object TranscodeOffset {
         return SourceResolver.withOffset(whole, seconds)
     }
 
+    /** Whether [configId]'s server can start its transcode of [trackId] under [ceilingKbps] part-way in. */
+    fun startsPartWay(configId: String, trackId: String, ceilingKbps: Int): Boolean =
+        supported(configId) && trackId !in refused &&
+            isTranscoded(runCatching { SubsonicLibraryCache.songById(trackId)?.bitRate }.getOrNull(), ceilingKbps)
+
     /**
      * Whether a file of [storedKbps] is certain to be transcoded under
      * [ceilingKbps]. One that fits is sent as stored, from its first byte,
