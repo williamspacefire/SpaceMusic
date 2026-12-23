@@ -900,6 +900,7 @@
     <string name="profiles">Profile</string>
 
     <string name="radio_started">%1$s Radio gestartet</string>
+    <string name="mix_starting">%1$s wird gestartet…</string>
 
 
     <string name="scrobble_primary_artist_only">Nur Hauptkünstler scrobbeln</string>

@@ -938,6 +938,7 @@
     <string name="profiles">Profile</string>
 
     <string name="radio_started">Uruchomiono radio %1$s</string>
+    <string name="mix_starting">Uruchamianie %1$s…</string>
 
 
     <string name="scrobble_primary_artist_only">Scrobbluj tylko głównego wykonawcę</string>

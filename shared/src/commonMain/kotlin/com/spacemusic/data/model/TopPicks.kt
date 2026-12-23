@@ -92,8 +92,8 @@ enum class TopPickMood {
  * One card of the Top Picks row.
  *
  * Holds only what the card shows and what a tap needs. The queue behind a
- * station is fetched when the card is tapped, never ahead of time, so the row
- * costs nothing beyond the requests that built it.
+ * station is kept elsewhere, by the id the card carries: AudioMuse's are
+ * prepared once the row is up, the rest are fetched on the tap.
  */
 @Serializable
 data class TopPick(

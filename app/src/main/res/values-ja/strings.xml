@@ -959,6 +959,7 @@
     <string name="playlist_action">プレイリスト</string>
 
     <string name="radio_started">%1$s ラジオを開始しました</string>
+    <string name="mix_starting">%1$s を開始しています…</string>
 
 
     <string name="scrobble_primary_artist_only">メイン アーティストのみスクロブル</string>

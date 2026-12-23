@@ -124,6 +124,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val homeLoadGeneration = AtomicLong(0L)
 
+    /** What the page on screen is missing — see [onHomeShown]. Ahead of [init], which loads the page. */
+    private val homeFreshness = HomeFreshness(
+        today = { LocalDate.now().toEpochDay() },
+        now = System::currentTimeMillis,
+    )
+
     /**
      * Home's "Top Picks for You" row: null until built, empty if there was
      * nothing to build it from. Declared ahead of [init] for the same reason
@@ -1570,7 +1576,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     /**
      * Whether the library needs re-fetching. Set by every write above and
-     * acted on when the tab is next opened, for the same reason [homeStale]
+     * acted on when the tab is next opened, for the same reason [homeFreshness]
      * exists: rearranging a page under whoever is reading it is worse than
      * showing it a moment out of date.
      */
@@ -1613,20 +1619,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 runCatching { SmartPlaylists.detect() }
             }
         }
-        // Pages built without the server are refetched once it is back, when
-        // next opened — see [homeStale].
+        // The library page built without the server is refetched once it is
+        // back, when next opened; Home asks the same of [homeFreshness].
         viewModelScope.launch {
             SubsonicRepository.serverOnline.drop(1).collect { online ->
-                if (online) {
-                    homeStale = true
-                    libraryStale = true
-                }
+                if (online) libraryStale = true
             }
         }
-        // The library's own plays, noted by the player: same staleness,
-        // same swap-in when Home is next opened.
+        // The library's own plays, noted by the player: the Recents shelf
+        // takes them in when Home is next opened.
         viewModelScope.launch {
-            SubsonicRecents.changed.drop(1).collect { homeStale = true }
+            SubsonicRecents.changed.drop(1).collect { homeFreshness.played() }
         }
         viewModelScope.launch {
             // The painted list mirrors the cache's starred artists, and the
@@ -1710,21 +1713,66 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * Whether a play has been noted since the home feed was last fetched.
-     *
-     * The feed leads with the library's recents, so it's out of date the
-     * moment a track starts — but re-fetching there would rearrange the page
-     * under whoever is reading it, and the tab is usually in the background
-     * anyway. It's re-fetched when the tab is next opened instead.
+     * Call when the home tab becomes visible. Whatever it is owed arrives
+     * without a spinner and without a sync: those, and a new turn of the
+     * picks, are what a pull asks for.
      */
-    private var homeStale = false
-
-    /** Call when the home tab becomes visible. */
     fun onHomeShown() {
-        if (!homeStale) return
-        homeStale = false
         // A first load already in flight will pick the new play up by itself.
-        if (_home.value is UiState.Success) refresh(Feed.HOME)
+        if (_home.value !is UiState.Success) return
+        when (homeFreshness.onShown(SubsonicRepository.serverOnline.value)) {
+            HomeFreshness.Step.NOTHING -> Unit
+            HomeFreshness.Step.RECENTS -> viewModelScope.launch {
+                val fresh = SubsonicRepository.recentsShelf() ?: return@launch
+                val page = (_home.value as? UiState.Success)?.data ?: return@launch
+                _home.value = UiState.Success(page.withRecents(fresh, SubsonicRepository.RECENT_ROWS))
+            }
+            HomeFreshness.Step.PAGE -> {
+                // Another day's picks, not only another day's mixes.
+                if (homeFreshness.day != LocalDate.now().toEpochDay()) picksRotation++
+                viewModelScope.launch { rebuildHomeQuietly(homeLoadGeneration.incrementAndGet()) }
+            }
+        }
+    }
+
+    /** Fetches the page again and swaps it in whole, once all of it is there. */
+    private suspend fun rebuildHomeQuietly(generation: Long) {
+        homeFreshness.loading()
+        // The load this one replaces may have been counting its shelves in.
+        _homePendingShelves.value = 0
+        prepareMoods()
+        val (feed, extra) = coroutineScope {
+            val extra = async { SubsonicRepository.homeWithAudiomuse(picksRotation) }
+            SubsonicRepository.home().getOrNull() to extra.await()
+        }
+        if (!isCurrentHomeLoad(generation)) return
+        homeFreshness.loaded(withServer = feed != null)
+        if (feed == null || feed.shelves.isEmpty()) return
+        val shelves = feed.shelves.distinctBy { it.title.lowercase(Locale.ROOT) }
+        // With AudioMuse out of reach its shelves stay as they were.
+        val mixes = extra.ifEmpty {
+            val kept = shelves.mapTo(HashSet()) { it.title }
+            (_home.value as? UiState.Success)?.data.orEmpty().filterNot { it.title in kept }
+        }
+        val page = shelves.withMixShelves(mixes)
+        homeSeenTitles.clear()
+        page.mapTo(homeSeenTitles) { it.title.lowercase(Locale.ROOT) }
+        _home.value = UiState.Success(page)
+        SubsonicRepository.topPicks(picksRotation).takeIf { it.isNotEmpty() }?.let { _topPicks.value = it }
+        prepareTopPicks()
+    }
+
+    /** Has the mood tiles' mixes ready before one is tapped — see [SubsonicRepository.prepareMixes]. */
+    private fun prepareMoods() {
+        if (AppSettings.hideHomeMoods.value) return
+        viewModelScope.launch { SubsonicRepository.prepareMixes(SubsonicRepository.findYourMoodMixes()) }
+    }
+
+    /** The same for the Top Picks row, once it is dealt. */
+    private fun prepareTopPicks() {
+        if (AppSettings.hideTopPicks.value) return
+        val mixes = _topPicks.value.orEmpty().mapNotNull { it.browseId }
+        viewModelScope.launch { SubsonicRepository.prepareMixes(mixes) }
     }
 
     /**
@@ -1949,6 +1997,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private suspend fun loadLibraryHome(generation: Long, seed: Long = picksRotation) {
         if (_home.value !is UiState.Success) _home.value = UiState.Loading
+        homeFreshness.loading()
         val withAudiomuse = SubsonicRepository.audiomuse() != null
         _homePendingShelves.value = if (withAudiomuse) 2 else 1
         // The last Top Picks row stands before the server is asked, so the
@@ -1967,9 +2016,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val shelves = cachedFeed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
                 _home.value = UiState.Success(shelves)
             }
+            prepareMoods()
             SubsonicRepository.home()
                 .onSuccess { feed ->
                     if (!isCurrentHomeLoad(generation)) return@onSuccess
+                    homeFreshness.loaded(withServer = true)
                     homeSeenTitles.clear()
                     val shelves = feed.shelves.filter { homeSeenTitles.add(it.title.lowercase(Locale.ROOT)) }
                     _home.value = UiState.Success(shelves)
@@ -1977,8 +2028,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     // rotated by [seed] — the hour's own until a pull
                     // asks for a different reading of the same library.
                     _topPicks.value = SubsonicRepository.topPicks(seed)
+                    prepareTopPicks()
                 }
                 .onFailure { failure ->
+                    if (isCurrentHomeLoad(generation)) homeFreshness.loaded(withServer = false)
                     if (isCurrentHomeLoad(generation) && _home.value !is UiState.Success) {
                         _home.value = UiState.Error(failure.friendly())
                     }
@@ -1996,11 +2049,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val extra = SubsonicRepository.homeWithAudiomuse(seed)
                 if (extra.isEmpty() || !isCurrentHomeLoad(generation)) return@launch
                 val current = (_home.value as? UiState.Success)?.data ?: return@launch
-                val titles = extra.map { it.title.lowercase(Locale.ROOT) }
-                _home.value = UiState.Success(
-                    current.take(1) + extra + current.drop(1).filterNot { it.title.lowercase(Locale.ROOT) in titles },
-                )
-                homeSeenTitles.addAll(titles)
+                _home.value = UiState.Success(current.withMixShelves(extra))
+                extra.mapTo(homeSeenTitles) { it.title.lowercase(Locale.ROOT) }
             } finally {
                 homeShelfRequestSettled(generation)
             }

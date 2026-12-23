@@ -879,6 +879,7 @@
     <string name="profiles">個人資料</string>
 
     <string name="radio_started">已開啟 %1$s 電臺</string>
+    <string name="mix_starting">正在開啟 %1$s…</string>
 
 
     <string name="scrobble_primary_artist_only">僅記錄主要藝人</string>

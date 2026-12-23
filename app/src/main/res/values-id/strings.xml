@@ -879,6 +879,7 @@
     <string name="profiles">Profil</string>
 
     <string name="radio_started">Radio %1$s dimulai</string>
+    <string name="mix_starting">Memulai %1$s…</string>
 
 
     <string name="scrobble_primary_artist_only">Hanya scrobble artis utama</string>

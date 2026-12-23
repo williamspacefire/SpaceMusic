@@ -87,6 +87,7 @@ object SubsonicLibraryCache {
     @Volatile private var mixesPages: List<MixesPage> = emptyList()
     @Volatile private var explorePages: List<ExplorePage> = emptyList()
     @Volatile private var mixAnswers: List<MixAnswer> = emptyList()
+    @Volatile private var mixHistory: List<MixRotation.Served> = emptyList()
     @Volatile private var loaded = false
     @Volatile private var songsLoaded = false
 
@@ -105,6 +106,7 @@ object SubsonicLibraryCache {
     private val mixesPageFile get() = File(folder, "mixes-page.json")
     private val explorePageFile get() = File(folder, "explore-page.json")
     private val mixAnswersFile get() = File(folder, "mix-answers.json")
+    private val mixHistoryFile get() = File(folder, "mix-history.json")
     private val songsFolder get() = File(folder, "songs")
     private val songsSnapshotFile get() = File(folder, "songs.json")
     private val playlistSongsFolder get() = File(folder, "playlists-songs")
@@ -131,6 +133,8 @@ object SubsonicLibraryCache {
         starredArtistIds = emptySet()
         songsByAlbum.clear()
         songsByPlaylist.clear()
+        mixAnswers = emptyList()
+        mixHistory = emptyList()
         songsMoved()
         lastSyncAt = File(folder, "last-sync").let { marker ->
             // Any value that is not a sane epoch millis — one an earlier
@@ -185,6 +189,7 @@ object SubsonicLibraryCache {
             readList(mixesPageFile, MixesPage.serializer())?.let { mixesPages = it }
             readList(explorePageFile, ExplorePage.serializer())?.let { explorePages = it }
             readList(mixAnswersFile, MixAnswer.serializer())?.let { mixAnswers = it }
+            readList(mixHistoryFile, MixRotation.Served.serializer())?.let { mixHistory = it }
             readList(smartPlaylistsFile, SmartPlaylistRecord.serializer())?.let { smartPlaylists = it }
             jsonFiles(playlistSongsFolder).forEach { file ->
                 readList(file, SubsonicSong.serializer())?.let { songsByPlaylist[file.nameWithoutExtension] = it }
@@ -618,10 +623,9 @@ object SubsonicLibraryCache {
 
     /**
      * One mix's tracks, as resolved on the day they were asked for — the
-     * answer a spec gave today. CLAP and the genre windows are deterministic
-     * within a day (the rotation seed *is* the day), so the stored answer is
-     * the same cast the live read would return, minus the seconds of search
-     * and per-track lookups. Stored as library rows, so the page maps them
+     * answer a spec gave today, and the one it gives for the rest of the day:
+     * the cast is drawn once (see [MixRotation]) and the page and the play
+     * button must agree on it. Stored as library rows, so both map them
      * locally with no network at all.
      */
     @Serializable
@@ -641,7 +645,25 @@ object SubsonicLibraryCache {
 
     /** The last answer kept for [spec], whatever its day — for when nothing can answer it again. */
     fun latestMixAnswer(spec: String): MixAnswer? =
-        mixAnswers.filter { it.spec == spec }.maxByOrNull { it.day }
+        latestMixAnswer { it == spec }
+
+    /** The last answer kept for any spec [matching], for a mix whose spec turns with the day. */
+    fun latestMixAnswer(matching: (String) -> Boolean): MixAnswer? =
+        mixAnswers.filter { matching(it.spec) }.maxByOrNull { it.day }
+
+    fun mixAnswersOf(day: Long): List<MixAnswer> = mixAnswers.filter { it.day == day }
+
+    /** The casts mixes were opened with lately — what [MixRotation] keeps out of the next ones. */
+    fun servedMixes(): List<MixRotation.Served> = mixHistory
+
+    /** Notes a cast as heard, once a day per spec, forgetting the ones whose rest is over. */
+    suspend fun noteServedMix(served: MixRotation.Served) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            if (mixHistory.any { it.spec == served.spec && it.day == served.day }) return@withLock
+            mixHistory = (listOf(served) + mixHistory).filter { served.day - it.day < MixRotation.REST_DAYS }
+            write(mixHistoryFile, encode(mixHistory, MixRotation.Served.serializer()))
+        }
+    }
 
     suspend fun markSynced(at: Long) = withContext(Dispatchers.IO) {
         lock.withLock {

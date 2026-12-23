@@ -928,6 +928,7 @@
     <string name="profiles">Профили</string>
 
     <string name="radio_started">Радио %1$s запущено</string>
+    <string name="mix_starting">Запускаем %1$s…</string>
 
 
     <string name="scrobble_primary_artist_only">Скробблить только основного исполнителя</string>

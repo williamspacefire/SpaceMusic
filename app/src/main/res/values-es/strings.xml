@@ -965,6 +965,7 @@
     <string name="sort_library">Ordenar</string>
 
     <string name="radio_started">Radio %1$s iniciada</string>
+    <string name="mix_starting">Iniciando %1$s…</string>
 
 
     <string name="converting_to_audio">Convirtiendo a audio…</string>

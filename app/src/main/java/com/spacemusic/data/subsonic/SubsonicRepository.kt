@@ -36,17 +36,24 @@ import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.data.sources.SubsonicSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.time.Instant
 import java.time.LocalTime
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 
 /**
  * The browsable side of the user's Subsonic library: home shelves, artist and
@@ -104,13 +111,14 @@ object SubsonicRepository {
      * app plays from — the one configuration step is pointing both at the
      * same library.
      */
-    fun audiomuse(): AudioMuseClient? {
+    fun audiomuse(readTimeoutSec: Long = 60): AudioMuseClient? {
         val url = AppSettings.audiomuseUrl.value
         if (url.isBlank()) return null
         val key = AppSettings.audiomuseApiKey.value
         return AudioMuseClient(
             baseUrl = url,
             authHeader = key.takeIf { it.isNotBlank() }?.let { "Bearer $it" },
+            readTimeoutSec = readTimeoutSec,
         )
     }
 
@@ -687,6 +695,16 @@ object SubsonicRepository {
     }
 
     /**
+     * The Recents shelf from this device's own record and the synced library:
+     * what a play changes on Home, without asking the server for the page.
+     */
+    suspend fun recentsShelf(): HomeShelf? = withContext(Dispatchers.Default) {
+        val subsonic = client() ?: return@withContext null
+        SubsonicLibraryCache.ensureSongsLoaded()
+        runCatching { recents(subsonic, serverKey(subsonic), emptyList()) }.getOrNull()
+    }
+
+    /**
      * The server's recently played albums, walked in the list's own
      * most-recent-first order, each album's tracks carrying the account's
      * `played` timestamp — so a track played in another app surfaces here at
@@ -952,7 +970,7 @@ object SubsonicRepository {
 
     /** The home screen's own name for its lead list, which it lays out in two columns. */
     const val RECENTS_TITLE = "Recents"
-    private const val RECENT_ROWS = 12
+    const val RECENT_ROWS = 12
     /** How many of the server's recently played albums [serverRecentTracks] walks. */
     private const val SERVER_RECENT_ALBUMS = 6
     private const val QUICK_PICK_ALBUMS = 8
@@ -2186,7 +2204,7 @@ object SubsonicRepository {
                         // page's: same label, a different reading of it.
                         val variant = (moodIndex + day).mod(mood.queries.size)
                         val query = mood.queries[variant]
-                        val spec = "clap:$query@${(day + moodIndex).mod(97)}"
+                        val spec = "clap:$query@$day"
                         val cover = muse.searchByText(query, limit = 1)
                             .firstOrNull()
                             ?.rowAsSong(subsonic, key)
@@ -2324,28 +2342,51 @@ object SubsonicRepository {
             .getOrDefault(false)
     }
 
+    /** The moods Find Your Mood adds to [LIBRARY_MOODS], put in words the same way. */
+    private val TILE_MOODS = listOf(
+        LibraryMood("Workout", listOf("energetic workout songs", "intense gym training songs", "fast powerful motivational songs")),
+        LibraryMood("Chill", listOf("chill laid-back songs", "mellow downtempo songs", "soft evening songs")),
+        LibraryMood("Sleep", listOf("calm peaceful ambient songs", "soft slow lullaby songs", "gentle quiet piano songs")),
+        LibraryMood("Love", listOf("romantic love songs", "tender love ballads", "sensual slow r&b love songs")),
+        LibraryMood("Driving", listOf("upbeat driving songs", "road trip rock songs", "catchy energetic pop songs")),
+        LibraryMood("Morning", listOf("happy morning songs", "bright acoustic pop songs", "warm optimistic songs")),
+        LibraryMood("Gaming", listOf("energetic electronic songs", "intense electronic rock songs", "epic fast synth songs")),
+        LibraryMood("Summer", listOf("happy summery songs", "tropical beach pop songs", "sunny reggae and pop songs")),
+        LibraryMood("Outdoors", listOf("adventurous upbeat songs", "anthemic folk rock songs", "uplifting indie rock songs")),
+        LibraryMood("Dinner", listOf("smooth jazzy songs", "soulful smooth songs", "bossa nova lounge songs")),
+    )
+
+    /** The mood each query is a wording of: mixes of one mood share what they played — see [mixFamily]. */
+    private val MOOD_OF_QUERY = (LIBRARY_MOODS + TILE_MOODS)
+        .flatMap { mood -> mood.queries.map { it to mood.name } }
+        .toMap()
+
     /**
      * How AudioMuse is asked for a Find Your Mood station. Apple's moods
      * are its vocabulary — "Feeling Blue" is a mood, not a colour — so each
-     * is put in the words a text search understands.
+     * is put in the words a text search understands, in several wordings the
+     * days take in turn.
      */
-    fun moodQuery(mood: TopPickMood): String = when (mood) {
-        TopPickMood.ENERGY -> LIBRARY_MOODS[0].queries[0]
-        TopPickMood.RELAX -> LIBRARY_MOODS[1].queries[0]
-        TopPickMood.FEEL_GOOD -> LIBRARY_MOODS[2].queries[0]
-        TopPickMood.PARTY, TopPickMood.SOCIAL, TopPickMood.WEEKEND -> LIBRARY_MOODS[3].queries[0]
-        TopPickMood.FEELING_BLUE, TopPickMood.HEARTBREAK -> LIBRARY_MOODS[4].queries[0]
-        TopPickMood.FOCUS, TopPickMood.WORK -> LIBRARY_MOODS[5].queries[0]
-        TopPickMood.FITNESS, TopPickMood.SPORTS, TopPickMood.MOTIVATION -> "energetic workout songs"
-        TopPickMood.CHILL, TopPickMood.ALONE_TIME, TopPickMood.HOME, TopPickMood.EVENING -> "chill laid-back songs"
-        TopPickMood.SLEEP, TopPickMood.WELLBEING -> "calm peaceful ambient songs"
-        TopPickMood.LOVE -> "romantic love songs"
-        TopPickMood.COMMUTING -> "upbeat driving songs"
-        TopPickMood.MORNING -> "happy morning songs"
-        TopPickMood.GAMING -> "energetic electronic songs"
-        TopPickMood.SUMMERTIME, TopPickMood.HOLIDAY -> "happy summery songs"
-        TopPickMood.OUTDOORS -> "adventurous upbeat songs"
-        TopPickMood.AFTER_HOURS, TopPickMood.EATING_COOKING -> "smooth jazzy songs"
+    private fun moodQueries(mood: TopPickMood): List<String> {
+        val name = when (mood) {
+            TopPickMood.ENERGY -> "Energy"
+            TopPickMood.RELAX -> "Relax"
+            TopPickMood.FEEL_GOOD -> "Feel Good"
+            TopPickMood.PARTY, TopPickMood.SOCIAL, TopPickMood.WEEKEND -> "Party"
+            TopPickMood.FEELING_BLUE, TopPickMood.HEARTBREAK -> "Feeling Blue"
+            TopPickMood.FOCUS, TopPickMood.WORK -> "Focus"
+            TopPickMood.FITNESS, TopPickMood.SPORTS, TopPickMood.MOTIVATION -> "Workout"
+            TopPickMood.CHILL, TopPickMood.ALONE_TIME, TopPickMood.HOME, TopPickMood.EVENING -> "Chill"
+            TopPickMood.SLEEP, TopPickMood.WELLBEING -> "Sleep"
+            TopPickMood.LOVE -> "Love"
+            TopPickMood.COMMUTING -> "Driving"
+            TopPickMood.MORNING -> "Morning"
+            TopPickMood.GAMING -> "Gaming"
+            TopPickMood.SUMMERTIME, TopPickMood.HOLIDAY -> "Summer"
+            TopPickMood.OUTDOORS -> "Outdoors"
+            TopPickMood.AFTER_HOURS, TopPickMood.EATING_COOKING -> "Dinner"
+        }
+        return (LIBRARY_MOODS + TILE_MOODS).first { it.name == name }.queries
     }
 
     /** The mood a Mood for You card carries, by the hour — as Apple Music's does. */
@@ -2401,49 +2442,134 @@ object SubsonicRepository {
      * not drawn at all.
      */
     fun moodSpec(mood: TopPickMood, seed: Long): String? {
-        if (audiomuse() != null) return "clap:${moodQuery(mood)}@${(mood.ordinal + seed).mod(97)}"
+        if (audiomuse() != null) {
+            val queries = moodQueries(mood)
+            // The ordinal rides along so that two tiles sharing a wording —
+            // Party and Social — are still two mixes.
+            return "clap:${queries[(mood.ordinal + seed).mod(queries.size)]}@$seed.${mood.ordinal}"
+        }
         val genre = genreForMood(moodGenreName(mood)) ?: return null
         return "genre:$genre"
     }
 
     /**
+     * What a mix shares with the ones that would repeat it: every wording of
+     * a mood, one artist's stations, the blends of several artists. Null for
+     * the mixes AudioMuse doesn't cast.
+     */
+    private fun mixFamily(spec: String): String? = when {
+        spec.startsWith("clap:") ->
+            spec.removePrefix("clap:").substringBeforeLast('@').let { query -> "mood:${MOOD_OF_QUERY[query] ?: query}" }
+        spec.startsWith("artists:") -> "artists"
+        spec.startsWith("artist:") -> "artist:" + spec.removePrefix("artist:").substringBefore(':')
+        else -> null
+    }
+
+    /**
      * The tracks behind a mix, in the order the mix was asked for.
      *
-     * A mix names its tracks by a spec rather than holding them, so a card
-     * costs nothing until it is tapped and its queue is fetched then. Empty
-     * for anything that isn't a mix or when the server can't be reached.
+     * A mix names its tracks by a spec rather than holding them. The cards
+     * Home shows are resolved ahead of the tap (see [prepareMixes]); any other
+     * is fetched here. Empty for anything that isn't a mix or when neither the
+     * server nor the cache can fill it.
      */
     suspend fun mixSongs(browseId: String): List<Song> {
         val (label, spec) = SubsonicSongs.mixOf(browseId) ?: return emptyList()
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
-        // The answer this spec gave today stands in for the read: within a
-        // day the searches and rotation windows are deterministic, so the
-        // stored rows are the same cast the live read would return — minus
-        // the seconds of search and per-track lookups. A miss resolves live
-        // and is kept for the next open.
+        val started = System.nanoTime()
+        SubsonicLibraryCache.ensureLoaded()
         SubsonicLibraryCache.ensureSongsLoaded()
-        SubsonicLibraryCache.mixAnswerOf(spec, LocalDate.now().toEpochDay())?.let { answer ->
-            return answer.songs.map { row -> SubsonicSongs.songOf(row, key, subsonic) }
-        }
-        val songs = runCatching { mixSongs(spec, subsonic, key) }
-            .onFailure { TrackLog.w(TAG, "mix $spec failed", it) }
-            .getOrDefault(emptyList())
+        val day = LocalDate.now().toEpochDay()
+        // The answer this spec gave today stands in for the read.
+        val stored = SubsonicLibraryCache.mixAnswerOf(spec, day)
+        val songs = stored?.songs?.map { row -> SubsonicSongs.songOf(row, key, subsonic) }
+            ?: resolveMix(spec, subsonic, key)
+        val family = mixFamily(spec)
         if (songs.isNotEmpty()) {
-            // Only a live answer is the day's: the cache's stand-in would
-            // otherwise hold the mix until midnight with the server back.
-            if (serverOnline.value) storeMixAnswer(spec, songs, subsonic)
+            if (family != null) {
+                SubsonicLibraryCache.noteServedMix(MixRotation.Served(spec, family, day, songs.map(::trackIdOf)))
+            }
+            val source = if (stored != null) "stored" else "live"
+            TrackLog.d(TAG, "mix \"$label\": ${songs.size} songs, $source, ${(System.nanoTime() - started) / 1_000_000} ms")
             return songs
         }
-        // Nothing could answer it now. The last answer it had, or for a mood
-        // that was never opened, the genre that stands in for it.
-        val rows = SubsonicLibraryCache.latestMixAnswer(spec)?.songs
-            ?: genreForMood(label.substringBefore(" Supermix").substringBefore(" Mix"))
+        // Nothing could answer it now. The last answer it had, or that its
+        // mood or artist had on another day, or for a mood that was never
+        // opened, the genre that stands in for it.
+        val rows = (
+            SubsonicLibraryCache.latestMixAnswer(spec)
+                ?: family?.let { SubsonicLibraryCache.latestMixAnswer { other -> mixFamily(other) == it } }
+            )?.songs
+            ?: genreForMood(
+                family?.removePrefix("mood:")?.takeIf { it in MOOD_GENRES }
+                    ?: label.substringBefore(" Supermix").substringBefore(" Mix"),
+            )
                 ?.takeIf { spec.startsWith("clap:") }
                 ?.let { SubsonicLibraryCache.songsByGenre(it, MIX_ROWS) }
             ?: emptyList()
         return rows.map { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }
+
+    /** The mixes being resolved right now, so a tap joins the preparation it overtook. */
+    private val resolvingMixes = java.util.concurrent.ConcurrentHashMap<String, Deferred<List<Song>>>()
+
+    /** Resolves [spec] live and keeps its answer for the day. Empty when nothing answers. */
+    private suspend fun resolveMix(spec: String, subsonic: SubsonicClient, key: String): List<Song> {
+        val slot = "$key|$spec"
+        val mine = aiScope.async(start = CoroutineStart.LAZY) {
+            try {
+                // One that finished between the caller's look and this one.
+                SubsonicLibraryCache.mixAnswerOf(spec, LocalDate.now().toEpochDay())
+                    ?.let { answer -> return@async answer.songs.map { SubsonicSongs.songOf(it, key, subsonic) } }
+                val standIn = AtomicBoolean(false)
+                val songs = runCatching { mixSongs(spec, subsonic, key, standIn) }
+                    .onFailure { TrackLog.w(TAG, "mix $spec failed", it) }
+                    .getOrDefault(emptyList())
+                // Only a live answer is the day's: a stand-in would otherwise
+                // hold the mix until midnight with the servers back.
+                if (songs.isNotEmpty() && serverOnline.value && !standIn.get()) storeMixAnswer(spec, songs, subsonic)
+                songs
+            } finally {
+                resolvingMixes.remove(slot)
+            }
+        }
+        val running = resolvingMixes.putIfAbsent(slot, mine)
+        if (running == null) return mine.await()
+        mine.cancel()
+        return running.await()
+    }
+
+    private val preparingMixes = Mutex()
+
+    /**
+     * Resolves the AudioMuse mixes among [browseIds] ahead of the tap, so the
+     * tap only reads the cache. One at a time: AudioMuse is a home server, and
+     * two mixes of one mood must see each other to differ. Costs nothing for
+     * the ones today already has, and gives up at the first AudioMuse leaves
+     * unanswered — the tap asks again.
+     */
+    suspend fun prepareMixes(browseIds: List<String>) = preparingMixes.withLock {
+        if (audiomuse() == null || !serverOnline.value) return@withLock
+        val subsonic = client() ?: return@withLock
+        val key = serverKey(subsonic)
+        SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
+        val day = LocalDate.now().toEpochDay()
+        for (spec in browseIds.mapNotNull { SubsonicSongs.mixOf(it)?.second }.distinct()) {
+            if (mixFamily(spec) == null || SubsonicLibraryCache.mixAnswerOf(spec, day) != null) continue
+            resolveMix(spec, subsonic, key)
+            if (SubsonicLibraryCache.mixAnswerOf(spec, day) == null) return@withLock
+        }
+    }
+
+    /** Today's mixes behind the Find Your Mood tiles Home shows, for [prepareMixes]. */
+    fun findYourMoodMixes(): List<String> = TopPickMood.entries.filter { it.isCoreMood }
+        .mapNotNull { mood -> moodSpec(mood, LocalDate.now().toEpochDay()) }
+        .map { spec -> SubsonicSongs.mixBrowseId("Mood", spec) }
+
+    private fun trackIdOf(song: Song): String =
+        SubsonicSongs.parsePackedId(song.videoId)?.second ?: song.videoId
 
     /**
      * Keeps a mix's resolved answer for the rest of the day. The rows are
@@ -2454,7 +2580,7 @@ object SubsonicRepository {
     private suspend fun storeMixAnswer(spec: String, songs: List<Song>, subsonic: SubsonicClient) {
         if (spec.startsWith("ai:") || spec.startsWith("aip:")) return
         val rows = songs.map { song ->
-            val trackId = SubsonicSongs.parsePackedId(song.videoId)?.second ?: song.videoId
+            val trackId = trackIdOf(song)
             SubsonicLibraryCache.songById(trackId)
                 ?: runCatching { subsonic.call("getSong.view", listOf("id" to trackId)).song }.getOrNull()
         }.filterNotNull()
@@ -2465,7 +2591,13 @@ object SubsonicRepository {
         }
     }
 
-    private suspend fun mixSongs(spec: String, subsonic: SubsonicClient, key: String): List<Song> {
+    /** The live read behind [resolveMix]. Sets [standIn] when AudioMuse was asked and something else answered. */
+    private suspend fun mixSongs(
+        spec: String,
+        subsonic: SubsonicClient,
+        key: String,
+        standIn: AtomicBoolean,
+    ): List<Song> {
         SubsonicLibraryCache.ensureLoaded()
         SubsonicLibraryCache.ensureSongsLoaded()
         return coroutineScope {
@@ -2481,6 +2613,40 @@ object SubsonicRepository {
                     .filterNotNull()
                 return songs
             }
+            // The day's cast out of a pool deeper than the mix is long — see
+            // [MixRotation]. Only the tracks it takes are looked up.
+            suspend fun cast(block: suspend AudioMuseClient.() -> List<AudioMuseTrack>): List<Song> {
+                val client = audiomuse(readTimeoutSec = MIX_TIMEOUT_SEC) ?: return emptyList()
+                val pool = runCatching { client.block() }
+                    .onFailure { TrackLog.w(TAG, "mix $spec: AudioMuse gave no answer: ${it.message}") }
+                    .getOrDefault(emptyList())
+                    .associateBy { it.itemId }
+                val family = mixFamily(spec) ?: spec
+                val today = LocalDate.now().toEpochDay()
+                // Its siblings of today sit out too, opened or not: they are
+                // on the same screen.
+                val siblings = SubsonicLibraryCache.mixAnswersOf(today)
+                    .filter { it.spec != spec && mixFamily(it.spec) == family }
+                    .map { answer -> MixRotation.Served(answer.spec, family, today, answer.songs.map { it.id }) }
+                val order = MixRotation.order(
+                    pool = pool.keys.toList(),
+                    lastServed = MixRotation.lastServed(SubsonicLibraryCache.servedMixes() + siblings, family),
+                    played = SubsonicRecents.ids().mapNotNullTo(HashSet()) { SubsonicSongs.parsePackedId(it)?.second },
+                    today = today,
+                    random = Random("$spec#$today".hashCode()),
+                )
+                val songs = mutableListOf<Song>()
+                // Again only for the places of tracks the library no longer holds.
+                for (batch in order.chunked(MIX_ROWS).take(2)) {
+                    songs += batch
+                        .map { id -> async { pool.getValue(id).rowAsSong(subsonic, key) } }
+                        .awaitAll()
+                        .filterNotNull()
+                    if (songs.size >= MIX_ROWS) break
+                }
+                return songs.take(MIX_ROWS)
+            }
+            fun standingIn() { if (audiomuse() != null) standIn.set(true) }
             val artistId = spec.substringAfter("artist:", "").substringBefore(':')
             val artistName = spec.substringAfter("artist:", "").substringAfter(':', "")
             suspend fun songsOfThisArtist(): List<Song> = runCatching {
@@ -2530,25 +2696,10 @@ object SubsonicRepository {
                         .map(row)
                 }
 
-                spec.startsWith("clap:") -> {
-                    // "clap:<query>@<n>": the number is the mix's rotation.
-                    // A rotation that only re-read the same CLAP answer left
-                    // the mix the same songs in a new order — the search is
-                    // deterministic and the day's turn bought nothing. So the
-                    // pool is read deeper than the page shows and the
-                    // rotation picks a window out of it: a different cast of
-                    // songs each day, still the answer's best first within
-                    // the day — CLAP's ranking is kept, not shuffled.
-                    val body = spec.removePrefix("clap:")
-                    val query = body.substringBeforeLast('@')
-                    val rotation = body.substringAfterLast('@', "").toLongOrNull() ?: 0L
-                    muse { searchByText(query, limit = MIX_ROWS * 2) }
-                        .let { rows ->
-                            val window = (rows.size - MIX_ROWS).coerceAtLeast(0)
-                            val off = if (window == 0) 0 else (rotation % (window + 1)).toInt()
-                            rows.drop(off).take(MIX_ROWS)
-                        }
-                }
+                spec.startsWith("clap:") ->
+                    // "clap:<query>@<n>": the number tells one day's mix, and
+                    // one tile's, from another's; the search is the same.
+                    cast { searchByText(spec.removePrefix("clap:").substringBeforeLast('@'), limit = MIX_POOL) }
 
                 spec.startsWith("artists:") -> {
                     val ids = spec.removePrefix("artists:").split(',').filter { it.isNotBlank() }
@@ -2556,7 +2707,8 @@ object SubsonicRepository {
                         ids.isEmpty() -> starredListed(subsonic).map(row)
                         // No AudioMuse, or none that answers: the artists'
                         // own most played stand in, as the cache holds them.
-                        else -> muse { alchemy(addArtistIds = ids, n = MIX_ROWS) }.ifEmpty {
+                        else -> cast { alchemy(addArtistIds = ids, n = MIX_POOL) }.ifEmpty {
+                            standingIn()
                             SubsonicLibraryCache.cachedSongs()
                                 .filter { it.artistId in ids }
                                 .sortedByDescending { it.playCount ?: 0L }
@@ -2568,10 +2720,13 @@ object SubsonicRepository {
                 }
 
                 spec.startsWith("artist:") ->
-                    muse { alchemy(addArtistIds = listOf(artistId), n = MIX_ROWS) }
+                    cast { alchemy(addArtistIds = listOf(artistId), n = MIX_POOL) }
                         // With no AudioMuse the artist's own catalogue is the mix;
                         // offline, the copy of it the cache holds.
-                        .ifEmpty { songsOfThisArtist().shuffled().take(MIX_ROWS) }
+                        .ifEmpty {
+                            standingIn()
+                            songsOfThisArtist().shuffled().take(MIX_ROWS)
+                        }
                         .ifEmpty {
                             SubsonicLibraryCache.cachedSongs()
                                 .filter { it.artistId == artistId }
@@ -2806,7 +2961,7 @@ object SubsonicRepository {
                                 // page turns the same way when it is opened.
                                 val variant = (moodIndex + index + seed).mod(mood.queries.size)
                                 val query = mood.queries[variant]
-                                val spec = "clap:$query@${(seed + index).mod(97)}"
+                                val spec = "clap:$query@$seed"
                                 val cover = muse
                                     .searchByText(query, limit = 1)
                                     ?.firstOrNull()
@@ -2910,7 +3065,10 @@ object SubsonicRepository {
                     // A mood nothing can fill — no AudioMuse and no genre tag
                     // for it — drops out rather than drawing a dead tile.
                     .mapNotNull { mood ->
-                        val spec = moodSpec(mood, seed) ?: return@mapNotNull null
+                        // The day's, not [seed]'s: the card and the mood's
+                        // own tile are one mix, prepared once — a pull
+                        // reshuffles the row, not what each mood plays.
+                        val spec = moodSpec(mood, LocalDate.now().toEpochDay()) ?: return@mapNotNull null
                         TopPick(
                             kind = TopPickKind.MOOD,
                             mood = mood,
@@ -2978,6 +3136,10 @@ object SubsonicRepository {
 
     private const val SHARE_KBPS = 320
     private const val MIX_ROWS = 40
+    /** How many tracks AudioMuse is asked for behind a mix of [MIX_ROWS] — see [MixRotation]. */
+    private const val MIX_POOL = 200
+    /** A tap waits on this answer, and a stand-in is ready when it doesn't come. */
+    private const val MIX_TIMEOUT_SEC = 20L
     private const val ALBUMS_PER_MIX = 10
     private const val ARTIST_MIXES = 8
     private const val SUPERMX_ARTISTS = 3
@@ -3255,15 +3417,17 @@ object SubsonicRepository {
 
     /**
      * An AudioMuse row as a queueable [Song]. AudioMuse names tracks by
-     * the media server's own item id, so the row is looked up fresh — its
-     * title and artist are the analysis' own copy, which can differ from
-     * the library's, and the queue should carry the library's.
+     * the media server's own item id, so the row is looked up — its title and
+     * artist are the analysis' own copy, which can differ from the library's,
+     * and the queue should carry the library's. The synced copy answers
+     * first: a request per track was most of the wait before a mix played.
      */
     private suspend fun AudioMuseTrack.rowAsSong(
         subsonic: SubsonicClient,
         key: String,
     ): Song? = runCatching {
-        rowOf(subsonic, itemId)
+        SubsonicLibraryCache.ensureSongsLoaded()
+        (SubsonicLibraryCache.songById(itemId) ?: rowOf(subsonic, itemId))
             ?.let { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }.getOrNull()
 

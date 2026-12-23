@@ -127,6 +127,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -396,6 +397,9 @@ private const val TOP_FADE_START = 0.55f
 private const val TOP_FADE_RAMP = 0.3f
 
 private const val INITIAL_RADIO_TRACKS = 24
+
+/** How long a tapped mix may take before the screen says it is on its way. */
+private const val MIX_NOTICE_DELAY_MS = 350L
 
 /** Duration of the smooth scroll-to-top animation in milliseconds. */
 private const val SCROLL_TO_TOP_DURATION_MS = 550
@@ -1237,9 +1241,13 @@ private fun SpaceMusicApp(
         else -> null
     }
     // The lead shelf is listening history, so opening Home after playing
-    // something is exactly when it needs re-fetching.
-    LaunchedEffect(currentFeed) {
+    // something is when it needs its new rows. Coming back to the app counts
+    // as opening it: a phone picked up in the morning is on yesterday's page.
+    LifecycleStartEffect(currentFeed) {
         if (currentFeed == MainViewModel.Feed.HOME) viewModel.onHomeShown()
+        onStopOrDispose { }
+    }
+    LaunchedEffect(currentFeed) {
         // Likewise for Library: a playlist created or a song liked since it
         // was last fetched is a change to exactly this page.
         if (currentFeed == MainViewModel.Feed.LIBRARY) viewModel.onLibraryShown()
@@ -1585,7 +1593,14 @@ private fun SpaceMusicApp(
         ) {
             val request = ++playRequestGeneration
             scope.launch {
+                // A prepared mix plays at once; one still being asked for says
+                // so, rather than leaving the tap looking missed.
+                val notice = launch {
+                    delay(MIX_NOTICE_DELAY_MS)
+                    Toast.makeText(context, context.getString(R.string.mix_starting, label), Toast.LENGTH_SHORT).show()
+                }
                 val songs = SubsonicRepository.mixSongs(browseId)
+                notice.cancel()
                 if (request != playRequestGeneration) return@launch
                 val activeController = controller ?: return@launch
                 if (songs.isEmpty()) {

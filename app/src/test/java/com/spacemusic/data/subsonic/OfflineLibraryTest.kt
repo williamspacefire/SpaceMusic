@@ -3,7 +3,9 @@ package com.spacemusic.data.subsonic
 import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.model.SearchResult
 import com.spacemusic.data.model.Song
+import com.spacemusic.data.model.TopPickMood
 import com.spacemusic.data.model.UiState
+import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.SourceConfig
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceRegistry
@@ -26,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.time.LocalDate
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -291,5 +294,87 @@ class OfflineLibraryTest {
         assertEquals("cover al1", SubsonicCovers.find(client.coverArtUrl("al1", 600))!!.readText())
         assertNotNull(SubsonicCovers.find(client.coverArtUrl("mf-al1-1")))
         assertNull(SubsonicCovers.find("https://example.com/other.jpg"))
+    }
+
+    // ── AudioMuse's mixes ───────────────────────────────────────────────
+
+    /** An AudioMuse that answers every search and blend with the same [ids]. */
+    private fun withAudioMuse(ids: () -> List<String>?, block: suspend (MockWebServer) -> Unit) {
+        val muse = MockWebServer()
+        muse.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val rows = ids() ?: return MockResponse().setResponseCode(500)
+                return MockResponse().setBody("""{"results":[${rows.joinToString(",") { """{"item_id":"$it"}""" }}]}""")
+            }
+        }
+        muse.start()
+        AppSettings.audiomuseUrl.value = muse.url("/").toString()
+        try {
+            runBlocking { block(muse) }
+        } finally {
+            AppSettings.audiomuseUrl.value = ""
+            runCatching { muse.shutdown() }
+        }
+    }
+
+    private val today = LocalDate.now().toEpochDay()
+    private fun moodMix(mood: TopPickMood, day: Long = today) =
+        SubsonicSongs.mixBrowseId("Humor", SubsonicRepository.moodSpec(mood, day)!!)
+
+    @Test
+    fun `a mood is prepared once, without a request per track, and then plays with no server at all`() {
+        sync()
+        withAudioMuse({ listOf("al1-0", "al2-1", "al3-0") }) { muse ->
+            asked.clear()
+            val energy = moodMix(TopPickMood.ENERGY)
+            repeat(2) { SubsonicRepository.prepareMixes(listOf(energy)) }
+            assertEquals(1, muse.requestCount)
+            assertTrue("rows come from the synced library", asked.none { it.startsWith("getSong") })
+            assertTrue("preparing is not hearing", SubsonicLibraryCache.servedMixes().isEmpty())
+
+            goOffline()
+            muse.shutdown()
+            launch()
+            val songs = SubsonicRepository.mixSongs(energy)
+            assertEquals(setOf("Deus Lhe Pague", "Cais", "Águas de Março"), songs.map { it.title }.toSet())
+            assertEquals(1, SubsonicLibraryCache.servedMixes().size)
+        }
+    }
+
+    @Test
+    fun `a mix opens with what its mood has not played lately`() {
+        albums = listOf(Album("al1", "Tudo", "Vários", List(100) { "Faixa $it" }))
+        sync()
+        withAudioMuse({ List(100) { "al1-$it" } }) {
+            val first = SubsonicRepository.mixSongs(moodMix(TopPickMood.ENERGY, today - 1)).map { it.videoId }
+            val second = SubsonicRepository.mixSongs(moodMix(TopPickMood.ENERGY)).map { it.videoId }
+            assertEquals(40, first.toSet().size)
+            assertEquals(40, second.toSet().size)
+            assertTrue((first intersect second.toSet()).isEmpty())
+            assertEquals("the day's cast stands", second, SubsonicRepository.mixSongs(moodMix(TopPickMood.ENERGY)).map { it.videoId })
+        }
+    }
+
+    @Test
+    fun `a stand-in for a silent AudioMuse is not kept as the day's mix`() {
+        sync()
+        var answer: List<String>? = null
+        withAudioMuse({ answer }) {
+            val mix = SubsonicSongs.mixBrowseId("Elis & Similar", "artist:ar-al3:Elis Regina")
+            assertEquals(listOf("Águas de Março"), SubsonicRepository.mixSongs(mix).map { it.title })
+            answer = listOf("al2-1")
+            assertEquals(listOf("Cais"), SubsonicRepository.mixSongs(mix).map { it.title })
+        }
+    }
+
+    @Test
+    fun `a mood never asked today falls back on its last cast when offline`() {
+        sync()
+        withAudioMuse({ listOf("al2-1") }) { muse ->
+            assertEquals(listOf("Cais"), SubsonicRepository.mixSongs(moodMix(TopPickMood.RELAX, today - 1)).map { it.title })
+            goOffline()
+            muse.shutdown()
+            assertEquals(listOf("Cais"), SubsonicRepository.mixSongs(moodMix(TopPickMood.RELAX)).map { it.title })
+        }
     }
 }
