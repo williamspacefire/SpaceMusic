@@ -37,8 +37,8 @@ buildscript {
  *
  * No "v" in the name — the "v" is the release tag's alone.
  */
-extra["spacemusicVersionCode"] = 11
-extra["spacemusicVersionName"] = "1.3.1"
+extra["spacemusicVersionCode"] = 12
+extra["spacemusicVersionName"] = "1.4.0"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
