@@ -539,6 +539,96 @@ class OfflineLibraryTest {
     }
 
     @Test
+    fun `the playlists that make themselves follow the hour, and stand offline`() {
+        albums = listOf("metal", "rap", "jazz", "new").flatMap { kind ->
+            (0..5).map { Album("$kind$it", "$kind album $it", "$kind band $it", List(6) { song -> "$kind $it $song" }) }
+        }
+        sync()
+        val library = SubsonicLibraryCache.cachedSongs()
+        val zone = java.time.ZoneId.systemDefault()
+        // A Friday evening, some weeks ago now: nothing here may read the real clock.
+        val friday = java.time.LocalDate.now().minusWeeks(4).with(java.time.DayOfWeek.FRIDAY)
+        fun at(day: java.time.LocalDate, hour: Int) = day.atTime(hour, 10).atZone(zone).toInstant().toEpochMilli()
+        ServerPlays.open(temporary.newFolder("plays"))
+        Suggestions.open(temporary.newFolder("suggestions"))
+        ListeningStats.open(temporary.newFolder("listening"))
+        com.spacemusic.data.stats.ListenLog.open(temporary.newFolder("log"))
+        val lists = temporary.newFolder("auto")
+        AutoPlaylists.open(lists)
+        // All there is to go on at first is the last play the server has of each track.
+        val hours = mapOf("metal" to 8, "rap" to 20)
+        val plays = library.mapIndexedNotNull { index, song ->
+            val kind = hours.keys.firstOrNull { song.id.startsWith(it) } ?: return@mapIndexedNotNull null
+            val day = generateSequence(friday.minusDays(1L + index % 14)) { it.minusDays(1) }.first { it.dayOfWeek !in Habits.WEEKEND }
+            ServerPlays.Play(song.id, 3, at(day, hours.getValue(kind)))
+        }
+        ServerPlays.store("home", plays)
+        fun List<AutoPlaylists.Made>.of(kind: AutoPlaylists.Kind) = firstOrNull { it.kind == kind }
+        fun share(ids: List<String>, kind: String) = ids.count { it.startsWith(kind) }.toDouble() / ids.size
+        try {
+            runBlocking {
+                val evening = AutoPlaylists.current("home", library, at(friday, 20), zone)
+                val moment = evening.of(AutoPlaylists.Kind.MOMENT)!!
+                assertEquals(DayPart.EVENING, moment.part)
+                assertTrue("rap leads a Friday evening: ${moment.ids}", share(moment.ids.take(12), "rap") > 0.7)
+                assertFalse("AudioMuse was not asked", moment.widened)
+                val week = evening.of(AutoPlaylists.Kind.WEEK)!!
+                val since = at(friday.minusDays(6), 0)
+                assertTrue(week.ids.isNotEmpty() && week.ids.all { id -> plays.first { it.id == id }.at >= since })
+                assertTrue("no artist takes a list over", week.ids.groupBy { it.substringBefore('-') }.values.all { it.size <= 4 })
+                assertNull("nothing is known of last year", evening.of(AutoPlaylists.Kind.LAST_YEAR))
+
+                val morning = AutoPlaylists.current("home", library, at(friday, 8), zone).of(AutoPlaylists.Kind.MOMENT)!!
+                assertTrue("metal leads its morning: ${morning.ids}", share(morning.ids.take(12), "metal") > 0.7)
+
+                // Asked again it is the one its card showed, after a restart too.
+                AutoPlaylists.open(lists)
+                assertEquals(moment, AutoPlaylists.current("home", library, at(friday, 21), zone).of(AutoPlaylists.Kind.MOMENT))
+                assertEquals(moment.ids, AutoPlaylists.idsOf("home", moment.spec))
+
+                // Once AudioMuse has named what is around its tracks, those not played yet come in.
+                withAudioMuse({ library.map { it.id }.filter { it.startsWith("new") } }) { muse ->
+                    Suggestions.learnAround(com.spacemusic.data.audiomuse.AudioMuseClient(muse.url("/").toString(), ""), moment.seeds)
+                }
+                val wider = AutoPlaylists.current("home", library, at(friday, 21), zone).of(AutoPlaylists.Kind.MOMENT)!!
+                assertTrue(wider.widened && wider.ids.any { it.startsWith("new") } && share(wider.ids, "new") < 0.4)
+                assertEquals(wider.ids.size, wider.ids.toSet().size)
+            }
+        } finally {
+            ServerPlays.open(temporary.newFolder())
+            Suggestions.open(temporary.newFolder())
+        }
+    }
+
+    @Test
+    fun `the month is not the week over again`() {
+        albums = (0..39).map { Album("m$it", "Album $it", "Band $it", List(4) { song -> "Song $it $song" }) }
+        sync()
+        val library = SubsonicLibraryCache.cachedSongs()
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now().minusMonths(2).withDayOfMonth(26)
+        fun at(day: java.time.LocalDate) = day.atTime(15, 0).atZone(zone).toInstant().toEpochMilli()
+        ServerPlays.open(temporary.newFolder("plays"))
+        ListeningStats.open(temporary.newFolder("listening"))
+        com.spacemusic.data.stats.ListenLog.open(temporary.newFolder("log"))
+        AutoPlaylists.open(temporary.newFolder("auto"))
+        // Every track was last played this month, the older the more often.
+        ServerPlays.store("home", library.mapIndexed { index, song -> ServerPlays.Play(song.id, 1L + index / 7, at(today.minusDays(index / 7L))) })
+        try {
+            runBlocking {
+                val made = AutoPlaylists.current("home", library, at(today), zone).associateBy { it.kind }
+                val week = made.getValue(AutoPlaylists.Kind.WEEK).ids
+                val month = made.getValue(AutoPlaylists.Kind.MONTH).ids
+                assertEquals(40, week.size)
+                assertEquals(40, month.size)
+                assertTrue("shared: ${week.intersect(month.toSet())}", week.intersect(month.toSet()).size < 10)
+            }
+        } finally {
+            ServerPlays.open(temporary.newFolder())
+        }
+    }
+
+    @Test
     fun `Last_fm keeping its history for Pro is told as that, even unasked`() {
         sync()
         PlayLedger.open(fakePreferences(), temporary.newFolder("ledger"))
@@ -585,6 +675,50 @@ class OfflineLibraryTest {
             assertEquals("the kept one answers", set, Suggestions.current(client, "home", library, listOf("rap-0"), renew = false))
         }
         ServerPlays.open(temporary.newFolder())
+    }
+
+    @Test
+    fun `a radio plays on with the server away, from what the device holds`() {
+        albums = listOf(
+            Album("rap", "Rimas", "Tribo", List(20) { "Rima $it" }),
+            Album("metal", "Peso", "Banda", List(20) { "Peso $it" }),
+        )
+        sync()
+        Suggestions.open(temporary.newFolder("suggestions"))
+        fun List<Song>.ids() = map { SubsonicSongs.parsePackedId(it.videoId)!!.second }
+        val usual = SubsonicRepository.isOnDevice
+        try {
+            // Only what AudioMuse named, in its order while nothing is known of the listener.
+            val named = listOf("rap-0", "rap-9", "metal-2", "rap-4", "rap-1")
+            withAudioMuse({ named }) {
+                val online = SubsonicRepository.radio("rap-0", limit = 10)
+                assertEquals(named - "rap-0", online.ids())
+                assertTrue(online.none { it.byAi })
+            }
+            // The queue's AI switched off: its answer as it came.
+            withAudioMuse({ named }) {
+                AppSettings.queueAi.value = false
+                val plain = SubsonicRepository.radio("rap-0", limit = 10)
+                assertEquals(named - "rap-0", plain.ids())
+                assertTrue(plain.none { it.byAi })
+                AppSettings.queueAi.value = true
+            }
+            // Nobody set one up: there is still something to play.
+            val without = runBlocking { SubsonicRepository.radio("rap-0", limit = 10) }.ids()
+            assertTrue("$without", without.size == 10 && "rap-0" !in without)
+            SubsonicRepository.serverOnline.value = false
+            val held = setOf("rap-3", "rap-5", "metal-1")
+            SubsonicRepository.isOnDevice = { SubsonicSongs.parsePackedId(it)!!.second in held }
+            // One genre holds the whole of this library.
+            assertEquals(held, runBlocking { SubsonicRepository.radio("rap-0") }.ids().toSet())
+            SubsonicRepository.isOnDevice = { false }
+            assertEquals(emptyList<Song>(), runBlocking { SubsonicRepository.radio("rap-0") })
+        } finally {
+            SubsonicRepository.isOnDevice = usual
+            AppSettings.queueAi.value = true
+            SubsonicRepository.serverOnline.value = true
+            Suggestions.open(temporary.newFolder())
+        }
     }
 
     @Test

@@ -853,6 +853,8 @@ fun NowPlayingScreen(
     repeatMode: Int,
     shuffleEnabled: Boolean,
     autoplayEnabled: Boolean,
+    /** Whether the AI has a say in AutoPlay's tracks. Null where there is none, and no button for it. */
+    queueAi: Boolean?,
     /**
      * Whether the star may be drawn: the star is the server's own for a
      * library track, the device's own for a file, and absent otherwise.
@@ -890,6 +892,7 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleAutoplay: () -> Unit,
+    onToggleQueueAi: () -> Unit,
     onJumpTo: (Int) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
     onMoveInQueue: (Int, Int) -> Unit,
@@ -1809,7 +1812,9 @@ fun NowPlayingScreen(
             onToggleQueue = toggleQueue,
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
+            queueAi = queueAi,
             onToggleAutoplay = onToggleAutoplay,
+            onToggleQueueAi = onToggleQueueAi,
             onOpenOutput = openAudioOutput,
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,

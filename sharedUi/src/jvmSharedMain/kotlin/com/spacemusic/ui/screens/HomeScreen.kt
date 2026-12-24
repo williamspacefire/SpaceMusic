@@ -1,5 +1,6 @@
 package com.spacemusic.ui.screens
 
+import com.spacemusic.ui.components.AiMark
 import com.spacemusic.ui.components.DownloadedBadge
 import com.spacemusic.ui.components.trackArtSize
 import com.spacemusic.ui.components.contextClick
@@ -239,9 +240,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.itemsIndexedShelves(
         item(key = key) {
             val heading = shelfHeading(shelf)
             val openItem: (ShelfItem) -> Unit = { item -> onItemClick(item, heading) }
-            // The heading of an artist's or a genre's shelf opens its page.
+            // The heading of an artist's, a genre's or the moment's shelf opens its page.
             val openHeading = shelf.moreBrowseId
-                ?.takeIf { shelf.kind == ShelfKind.MORE_FROM || shelf.kind == ShelfKind.GENRE }
+                ?.takeIf { shelf.kind == ShelfKind.MORE_FROM || shelf.kind == ShelfKind.GENRE || shelf.kind == ShelfKind.MOMENT }
                 ?.let { id ->
                     { onItemClick(ShelfItem(shelf.title, "", shelf.imageUrl, videoId = null, browseId = id), heading) }
                 }
@@ -318,13 +319,14 @@ private fun RecentShelf(
 private fun HomeShelf.strapline(): String? = when (kind) {
     ShelfKind.MORE_FROM -> stringResource(Res.string.shelf_more_from)
     ShelfKind.BECAUSE_YOU_PLAYED -> stringResource(Res.string.shelf_because_you_played)
+    ShelfKind.MOMENT -> stringResource(Res.string.shelf_for_right_now)
     else -> null
 }
 
 /** A shelf's heading in one line, for the queue it starts to say where it came from. */
 @Composable
 private fun shelfHeading(shelf: HomeShelf): String =
-    shelf.strapline()?.let { "$it ${shelf.title}" } ?: shelf.title
+    shelf.strapline()?.takeIf { shelf.kind != ShelfKind.MOMENT }?.let { "$it ${shelf.title}" } ?: shelf.title
 
 /**
  * The heading of a shelf about one artist, song or genre: its picture, what
@@ -430,6 +432,7 @@ private fun RecentTrackRow(
         isPlaying = isPlaying,
         isVideo = item.isVideo,
         videoId = item.videoId,
+        byAi = item.byAi,
     )
 }
 
@@ -451,6 +454,8 @@ fun CompactTrackRow(
     isVideo: Boolean = false,
     /** The track, for the mark that says where its download stands. */
     videoId: String? = null,
+    /** See [Song.byAi]. */
+    byAi: Boolean = false,
 ) {
     Row(
         modifier = Modifier
@@ -475,13 +480,17 @@ fun CompactTrackRow(
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (byAi) AiMark()
+            }
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
@@ -701,6 +710,7 @@ internal fun localizeShelfTitle(title: String): String {
             trimmed.equals("急上昇", ignoreCase = true) ->
             stringResource(Res.string.shelf_trending)
         trimmed.equals("Made for you", ignoreCase = true) -> stringResource(Res.string.shelf_made_for_you)
+        trimmed.equals("From your listening", ignoreCase = true) -> stringResource(Res.string.shelf_from_your_listening)
         trimmed.equals("New to you", ignoreCase = true) -> stringResource(Res.string.shelf_new_to_you)
         trimmed.equals("Stations for you", ignoreCase = true) -> stringResource(Res.string.shelf_stations_for_you)
         trimmed.equals("Your artists", ignoreCase = true) -> stringResource(Res.string.shelf_your_artists)
@@ -1114,6 +1124,7 @@ internal fun ShelfCard(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false),
             )
+            if (item.byAi) AiMark()
         }
         val displaySubtitle = localizeCardSubtitle(item.subtitle)
         Text(

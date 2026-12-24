@@ -176,9 +176,25 @@ import com.spacemusic.data.settings.DownloadQuality
 import com.spacemusic.data.settings.ThemeMode
 import com.spacemusic.data.settings.AppFont
 import com.spacemusic.data.settings.PlayerTheme
+import com.spacemusic.data.ai.CloudAccount
+import com.spacemusic.data.ai.CloudAi
+import com.spacemusic.data.ai.CloudProvider
+import com.spacemusic.data.ai.CloudTaste
+import com.spacemusic.data.sources.cleartextPermitted
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import java.text.DateFormat
+import java.util.Date
+import com.spacemusic.data.ai.SongReader
 import com.spacemusic.data.stats.Backup
+import com.spacemusic.data.stats.ListenLog
 import com.spacemusic.playback.AudioCache
 import com.spacemusic.ui.player.fullBleedArtworkAvailable
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import java.util.Locale
@@ -352,6 +368,12 @@ fun SettingsScreen(
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var importStatus by remember { mutableStateOf<String?>(null) }
     var confirmImport by remember { mutableStateOf(false) }
+    var confirmForget by remember { mutableStateOf(false) }
+    var confirmReader by remember { mutableStateOf(false) }
+    var confirmDeleteReader by remember { mutableStateOf(false) }
+    val songReader by SongReader.state.collectAsStateWithLifecycle()
+    val readAnytime by AppSettings.readAnytime.collectAsStateWithLifecycle()
+    val learnFromUse by AppSettings.learnFromUse.collectAsStateWithLifecycle()
     var confirmClearSongCache by remember { mutableStateOf(false) }
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
@@ -1076,6 +1098,94 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // What shapes the suggestions, and the AIs that may have a say in them.
+        if (shows(SettingsCategory.SUGGESTIONS)) SearchableSettingsGroup(search, header = stringResource(R.string.suggestions_and_ai)) {
+            val learnFromUseTitle = stringResource(R.string.learn_from_use)
+            row(learnFromUseTitle, "suggestions", "recommendations", "habits", "privacy", "skip", "lyrics") {
+                SettingsRow(
+                    icon = SfIcons.AutoAwesome,
+                    title = learnFromUseTitle,
+                    subtitle = stringResource(R.string.learn_from_use_subtitle),
+                    trailing = {
+                        IosSwitch(
+                            checked = learnFromUse,
+                            onCheckedChange = AppSettings::setLearnFromUse,
+                        )
+                    },
+                    onClick = { AppSettings.setLearnFromUse(!learnFromUse) },
+                )
+            }
+            val forgetLearntTitle = stringResource(R.string.forget_learnt)
+            row(forgetLearntTitle, "suggestions", "recommendations", "habits", "privacy", "reset") {
+                SettingsRow(
+                    icon = SfIcons.DeleteSweep,
+                    title = forgetLearntTitle,
+                    subtitle = stringResource(R.string.forget_learnt_subtitle),
+                    onClick = { confirmForget = true },
+                )
+            }
+        }
+        if (shows(SettingsCategory.SUGGESTIONS)) SearchableSettingsGroup(search) {
+            val readerTitle = stringResource(R.string.song_reader)
+            row(readerTitle, "ai", "model", "suggestions", "recommendations", "beta", "download") {
+                val megabytes = (SongReader.BYTES / 1_000_000).toInt()
+                val action: Pair<String, Int>? = when (songReader) {
+                    SongReader.State.Missing -> stringResource(R.string.automix_model_download, megabytes) to 0
+                    SongReader.State.Failed -> stringResource(R.string.retry) to 0
+                    is SongReader.State.Ready -> stringResource(R.string.delete) to 1
+                    else -> null
+                }
+                SettingsRow(
+                    icon = if (songReader is SongReader.State.Ready) SfIcons.Downloaded else SfIcons.Download,
+                    title = readerTitle,
+                    subtitleContent = {
+                        val text = when (val reader = songReader) {
+                            SongReader.State.Unsupported -> stringResource(R.string.song_reader_unsupported)
+                            SongReader.State.Missing -> stringResource(R.string.song_reader_missing)
+                            SongReader.State.Failed -> stringResource(R.string.automix_models_failed)
+                            is SongReader.State.Downloading ->
+                                stringResource(R.string.song_reader_downloading, (reader.fraction * 100).toInt())
+                            is SongReader.State.Ready -> if (reader.read < reader.all) {
+                                stringResource(
+                                    if (readAnytime) R.string.song_reader_reading_now else R.string.song_reader_reading,
+                                    reader.read,
+                                    reader.all,
+                                )
+                            } else {
+                                stringResource(R.string.automix_model_ready, (SongReader.ON_DISK / 1_000_000).toInt())
+                            }
+                        }
+                        if (action == null) {
+                            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if (action.second == 1) {
+                            SubtitleWithAction(text, action.first, actionColor = MaterialTheme.colorScheme.error)
+                        } else {
+                            SubtitleWithAction(text, action.first)
+                        }
+                    },
+                    onClick = {
+                        when (songReader) {
+                            SongReader.State.Missing, SongReader.State.Failed -> confirmReader = true
+                            is SongReader.State.Ready -> confirmDeleteReader = true
+                            else -> Unit
+                        }
+                    },
+                    trailing = {},
+                )
+            }
+            val anytimeTitle = stringResource(R.string.song_reader_anytime)
+            if (songReader !is SongReader.State.Unsupported) row(anytimeTitle, "ai", "battery", "charging") {
+                SettingsRow(
+                    icon = SfIcons.Performance,
+                    title = anytimeTitle,
+                    subtitle = stringResource(R.string.song_reader_anytime_subtitle),
+                    trailing = { IosSwitch(checked = readAnytime, onCheckedChange = ::allowReadingAnytime) },
+                    onClick = { allowReadingAnytime(!readAnytime) },
+                )
+            }
+        }
+        if (shows(SettingsCategory.SUGGESTIONS)) CloudAiSettings(search)
 
         if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(search, header = stringResource(R.string.content_preferences)) {
             val hideRecentsTitle = stringResource(R.string.hide_recents)
@@ -2070,6 +2180,69 @@ fun SettingsScreen(
     // Asked before the picker opens rather than after a file is chosen: the
     // thing being confirmed is that this device's own history is about to be
     // thrown away, and that is true whichever file gets picked.
+    if (confirmReader) {
+        AlertDialog(
+            onDismissRequest = { confirmReader = false },
+            title = { Text(stringResource(R.string.song_reader)) },
+            text = { Text(stringResource(R.string.song_reader_warning, (SongReader.BYTES / 1_000_000).toInt())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmReader = false
+                    SongReader.download()
+                }) {
+                    Text(stringResource(R.string.automix_model_download, (SongReader.BYTES / 1_000_000).toInt()))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReader = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmDeleteReader) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteReader = false },
+            title = { Text(stringResource(R.string.song_reader)) },
+            text = { Text(stringResource(R.string.song_reader_delete_warning, (SongReader.ON_DISK / 1_000_000).toInt())) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDeleteReader = false
+                    SongReader.delete()
+                }) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteReader = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
+    if (confirmForget) {
+        AlertDialog(
+            onDismissRequest = { confirmForget = false },
+            title = { Text(stringResource(R.string.forget_learnt)) },
+            text = { Text(stringResource(R.string.forget_learnt_warning)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmForget = false
+                    backupScope.launch(Dispatchers.IO) { ListenLog.replaceAll(emptyList()) }
+                }) {
+                    Text(stringResource(R.string.delete))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmForget = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     if (confirmImport) {
         AlertDialog(
             onDismissRequest = { confirmImport = false },
@@ -2991,6 +3164,255 @@ internal fun SegmentedControl(
     PillSegmentedControl(options, selectedIndex, onSelect, modifier, enabled, disabled)
 }
 
+/**
+ * The AI service in the cloud the listener may bring an account of their own
+ * to; see [CloudTaste]. Nothing is sent before they agreed to what is.
+ */
+@Composable
+private fun CloudAiSettings(search: SettingsSearch) {
+    val account by AppSettings.cloudAccount.collectAsStateWithLifecycle()
+    val state by CloudTaste.state.collectAsStateWithLifecycle()
+    val last by CloudTaste.last.collectAsStateWithLifecycle()
+    var choosing by remember { mutableStateOf(false) }
+    var agreeing by remember { mutableStateOf<CloudProvider?>(null) }
+    var editing by remember { mutableStateOf<CloudField?>(null) }
+    val other = stringResource(R.string.cloud_ai_other)
+    fun nameOf(provider: CloudProvider) = provider.label.ifEmpty { other }
+
+    SearchableSettingsGroup(search) {
+        val title = stringResource(R.string.cloud_ai)
+        row(title, "claude", "chatgpt", "openai", "grok", "gemini", "openrouter", "ollama", "suggestions", "api") {
+            SettingsRow(
+                icon = SfIcons.Cloud,
+                title = title,
+                subtitle = account?.let { nameOf(it.provider) } ?: stringResource(R.string.cloud_ai_subtitle),
+                value = if (account == null) stringResource(R.string.off) else null,
+                onClick = { choosing = true },
+            )
+        }
+        account?.let { mine ->
+            if (mine.provider == CloudProvider.OTHER) {
+                val urlTitle = stringResource(R.string.cloud_ai_url)
+                row(urlTitle) {
+                    SettingsRow(
+                        icon = SfIcons.Language,
+                        title = urlTitle,
+                        subtitle = mine.url.ifEmpty { stringResource(R.string.cloud_ai_missing) },
+                        onClick = { editing = CloudField.URL },
+                    )
+                }
+            }
+            val keyTitle = stringResource(R.string.cloud_ai_key)
+            row(keyTitle, "token") {
+                SettingsRow(
+                    icon = SfIcons.Key,
+                    title = keyTitle,
+                    subtitle = stringResource(if (mine.key.isEmpty()) R.string.cloud_ai_missing else R.string.cloud_ai_key_saved),
+                    onClick = { editing = CloudField.KEY },
+                )
+            }
+            val modelTitle = stringResource(R.string.cloud_ai_model)
+            row(modelTitle) {
+                SettingsRow(
+                    icon = SfIcons.Tune,
+                    title = modelTitle,
+                    subtitle = mine.model.ifEmpty { stringResource(R.string.cloud_ai_missing) },
+                    onClick = { editing = CloudField.MODEL },
+                )
+            }
+            if (mine.ready) {
+                val askTitle = stringResource(R.string.cloud_ai_ask)
+                row(askTitle) {
+                    SettingsRow(
+                        icon = SfIcons.AutoAwesome,
+                        title = askTitle,
+                        subtitle = when (val now = state) {
+                            CloudTaste.State.Asking -> stringResource(R.string.cloud_ai_asking)
+                            CloudTaste.State.Nothing -> stringResource(R.string.cloud_ai_nothing)
+                            is CloudTaste.State.Failed -> stringResource(errorOf(now.reason), now.detail)
+                            CloudTaste.State.Idle -> last?.let {
+                                stringResource(
+                                    R.string.cloud_ai_answered,
+                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it.at)),
+                                    it.picked,
+                                    it.asked,
+                                )
+                            } ?: stringResource(R.string.cloud_ai_never)
+                        },
+                        onClick = { if (state != CloudTaste.State.Asking) CloudTaste.ask() },
+                    )
+                }
+            }
+        }
+    }
+
+    if (choosing) {
+        AlertDialog(
+            onDismissRequest = { choosing = false },
+            title = { Text(stringResource(R.string.cloud_ai)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    DialogChoice(stringResource(R.string.off), chosen = account == null) {
+                        choosing = false
+                        AppSettings.setCloudProvider(null)
+                        CloudTaste.onAccount()
+                    }
+                    CloudProvider.entries.forEach { provider ->
+                        DialogChoice(nameOf(provider), chosen = account?.provider == provider) {
+                            choosing = false
+                            if (account?.provider != provider) agreeing = provider
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { choosing = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    agreeing?.let { provider ->
+        AlertDialog(
+            onDismissRequest = { agreeing = null },
+            title = { Text(nameOf(provider)) },
+            text = { Text(stringResource(R.string.cloud_ai_consent, nameOf(provider))) },
+            confirmButton = {
+                TextButton(onClick = {
+                    agreeing = null
+                    AppSettings.setCloudProvider(provider)
+                    CloudTaste.onAccount()
+                    editing = when {
+                        provider == CloudProvider.OTHER -> CloudField.URL
+                        AppSettings.cloudAccount.value?.key.isNullOrEmpty() -> CloudField.KEY
+                        else -> null
+                    }
+                }) { Text(stringResource(R.string.cloud_ai_agree)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { agreeing = null }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
+    }
+
+    val field = editing
+    val mine = account
+    if (field != null && mine != null) CloudFieldDialog(field, mine) { editing = null }
+}
+
+private enum class CloudField { URL, KEY, MODEL }
+
+private fun errorOf(reason: CloudAi.Reason): Int = when (reason) {
+    CloudAi.Reason.KEY -> R.string.cloud_ai_error_key
+    CloudAi.Reason.MODEL -> R.string.cloud_ai_error_model
+    CloudAi.Reason.LIMIT -> R.string.cloud_ai_error_limit
+    CloudAi.Reason.OFFLINE -> R.string.cloud_ai_error_offline
+    CloudAi.Reason.ANSWER, CloudAi.Reason.OTHER -> R.string.cloud_ai_error_other
+}
+
+@Composable
+private fun CloudFieldDialog(field: CloudField, account: CloudAccount, onDone: () -> Unit) {
+    // A saved key is not shown again: what is typed takes its place, and nothing typed leaves it.
+    var input by remember(field) {
+        mutableStateOf(
+            when (field) {
+                CloudField.URL -> account.url
+                CloudField.KEY -> ""
+                CloudField.MODEL -> account.model
+            },
+        )
+    }
+    var models by remember { mutableStateOf<List<String>>(emptyList()) }
+    var refused by remember { mutableStateOf<CloudAi.Refused?>(null) }
+    if (field == CloudField.MODEL) {
+        LaunchedEffect(account) {
+            try {
+                models = CloudAi(account).models()
+            } catch (e: CloudAi.Refused) {
+                refused = e
+            }
+        }
+    }
+    val plainHttp = field == CloudField.URL && input.trim().startsWith("http:", ignoreCase = true) && !cleartextPermitted(input)
+    AlertDialog(
+        onDismissRequest = onDone,
+        title = {
+            Text(
+                stringResource(
+                    when (field) {
+                        CloudField.URL -> R.string.cloud_ai_url
+                        CloudField.KEY -> R.string.cloud_ai_key
+                        CloudField.MODEL -> R.string.cloud_ai_model
+                    },
+                ),
+            )
+        },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = { if (field == CloudField.URL) Text("https://…/v1") },
+                    isError = plainHttp,
+                    singleLine = true,
+                    visualTransformation = if (field == CloudField.KEY) PasswordVisualTransformation() else VisualTransformation.None,
+                    keyboardOptions = KeyboardOptions(
+                        autoCorrectEnabled = false,
+                        keyboardType = when (field) {
+                            CloudField.URL -> KeyboardType.Uri
+                            CloudField.KEY -> KeyboardType.Password
+                            CloudField.MODEL -> KeyboardType.Ascii
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (plainHttp) Text(stringResource(R.string.cloud_ai_https), color = MaterialTheme.colorScheme.error)
+                if (field == CloudField.MODEL) {
+                    refused?.let { Text(stringResource(errorOf(it.reason), it.detail), color = MaterialTheme.colorScheme.error) }
+                    // All of them until something else than the one in use is typed.
+                    val shown = models.filter { input == account.model || it.contains(input.trim(), ignoreCase = true) }
+                    LazyColumn(Modifier.heightIn(max = 280.dp).padding(top = 8.dp)) {
+                        items(shown) { name -> DialogChoice(name, chosen = name == input) { input = name } }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !plainHttp && (field == CloudField.KEY || input.isNotBlank()),
+                onClick = {
+                    val value = input.trim()
+                    when (field) {
+                        CloudField.URL -> AppSettings.setCloudUrl(value)
+                        CloudField.KEY -> if (value.isNotEmpty()) AppSettings.setCloudKey(value)
+                        CloudField.MODEL -> AppSettings.setCloudModel(value)
+                    }
+                    CloudTaste.onAccount()
+                    onDone()
+                },
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDone) { Text(stringResource(R.string.cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun DialogChoice(text: String, chosen: Boolean, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyLarge,
+        fontWeight = if (chosen) FontWeight.SemiBold else FontWeight.Normal,
+        color = if (chosen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp),
+    )
+}
+
+private fun allowReadingAnytime(value: Boolean) {
+    AppSettings.setReadAnytime(value)
+    SongReader.onSchedule()
+}
+
 // ---- Pages ------------------------------------------------------------------
 
 /**
@@ -3001,6 +3423,7 @@ internal fun SegmentedControl(
 enum class SettingsCategory(@param:StringRes val title: Int) {
     DOWNLOADS(R.string.downloads),
     PLAYBACK(R.string.playback),
+    SUGGESTIONS(R.string.suggestions_and_ai),
     CONTENT_PREFERENCES(R.string.content_preferences),
     APPEARANCE(R.string.appearance),
     PERFORMANCE(R.string.performance),
@@ -3015,6 +3438,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
         get() = when (this) {
             DOWNLOADS -> SfIcons.Download
             PLAYBACK -> SfIcons.PlayCircle
+            SUGGESTIONS -> SfIcons.AutoAwesome
             CONTENT_PREFERENCES -> SfIcons.Video
             APPEARANCE -> SfIcons.Appearance
             PERFORMANCE -> SfIcons.Performance

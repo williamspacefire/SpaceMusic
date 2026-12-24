@@ -65,6 +65,11 @@
 -keep @kotlinx.serialization.Serializable class com.spacemusic.** { *; }
 -keep @kotlinx.serialization.Serializable class com.my.kizzy.** { *; }
 
+# ---- LiteRT-LM ------------------------------------------------------------------
+# Its native half looks its own classes up by name.
+-keep class com.google.ai.edge.litertlm.** { *; }
+-dontwarn com.google.ai.edge.litertlm.**
+
 # ---- WebView bridges ------------------------------------------------------------
 # PoToken minting and the Spotify token page call back into these from JavaScript.
 -keepclassmembers class * {

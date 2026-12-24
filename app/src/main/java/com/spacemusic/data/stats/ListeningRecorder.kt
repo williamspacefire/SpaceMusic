@@ -41,10 +41,36 @@ object ListeningRecorder {
     private var lastSampleAt: Long = 0L
     private var playedThisTrack: Long = 0L
     private var playCounted = false
+    private var startedAt: Long = 0L
+    private var length: Long = 0L
     private var samplesSinceFlush = 0
+    private var watched: Long = 0L
+    private var read: Long = 0L
+    private var again = 0
+    private var louder = false
+    private var volumeAtFirst: Int? = null
+
+    /** Whether the player is up on a screen that is on, and whether the track's lyrics are what it shows. */
+    @Volatile var playerOnScreen = false
+    @Volatile var lyricsOnScreen = false
 
     /** What was heard of one track, from when it began to now. */
-    class Heard(val ms: Long, /** Whether that is enough to be a play. */ val counted: Boolean)
+    class Heard(
+        val ms: Long,
+        /** Whether that is enough to be a play. */
+        val counted: Boolean,
+        /** When it was first heard this time round, or 0 when it never was. */
+        val since: Long = 0L,
+        /** How long the track is, or 0 while nobody knows. */
+        val length: Long = 0L,
+        /** For how much of [ms] the player was looked at, and for how much of that the lyrics. */
+        val watched: Long = 0L,
+        val read: Long = 0L,
+        /** How many times the listener went back to hear some of it again. */
+        val again: Int = 0,
+        /** Whether they turned it up. */
+        val louder: Boolean = false,
+    )
 
     /**
      * How much of [videoId] came out of the speaker this time round, pauses
@@ -52,17 +78,18 @@ object ListeningRecorder {
      */
     @Synchronized
     fun heardOf(videoId: String): Heard =
-        if (videoId == currentId) Heard(playedThisTrack, playCounted) else Heard(0L, false)
+        if (videoId == currentId) Heard(playedThisTrack, playCounted, startedAt, length, watched, read, again, louder) else Heard(0L, false)
 
     /**
      * One tick of the player's sampler.
      *
      * [durationMs] is the decoder's figure when it has one; the row's stated
      * runtime stands in until it does, and a track with neither simply has to
-     * clear the thirty-second floor to count as a play.
+     * clear the thirty-second floor to count as a play. [volume] is the step
+     * the phone's volume is at, when it is the phone that plays.
      */
     @Synchronized
-    fun onSample(song: Song, durationMs: Long, now: Long = System.currentTimeMillis()) {
+    fun onSample(song: Song, durationMs: Long, now: Long = System.currentTimeMillis(), volume: Int? = null) {
         if (song.videoId != currentId) {
             // A new track anchors the clock and contributes nothing yet — see
             // the class note on undercounting.
@@ -70,6 +97,13 @@ object ListeningRecorder {
             lastSampleAt = now
             playedThisTrack = 0L
             playCounted = false
+            startedAt = now
+            watched = 0L
+            read = 0L
+            again = 0
+            louder = false
+            volumeAtFirst = volume
+            length = lengthOf(song, durationMs)
             return
         }
         if (lastSampleAt == 0L) {
@@ -81,8 +115,11 @@ object ListeningRecorder {
         lastSampleAt = now
         if (step <= 0L) return
         playedThisTrack += step
+        if (playerOnScreen) watched += step
+        if (playerOnScreen && lyricsOnScreen) read += step
+        volumeAtFirst?.let { first -> if (volume != null && volume >= first + LOUDER_STEPS) louder = true }
 
-        val length = durationMs.takeIf { it > 0 } ?: song.durationMillis()
+        length = lengthOf(song, durationMs)
         val threshold = if (length > 0) {
             min(length / 2, PLAY_CEILING_MS).coerceAtLeast(PLAY_FLOOR_MS)
         } else {
@@ -99,6 +136,8 @@ object ListeningRecorder {
         }
     }
 
+    private fun lengthOf(song: Song, durationMs: Long): Long = durationMs.takeIf { it > 0 } ?: song.durationMillis()
+
     /**
      * Playback paused, with the same track still the current one.
      *
@@ -113,6 +152,12 @@ object ListeningRecorder {
         lastSampleAt = 0L
         samplesSinceFlush = 0
         ListeningStats.flush()
+    }
+
+    /** The listener went back in [videoId] to hear some of it again. */
+    @Synchronized
+    fun onAgain(videoId: String) {
+        if (videoId == currentId) again++
     }
 
     /** The track gave way to another, or to itself again on repeat. */
@@ -140,6 +185,9 @@ object ListeningRecorder {
 
     /** Past four minutes, half a track is more listening than anyone disputes. */
     private const val PLAY_CEILING_MS = 4 * 60 * 1000L
+
+    /** One step up is a correction; two are for this track. */
+    private const val LOUDER_STEPS = 2
 
     /** Six ticks — about half a minute of listening between disk writes. */
     private const val FLUSH_EVERY = 6

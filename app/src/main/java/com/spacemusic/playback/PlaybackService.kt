@@ -138,6 +138,7 @@ import com.spacemusic.data.TrackLog
 import com.spacemusic.data.StreamRenditionPin
 import com.spacemusic.data.discord.DiscordRPC
 import com.spacemusic.data.discord.discordAudioQualityLine
+import com.spacemusic.data.stats.ListenLog
 import com.spacemusic.data.stats.ListeningRecorder
 import com.spacemusic.data.model.LikeStatus
 import com.spacemusic.data.model.Song
@@ -210,6 +211,9 @@ import java.util.UUID
 
 /** Session command used by both the player UI and the media notification. */
 const val ACTION_TOGGLE_AUTOPLAY = "com.spacemusic.action.TOGGLE_AUTOPLAY"
+
+/** Session command behind the queue's AI button. */
+const val ACTION_TOGGLE_QUEUE_AI = "com.spacemusic.action.TOGGLE_QUEUE_AI"
 
 /** Backoff before each retry of a failed bounded continuation page. */
 private val BOUNDED_CONTINUATION_RETRIES_MS = longArrayOf(2_000L, 5_000L, 15_000L)
@@ -623,6 +627,7 @@ class PlaybackService : MediaLibraryService() {
     private val clearBoundedContextCommand = SessionCommand(ACTION_CLEAR_BOUNDED_CONTEXT, Bundle.EMPTY)
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
+    private val queueAiCommand = SessionCommand(ACTION_TOGGLE_QUEUE_AI, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val beginRadioQueueCommand = SessionCommand(ACTION_BEGIN_RADIO_QUEUE, Bundle.EMPTY)
@@ -908,6 +913,11 @@ class PlaybackService : MediaLibraryService() {
                 if (handover == null) followSeek(exoPlayer, newPosition.positionMs.coerceAtLeast(0L))
                 invalidateQueueUndo()
                 lastSeekAt = SystemClock.elapsedRealtime()
+                if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
+                    newPosition.positionMs < oldPosition.positionMs - WENT_BACK_MS
+                ) {
+                    newPosition.mediaItem?.mediaId?.let(ListeningRecorder::onAgain)
+                }
                 if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
                 updateLyricSubtitle()
             }
@@ -2903,6 +2913,55 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * Gives the AI its say in AutoPlay's tracks, or takes it away, and picks
+     * the ones still waiting again so the change shows at once. What the
+     * listener queued themselves stays as it is, and so does a party's queue,
+     * which is everybody's: there it counts from the next tracks on.
+     */
+    private fun toggleQueueAi() {
+        AppSettings.setQueueAi(!AppSettings.queueAi.value)
+        val party = ListenTogether.state.value
+        if (party.inParty || !autoplayEnabled(party)) return
+        // Picked under the other setting; see [restoreAutoplayTracks].
+        repeatAllStash = emptyList()
+        repeatAllStashSeed = null
+        val exoPlayer = player ?: return
+        val current = exoPlayer.currentMediaItem?.toSong() ?: return
+        if (exoPlayer.repeatMode == Player.REPEAT_MODE_ALL || isQueueUndoRestoring(exoPlayer)) return
+        if (boundedContextWindow != null && !boundedAutoplayEligible(exoPlayer)) return
+        autoplayLoadJob?.cancel()
+        autoplaySeed = current.videoId
+        // The new ones are in hand before the old ones go, and take their place
+        // in one edit: with the tail gone in between, the queue on screen slid
+        // back to what had already played, and a failed request emptied it.
+        autoplayLoadJob = scope.launch {
+            fun waiting(player: ExoPlayer) = (player.currentMediaItemIndex + 1 until player.mediaItemCount).map(player::getMediaItemAt)
+            val old = waiting(exoPlayer).filter { it.fromAutoplay }.mapTo(HashSet()) { it.mediaId }
+            // Nobody heard these, so they may well be picked again.
+            sessionSongHistory.removeAll { it.videoId in old }
+            val kept = (0 until exoPlayer.mediaItemCount).map(exoPlayer::getMediaItemAt)
+                .filterIndexed { at, item -> at <= exoPlayer.currentMediaItemIndex || !item.fromAutoplay }
+                .map { it.toSong() }
+            val heard = if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory.toList() else emptyList()
+            val picked = loadAutoplayTracks(kept + heard, current).getOrNull().orEmpty()
+            val latest = player ?: return@launch
+            if (picked.isEmpty() || latest.currentMediaItem?.mediaId != current.videoId ||
+                latest.repeatMode == Player.REPEAT_MODE_ALL || !autoplayEnabled(ListenTogether.state.value)
+            ) {
+                autoplaySeed = null
+                return@launch
+            }
+            // Read again: the listener may have queued something meanwhile.
+            val theirs = waiting(latest).filterNot { it.fromAutoplay }
+            val fresh = picked.filterNot { song -> theirs.any { QueueBuilder.isSameRecording(it.toSong(), song) } }
+            QueueShuffle.replaceChanged(
+                latest, latest.currentMediaItemIndex + 1, latest.mediaItemCount, theirs + fresh.map { it.toMediaItem() },
+            )
+            if (AppSettings.dontRepeatSuggestions.value) sessionSongHistory += fresh
+        }
+    }
+
+    /**
      * Tops the queue back up to [MAX_QUEUED_AUTOPLAY] AutoPlay-suggested tracks
      * ahead of whatever is currently playing. Run on every track change rather
      * than only once the queue runs dry, so a freshly played suggestion is
@@ -3625,6 +3684,7 @@ class PlaybackService : MediaLibraryService() {
             // listener sets, so anything heard for a while is written down.
             if (played || heardOfPrev.ms >= RECENT_NOTE_DELAY_MS) PlayLedger.onStopped(subsonicPrev)
             SubsonicScrobbler.onStopped(subsonicPrev, played)
+            ListenLog.onStopped(subsonicPrev, heardOfPrev, played, next = newSong)
         }
         newSong?.let(PlayLedger::onPlaying)
         newSong?.let(SubsonicScrobbler::onPlaying)
@@ -5832,7 +5892,7 @@ class PlaybackService : MediaLibraryService() {
                     // that ticks exactly while audio is coming out, which is what
                     // makes it the right place to count from.
                     player.currentMediaItem?.toSong()?.let {
-                        ListeningRecorder.onSample(it, player.duration)
+                        ListeningRecorder.onSample(it, player.duration, volume = musicVolume())
                     }
                     // Only two primitive preference values. Queue JSON is
                     // written from onTimelineChanged, never from this loop.
@@ -6992,6 +7052,11 @@ class PlaybackService : MediaLibraryService() {
     }
 
 
+    /** The volume step music plays at, or null when it can't be asked. */
+    private fun musicVolume(): Int? = runCatching {
+        (getSystemService(AUDIO_SERVICE) as android.media.AudioManager).getStreamVolume(android.media.AudioManager.STREAM_MUSIC)
+    }.getOrNull()
+
     override fun onDestroy() {
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()
@@ -7049,6 +7114,10 @@ class PlaybackService : MediaLibraryService() {
         scrobbleManager = null
         // Last chance to get the current track's minutes onto disk: the scope is
         // cancelled a few lines down and the sampler goes with it.
+        subsonicPlayingSong?.let { song ->
+            // Playback ending under a track is not a skip of it.
+            ListeningRecorder.heardOf(song.videoId).takeIf { it.counted }?.let { ListenLog.onStopped(song, it, played = true) }
+        }
         ListeningRecorder.onStopped()
         // Discord, on the same terms as the ListenBrainz submit above: the
         // service scope is cancelled a few lines down, and a presence left up
@@ -7826,6 +7895,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(boundedContextCommand)
                 .add(clearBoundedContextCommand)
                 .add(autoplayCommand)
+                .add(queueAiCommand)
                 .add(shuffleCommand)
                 .add(startStationCommand)
                 .add(beginRadioQueueCommand)
@@ -7905,6 +7975,7 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_START_BOUNDED_CONTEXT -> startBoundedContext(args)
                 ACTION_CLEAR_BOUNDED_CONTEXT -> clearBoundedContext()
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
+                ACTION_TOGGLE_QUEUE_AI -> toggleQueueAi()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_BEGIN_RADIO_QUEUE -> beginRadioQueue()
@@ -8679,6 +8750,9 @@ class PlaybackService : MediaLibraryService() {
         const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
         /** How long a track must be audible before Recents will name it — [com.spacemusic.data.stats.ListeningRecorder]'s play floor. */
         const val RECENT_NOTE_DELAY_MS = 30_000L
+
+        /** Further back than this in a track is to hear it again, not to steady the thumb. */
+        private const val WENT_BACK_MS = 4_000L
         /** How many upcoming tracks [scheduleForeignCachePurge] leaves alone for read-ahead and Automix. */
         const val FOREIGN_CACHE_KEEP_AHEAD = 3
         const val MEDIA_DOWNLOADS_ID = "downloads"

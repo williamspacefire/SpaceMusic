@@ -1,5 +1,7 @@
 package com.spacemusic.data.settings
 
+import com.spacemusic.data.ai.CloudAccount
+import com.spacemusic.data.ai.CloudProvider
 import com.spacemusic.data.subsonic.SubsonicSongs
 import com.spacemusic.data.webdav.update
 import com.spacemusic.ui.components.VideoThumbnails
@@ -555,6 +557,9 @@ object AppSettings {
     /** Keep playing similar music once the queue runs out. */
     val autoplay = MutableStateFlow(true)
 
+    /** Whether the listener's AI has a say in what [autoplay] puts there. */
+    val queueAi = MutableStateFlow(true)
+
     /** Whether the queue is held in shuffled order (Mix button). */
     val shuffleEnabled = MutableStateFlow(false)
 
@@ -600,6 +605,15 @@ object AppSettings {
 
     /** Hides the "Playing from" / "Played by" caption at the top of the main player. */
     val hideSongStatus = MutableStateFlow(false)
+
+    /** Writes down what the listener does with each track, for the suggestions — see ListenLog. */
+    val learnFromUse = MutableStateFlow(true)
+
+    /** Whether [SongReader][com.spacemusic.data.ai.SongReader] reads away from the charger too. */
+    val readAnytime = MutableStateFlow(false)
+
+    /** The AI service in the cloud the listener has set up, or null for none; see [CloudTaste][com.spacemusic.data.ai.CloudTaste]. */
+    val cloudAccount = MutableStateFlow<CloudAccount?>(null)
 
     /** Hides the lyrics preview strip on the main and mini player screens. */
     val hideLyricsPreview = MutableStateFlow(false)
@@ -1236,6 +1250,7 @@ object AppSettings {
             AppFont.valueOf(prefs.getString(KEY_APP_FONT, null) ?: AppFont.DEFAULT.name)
         }.getOrDefault(AppFont.DEFAULT)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
+        queueAi.value = prefs.getBoolean(KEY_QUEUE_AI, true)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
@@ -1251,6 +1266,9 @@ object AppSettings {
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
+        learnFromUse.value = prefs.getBoolean(KEY_LEARN_FROM_USE, true)
+        readAnytime.value = prefs.getBoolean(KEY_READ_ANYTIME, false)
+        cloudAccount.value = readCloudAccount()
         hideLyricsPreview.value = prefs.getBoolean(KEY_HIDE_LYRICS_PREVIEW, false)
         lyricsCardLogo.value = prefs.getBoolean(KEY_LYRICS_CARD_LOGO, true)
         lyricsCardBlur.value = prefs.getBoolean(KEY_LYRICS_CARD_BLUR, true)
@@ -1489,6 +1507,11 @@ object AppSettings {
     fun setAutoplay(value: Boolean) {
         autoplay.value = value
         prefs.edit().putBoolean(KEY_AUTOPLAY, value).apply()
+    }
+
+    fun setQueueAi(value: Boolean) {
+        queueAi.value = value
+        prefs.edit().putBoolean(KEY_QUEUE_AI, value).apply()
     }
 
     fun setShuffleEnabled(value: Boolean) {
@@ -1754,6 +1777,52 @@ object AppSettings {
     fun setHideSongStatus(value: Boolean) {
         hideSongStatus.value = value
         prefs.edit().putBoolean(KEY_HIDE_SONG_STATUS, value).apply()
+    }
+
+    fun setLearnFromUse(value: Boolean) {
+        learnFromUse.value = value
+        prefs.edit().putBoolean(KEY_LEARN_FROM_USE, value).apply()
+    }
+
+    fun setReadAnytime(value: Boolean) {
+        readAnytime.value = value
+        prefs.edit().putBoolean(KEY_READ_ANYTIME, value).apply()
+    }
+
+    /** Each service keeps its own key and model, so trying another loses nothing. */
+    private fun readCloudAccount(): CloudAccount? {
+        val provider = CloudProvider.entries.firstOrNull { it.name == prefs.getString(KEY_CLOUD_AI, null) } ?: return null
+        return CloudAccount(
+            provider,
+            url = if (provider == CloudProvider.OTHER) prefs.getString(KEY_CLOUD_AI_URL, null).orEmpty() else provider.url,
+            key = secret(KEY_CLOUD_AI_KEY + provider.name),
+            model = prefs.getString(KEY_CLOUD_AI_MODEL + provider.name, null) ?: provider.model,
+        )
+    }
+
+    fun setCloudProvider(value: CloudProvider?) {
+        prefs.edit().apply { if (value == null) remove(KEY_CLOUD_AI) else putString(KEY_CLOUD_AI, value.name) }.apply()
+        cloudAccount.value = readCloudAccount()
+    }
+
+    fun setCloudKey(value: String) {
+        val provider = cloudAccount.value?.provider ?: return
+        putSecret(KEY_CLOUD_AI_KEY + provider.name, value)
+        cloudAccount.value = readCloudAccount()
+    }
+
+    fun setCloudModel(value: String) {
+        val provider = cloudAccount.value?.provider ?: return
+        prefs.edit().putString(KEY_CLOUD_AI_MODEL + provider.name, value).apply()
+        cloudAccount.value = readCloudAccount()
+    }
+
+    /** The address of [CloudProvider.OTHER]; another server is not shown the last one's key. */
+    fun setCloudUrl(value: String) {
+        if (value == prefs.getString(KEY_CLOUD_AI_URL, null)) return
+        putSecret(KEY_CLOUD_AI_KEY + CloudProvider.OTHER.name, "")
+        prefs.edit().putString(KEY_CLOUD_AI_URL, value).apply()
+        cloudAccount.value = readCloudAccount()
     }
 
     fun setHideLyricsPreview(value: Boolean) {
@@ -2596,6 +2665,9 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
+        // Sending the listening anywhere is agreed to on each device, by whoever holds it.
+        KEY_CLOUD_AI,
+        KEY_CLOUD_AI_URL,
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
@@ -2664,6 +2736,7 @@ object AppSettings {
     private const val KEY_THEME = "theme_mode"
     private const val KEY_APP_FONT = "app_font"
     private const val KEY_AUTOPLAY = "autoplay"
+    private const val KEY_QUEUE_AI = "queue_ai"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"
     private const val KEY_NERD_STATS = "show_nerd_stats"
@@ -2678,6 +2751,14 @@ object AppSettings {
     private const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
     private const val KEY_HIDE_STATUS_BAR_IN_PLAYER = "hide_status_bar_in_player"
     private const val KEY_HIDE_SONG_STATUS = "hide_song_status"
+    private const val KEY_LEARN_FROM_USE = "learn_from_use"
+    private const val KEY_READ_ANYTIME = "song_reader_anytime"
+    private const val KEY_CLOUD_AI = "cloud_ai"
+    private const val KEY_CLOUD_AI_URL = "cloud_ai_url"
+
+    /** Followed by the service's name. The key is only ever a [secret]. */
+    private const val KEY_CLOUD_AI_KEY = "cloud_ai_key_"
+    private const val KEY_CLOUD_AI_MODEL = "cloud_ai_model_"
     private const val KEY_HIDE_LYRICS_PREVIEW = "hide_lyrics_preview"
     private const val KEY_LYRICS_CARD_LOGO = "lyrics_card_logo"
     private const val KEY_LYRICS_CARD_BLUR = "lyrics_card_blur"

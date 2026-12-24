@@ -24,6 +24,21 @@ class HomeFreshnessTest {
     }
 
     @Test
+    fun `another moment draws the page again, from what is stored when the server is away`() {
+        var moment = "morning"
+        val home = HomeFreshness(today = { day }, now = { now }, moment = { moment })
+        home.loading()
+        home.loaded(withServer = true)
+        assertEquals(Step.NOTHING, home.onShown(true))
+        moment = "afternoon"
+        assertEquals(Step.STORED_PAGE, home.onShown(false))
+        home.drawn()
+        assertEquals("once", Step.NOTHING, home.onShown(false))
+        moment = "evening"
+        assertEquals(Step.PAGE, home.onShown(true))
+    }
+
+    @Test
     fun `a play costs the recents shelf, once`() {
         build()
         repeat(3) { home.played() }

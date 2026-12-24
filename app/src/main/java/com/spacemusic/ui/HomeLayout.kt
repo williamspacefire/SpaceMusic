@@ -12,10 +12,12 @@ import com.spacemusic.data.model.ShelfKind
 private val HOME_ORDER = listOf(
     ShelfKind.RECENTS,
     // Find Your Mood is drawn here, under the first shelf.
+    ShelfKind.MOMENT,
     ShelfKind.MORE_FROM,
     ShelfKind.BECAUSE_YOU_PLAYED,
     ShelfKind.MADE_FOR_YOU,
     ShelfKind.QUICK_PICKS,
+    ShelfKind.AUTO_PLAYLISTS,
     ShelfKind.MORE_FROM,
     ShelfKind.NEW_TO_YOU,
     ShelfKind.STATIONS,

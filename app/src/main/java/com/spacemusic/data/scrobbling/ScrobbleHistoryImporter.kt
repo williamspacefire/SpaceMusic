@@ -6,6 +6,7 @@ import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.durationMillis
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.TrackMatcher
+import com.spacemusic.data.stats.ListenLog
 import com.spacemusic.data.stats.ListeningStats
 import com.spacemusic.data.stats.PeerListening
 import com.spacemusic.data.subsonic.SubsonicClient
@@ -531,14 +532,18 @@ object ScrobbleHistoryImporter {
         suspend fun file(page: List<Listen>) {
             val rows = mutableListOf<PlayLedger.Row>()
             val plays = mutableListOf<ListeningStats.PastPlay>()
+            val timed = mutableListOf<ListenLog.Row>()
             for (listen in page.sortedBy { it.playedAtMillis }) {
-                val verdict = filter.judge(listen, resolver.inLibrary(listen.artist, listen.title)?.videoId)
+                val id = resolver.inLibrary(listen.artist, listen.title)?.videoId
+                val verdict = filter.judge(listen, id)
                 if (verdict == ListenFilter.Verdict.DONE) continue
                 if (verdict == ListenFilter.Verdict.NEW) {
                     resolver.resolve(listen)?.let { plays += it }
                     imported++
                     progress(imported)
                 }
+                // Counted or not, it says at what hour the track was played.
+                id?.let { timed += ListenLog.Row(listen.playedAtMillis, it) }
                 rows += PlayLedger.Row(
                     listen.playedAtMillis, listen.artist, listen.title,
                     from = service, claimed = verdict == ListenFilter.Verdict.COUNTED,
@@ -549,6 +554,7 @@ object ScrobbleHistoryImporter {
             // counted twice or not at all.
             withContext(NonCancellable) {
                 ListeningStats.recordPast(plays)
+                ListenLog.addPast(timed)
                 resolver.keepPending()
                 PlayLedger.add(rows)
                 rows.maxOfOrNull { it.at }?.let { PlayLedger.readThrough(service, maxOf(it, PlayLedger.through(service))) }

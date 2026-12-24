@@ -434,6 +434,17 @@ dependencies {
     // Held at InnerTubeX's version; the same VM runs QuickJsExecutor's module sources.
     implementation("io.github.dokar3:quickjs-kt-android:1.0.14")
 
+    // ---- The suggestions' optional reader: runs a downloaded model (SongReader) ----
+    // On the processor alone, so without the GPU half; reflection serves only the
+    // chat models' tools.
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.21.0") {
+        exclude(group = "com.google.ai.edge.litert", module = "litert-gpu")
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-reflect")
+    }
+
+    // Annotations the vendored FFmpeg decoder is written with; guava brought them until 33.5.
+    compileOnly("org.checkerframework:checker-qual:3.43.0")
+
     // ---- SMB file shares: pure-Java SMB2/3 client (listing + streaming) ----
     implementation("com.hierynomus:smbj:0.15.0")
 

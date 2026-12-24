@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spacemusic.data.model.Song
 import com.spacemusic.ui.graphics.fadingEdges
+import com.spacemusic.ui.icons.SpaceMusicIcons
+import org.jetbrains.compose.resources.stringResource
+import com.spacemusic.sharedui.resources.*
 
 fun Modifier.thumbnailBorder(shape: Shape): Modifier = composed {
     this.border(
@@ -64,6 +68,8 @@ fun ExplicitSongTitle(
     modifier: Modifier = Modifier,
     badgeColor: Color = color,
     fadeOverflow: Boolean = false,
+    /** Off where the title is of what plays, not of what there is to choose from. */
+    marked: Boolean = true,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (song.isExplicit == true) {
@@ -82,7 +88,20 @@ fun ExplicitSongTitle(
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
+        if (song.byAi && marked) AiMark(color)
     }
+}
+
+/** The mark after the title of a track the listener's AI helped to pick. */
+@Composable
+fun AiMark(tint: Color = MaterialTheme.colorScheme.primary) {
+    Spacer(Modifier.width(6.dp))
+    Icon(
+        imageVector = SpaceMusicIcons.Sparkle,
+        contentDescription = stringResource(Res.string.picked_with_ai),
+        tint = tint,
+        modifier = Modifier.size(14.dp),
+    )
 }
 
 /**

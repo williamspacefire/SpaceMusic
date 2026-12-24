@@ -2,6 +2,7 @@ package com.spacemusic.data.subsonic
 
 import android.content.Context
 import com.spacemusic.data.TrackLog
+import com.spacemusic.data.ai.CloudTaste
 import com.spacemusic.data.audiomuse.AudioMuseClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -36,12 +37,13 @@ object Suggestions {
     private const val TAG = "Suggestions"
 
     /** One of the day's mixes. [artists] are the ones it is billed under. */
+    /** [chosen] are those of [ids] an AI brought forward, here and in the others. */
     @Serializable
-    data class Mix(val index: Int, val ids: List<String>, val artists: List<String>)
+    data class Mix(val index: Int, val ids: List<String>, val artists: List<String>, val chosen: List<String> = emptyList())
 
     /** What [seed], a track played lately, leads to. */
     @Serializable
-    data class Because(val seed: String, val ids: List<String>)
+    data class Because(val seed: String, val ids: List<String>, val chosen: List<String> = emptyList())
 
     @Serializable
     data class Set(
@@ -51,6 +53,8 @@ object Suggestions {
         val mixes: List<Mix> = emptyList(),
         val because: List<Because> = emptyList(),
         val unheard: List<String> = emptyList(),
+        /** Those of [unheard] an AI brought forward; null when none was there to ask. */
+        val chosen: List<String>? = null,
     )
 
     /** AudioMuse's neighbours of one track. They follow from the files, so they keep. */
@@ -79,6 +83,10 @@ object Suggestions {
     fun mixOf(server: String, day: Long, index: Int): List<String> =
         kept.firstOrNull { it.server == server && it.day == day }?.mixes?.firstOrNull { it.index == index }?.ids.orEmpty()
 
+    /** Those of [mixOf] an AI brought forward. */
+    fun chosenOf(server: String, day: Long, index: Int): List<String> =
+        kept.firstOrNull { it.server == server && it.day == day }?.mixes?.firstOrNull { it.index == index }?.chosen.orEmpty()
+
     /**
      * The set for now, worked out when what is kept has grown old or [renew]
      * asks for another reading. The day's mixes stay the day's; the rest
@@ -98,7 +106,9 @@ object Suggestions {
     ): Set? = building.withLock {
         val last = latest(server)
         val sameDay = last?.day == today
-        if (last != null && sameDay && !renew && now - last.at < MAX_AGE_MS) return@withLock last
+        val stands = last != null && now - last.at < MAX_AGE_MS && last.at >= CloudTaste.saidAt(server) &&
+            (last.chosen != null || Reading.voices(server) == 0)
+        if (sameDay && !renew && stands) return@withLock last
         withContext(Dispatchers.Default) {
             val built = build(muse, server, library, recent, last.takeIf { sameDay }, now, today) ?: return@withContext last
             kept = (listOf(built) + kept.filterNot { it.server == server && it.day == today })
@@ -124,7 +134,11 @@ object Suggestions {
         val known = heard.mapTo(HashSet()) { it.id }
         val dayRandom = Random(today * 31 + server.hashCode())
         val random = Random(now)
-        val seeds = Taste.seeds(heard, now, dayRandom, SEEDS)
+        val habits = AutoPlaylists.habits(library, server, now)
+        val seeds = Taste.seeds(heard, now, dayRandom, SEEDS) { track ->
+            habits.patience(track.id, track.count) *
+                habits.fondness(track.id, track.artistId, byId[track.id]?.let(AutoPlaylists::genreOf))
+        }
         // What was played last says where the ear is now. One a kind: an
         // album heard through is one reason, not twelve.
         val leads = Taste.capped(recent.mapNotNull(byId::get).filter(::isASong), 1) { it.artistId }
@@ -143,32 +157,40 @@ object Suggestions {
             row.artistId.orEmpty() + "|" + row.title.substringBefore(" (").trim().lowercase()
         }
 
+        val reading = Reading.of(server, heard, habits, byId)
+        val listener = Listener(heard, habits, byId, reading)
         val mixes = soFar?.mixes?.takeIf { it.isNotEmpty() } ?: run {
             val mixed = HashSet<String>()
             val history = served.flatMap { set -> set.mixes.map { MixRotation.Served("", MIXES, set.day, it.ids) } }
             Taste.groups(seeds, around, now, MIX_COUNT).mapIndexedNotNull { index, group ->
-                val pool = once(group.map { it.id } + Taste.votes(group.map { it.id }, around)).filterNot { it in mixed }
+                val led = listener.order(Taste.votes(group.map { it.id }, around))
+                val pool = once(group.map { it.id } + led.ids).filterNot { it in mixed }
                 val order = MixRotation.order(pool, MixRotation.lastServed(history, MIXES), emptySet(), today, dayRandom)
                 // Half of it the listener's own, half what their own leads to.
                 val (own, new) = order.partition { it in known }
                 val ids = Taste.capped(Taste.alternated(own, new), MIX_PER_ARTIST, ::artistOf).take(MIX_TRACKS)
                 if (ids.size < MIX_LEAST) return@mapIndexedNotNull null
                 mixed += ids
-                Mix(index, ids, billing(group.map { it.id } + ids, byId))
+                Mix(index, ids, billing(group.map { it.id } + ids, byId), ids.filter { it in led.chosen })
             }
         }
 
         val because = leads.mapNotNull { lead ->
             val lately = recent.take(LATELY).toHashSet()
+            // It is about [lead], and what is closest to it goes before what else they like.
+            val near = listener.order(around[lead.id].orEmpty().filterNot { it in lately || it == lead.id }, BECAUSE_SAY)
             val ids = Taste.capped(
-                once(around[lead.id].orEmpty().filterNot { it in lately || it == lead.id }),
+                once(near.ids),
                 BECAUSE_PER_ARTIST,
                 ::artistOf,
             ).take(ROWS)
-            Because(lead.id, ids).takeIf { ids.size >= ROWS_LEAST }
+            Because(lead.id, ids, ids.filter { it in near.chosen }).takeIf { ids.size >= ROWS_LEAST }
         }.take(BECAUSE_SHOWN)
 
-        val candidates = once(Taste.votes(seeds.map { it.id }, around).filterNot { it in known }).take(UNHEARD_POOL)
+        val named = once(Taste.votes(seeds.map { it.id }, around).filterNot { it in known || habits.turnedDown(it, 0L) })
+        val ranked = reading?.reorder(named) ?: named
+        val raised = reading?.raised(named, ranked).orEmpty()
+        val candidates = ranked.take(UNHEARD_POOL)
         val shown = served.flatMap { set -> listOf(MixRotation.Served("", UNHEARD, set.day, set.unheard)) } +
             listOfNotNull(soFar?.let { MixRotation.Served("", UNHEARD, today, it.unheard.take(ROWS)) })
         val unheard = Taste.capped(
@@ -182,7 +204,8 @@ object Suggestions {
             "worked out from ${seeds.size} seeds in ${(System.nanoTime() - started) / 1_000_000} ms: " +
                 "${mixes.size} mixes, ${because.size} because, ${unheard.size} unheard",
         )
-        return Set(server, today, now, mixes, because, unheard)
+        val chosen = unheard.filter { it in raised }.takeIf { it.isNotEmpty() || Reading.voices(server) != 0 }
+        return Set(server, today, now, mixes, because, unheard, chosen)
     }
 
     /** The tracks the listener has played or starred, as [Taste] reads them. */
@@ -203,6 +226,19 @@ object Suggestions {
         .sortedByDescending { it.value }
         .mapNotNull { SubsonicLibraryCache.artistById(it.key)?.name }
         .take(BILLED)
+
+    /** What AudioMuse last named around [id], closest first. Empty when it was never asked. */
+    fun around(id: String): List<String> = near[id]?.ids.orEmpty()
+
+    /** Every track AudioMuse has named around another. */
+    fun namedAround(): kotlin.collections.Set<String> = near.values.flatMapTo(HashSet()) { it.ids }
+
+    /** The same, those that more of the listener's music leads to first. */
+    fun named(): List<String> = near.let { all -> Taste.votes(all.keys.toList(), all.mapValues { it.value.ids }) }
+
+    /** Has AudioMuse's neighbours of [ids] on hand for [around]. */
+    suspend fun learnAround(muse: AudioMuseClient, ids: List<String>, today: Long = LocalDate.now().toEpochDay()) =
+        building.withLock { neighbours(muse, ids, today) }
 
     /** Asks AudioMuse around each of [ids] it hasn't been asked around lately. */
     private suspend fun neighbours(muse: AudioMuseClient, ids: List<String>, today: Long) {
@@ -269,6 +305,7 @@ object Suggestions {
     private const val BECAUSE_ASKED = 3
     private const val BECAUSE_SHOWN = 2
     private const val BECAUSE_PER_ARTIST = 2
+    private const val BECAUSE_SAY = 0.5
     private const val UNHEARD_POOL = 300
     private const val UNHEARD_PER_ARTIST = 2
     private const val SHORTEST_SEC = 75

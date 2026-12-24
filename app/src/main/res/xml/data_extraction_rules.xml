@@ -28,6 +28,8 @@
         <!-- Other devices' listening and what this one last uploaded: Drive sync's, and re-fetched from Drive. -->
         <exclude domain="file" path="listening-peers/" />
         <exclude domain="file" path="listening-synced/" />
+        <!-- What the suggestions learn from (ListenLog) stays on the device; a phone moving to another takes it along. -->
+        <exclude domain="file" path="listen-log/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="spacemusic_auth.xml" />

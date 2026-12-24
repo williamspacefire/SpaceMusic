@@ -141,6 +141,14 @@ fun MediaController.toggleAutoplay() {
     )
 }
 
+/** Switches the AI's say in AutoPlay's tracks, and has the service pick those still waiting again. */
+fun MediaController.toggleQueueAi() {
+    sendCustomCommand(
+        SessionCommand(ACTION_TOGGLE_QUEUE_AI, Bundle.EMPTY),
+        Bundle.EMPTY,
+    )
+}
+
 /**
  * Routes Shuffle through the playback service so changing its state and
  * reordering the service-owned queue happen as one operation.
@@ -503,6 +511,7 @@ fun MediaItem.toSong() = Song(
     albumName = mediaMetadata.albumTitle?.toString(),
     isExplicit = mediaMetadata.extras?.takeIf { it.containsKey(EXTRA_EXPLICIT) }
         ?.getBoolean(EXTRA_EXPLICIT),
+    byAi = mediaMetadata.extras?.getBoolean(EXTRA_BY_AI) == true,
     isVideo = mediaMetadata.extras?.getBoolean(EXTRA_IS_VIDEO) == true,
     isVideoOrigin = mediaMetadata.extras?.getBoolean(EXTRA_VIDEO_ORIGIN) == true ||
         mediaMetadata.extras?.getBoolean(EXTRA_IS_VIDEO) == true,
@@ -615,6 +624,7 @@ internal const val EXTRA_LOCAL_PATH = "spacemusic.localPath"
  */
 private const val EXTRA_DURATION = "spacemusic.durationText"
 private const val EXTRA_EXPLICIT = "spacemusic.explicit"
+private const val EXTRA_BY_AI = "spacemusic.byAi"
 
 /**
  * @see Song.sourceQuality — carried so an addon row rebuilt from the queue
@@ -797,7 +807,7 @@ fun Song.toMediaItem(): MediaItem {
                 if (queueTier != QueueTier.CONTEXT || queueEntryId != null || fromAutoplay ||
                     offlineUri != null || durationText != null ||
                     artistId != null || albumId != null || setVideoId != null ||
-                    isExplicit != null || isVideo || isVideoOrigin || radioName != null ||
+                    isExplicit != null || byAi || isVideo || isVideoOrigin || radioName != null ||
                     sourceQuality != null ||
                     playbackSource != null || playbackSourceType != null || playbackSourceId != null
                 ) {
@@ -817,6 +827,7 @@ fun Song.toMediaItem(): MediaItem {
                             EXTRA_ALBUM_ID to albumId,
                             EXTRA_SET_VIDEO_ID to setVideoId,
                             EXTRA_EXPLICIT to isExplicit,
+                            EXTRA_BY_AI to byAi,
                             EXTRA_IS_VIDEO to isVideo,
                             EXTRA_VIDEO_ORIGIN to isVideoOrigin,
                             EXTRA_SOURCE_QUALITY to sourceQuality,

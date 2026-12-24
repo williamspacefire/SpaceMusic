@@ -42,11 +42,11 @@ object Taste {
         return lately * (1.0 + FAMILIAR * habit) + OLD_HABIT * habit + if (heard.starred) STARRED else 0.0
     }
 
-    /** The artists the listener is into now, most first. */
-    fun artists(heard: List<Heard>, now: Long): List<String> = heard
+    /** The artists the listener is into now, most first. [lean] is how much more the moment asks for a track. */
+    fun artists(heard: List<Heard>, now: Long, lean: (Heard) -> Double = { 1.0 }): List<String> = heard
         .filter { it.artistId != null }
         .groupBy { it.artistId!! }
-        .mapValues { (_, tracks) -> tracks.sumOf { weight(it, now) } }
+        .mapValues { (_, tracks) -> tracks.sumOf { weight(it, now) * lean(it) } }
         .entries
         .sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key })
         .map { it.key }
@@ -65,10 +65,18 @@ object Taste {
      * [count] tracks to stand for the listener, no more than [perArtist] from
      * any one artist: the heavier ones the likelier, and different ones on
      * another [random], so the suggestions don't all lead from the same few.
+     * [lean] is what else is known of how a track is liked.
      */
-    fun seeds(heard: List<Heard>, now: Long, random: Random, count: Int, perArtist: Int = 2): List<Heard> {
+    fun seeds(
+        heard: List<Heard>,
+        now: Long,
+        random: Random,
+        count: Int,
+        perArtist: Int = 2,
+        lean: (Heard) -> Double = { 1.0 },
+    ): List<Heard> {
         val drawn = heard
-            .map { it to weight(it, now) }
+            .map { it to weight(it, now) * lean(it) }
             .filter { it.second > 0.0 }
             .map { (track, weight) -> track to -ln(1.0 - random.nextDouble()) / (weight * weight) }
             .sortedBy { it.second }

@@ -414,6 +414,7 @@ private fun GlassNowPlaying(
                 val secondary = contentColor.copy(alpha = 0.7f)
                 ExplicitSongTitle(
                     song = song,
+                    marked = false,
                     style = titleStyle,
                     color = contentColor,
                     badgeColor = secondary,

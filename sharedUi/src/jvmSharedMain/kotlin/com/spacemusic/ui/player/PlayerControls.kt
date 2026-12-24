@@ -118,6 +118,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -775,7 +776,7 @@ internal fun VolumeRow(
 /**
  * Lyrics, the capsule, and the queue — the row both layouts end on.
  *
- * The capsule swaps: output and party normally, the three playback modes while
+ * The capsule swaps: output and party normally, the playback modes while
  * the queue is up, since that is when they are what you are about to reach for.
  * It stays centred between the two glyphs either way.
  */
@@ -786,11 +787,14 @@ internal fun PlayerActionRow(
     shuffleEnabled: Boolean,
     repeatMode: Int,
     autoplayEnabled: Boolean,
+    /** Null leaves its segment out — see [NowPlayingScreen]. */
+    queueAi: Boolean?,
     onToggleLyrics: () -> Unit,
     onToggleQueue: () -> Unit,
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleAutoplay: () -> Unit,
+    onToggleQueueAi: () -> Unit,
     onOpenOutput: () -> Unit,
     onListenTogether: () -> Unit,
     /** Opens [ListenTogetherMembersSheet] rather than settings directly. */
@@ -806,9 +810,22 @@ internal fun PlayerActionRow(
         // hold still as they swap. A lone output glyph is spaced as though the
         // two-up capsule held it — closer in, without crowding — and they part
         // again as the queue opens to make room.
-        val edgeInset = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(3)) / 4).coerceAtLeast(0.dp)
+        val threeUpInset = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(3)) / 4).coerceAtLeast(0.dp)
         val compactInset = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(2)) / 4).coerceAtLeast(0.dp)
+        // A fourth segment is more than most phones have room for at full
+        // width, so the four narrow to fit, and the glyphs stand further out
+        // while they are up.
+        val modes = if (queueAi == null) 3 else 4
+        val modeWidth = ((maxWidth - BOTTOM_ACTION_SIZE * 2 - FOUR_UP_GAP * 4 - 1.dp * (modes - 1)) / modes)
+            .coerceIn(BOTTOM_ACTION_SIZE * 0.75f, PILL_SEGMENT_WIDTH)
+            .takeIf { modes == 4 } ?: PILL_SEGMENT_WIDTH
+        val edgeInset = if (modes == 4) {
+            ((maxWidth - BOTTOM_ACTION_SIZE * 2 - pillWidth(4, modeWidth)) / 4).coerceIn(0.dp, threeUpInset)
+        } else {
+            threeUpInset
+        }
         val closeIn = compactInset - edgeInset
+        val restIn = threeUpInset - edgeInset
         // Held as State and read only in the glyphs' placement, so the slide
         // re-places two glyphs a frame rather than recomposing and remeasuring
         // the row — the capsule's own animation included — on every one.
@@ -818,6 +835,16 @@ internal fun PlayerActionRow(
             animationSpec = tween(220),
             label = "actionRowCompact",
         )
+        val openness = animateFloatAsState(
+            targetValue = if (queueOpen) 1f else 0f,
+            animationSpec = tween(220),
+            label = "actionRowOpen",
+        )
+        // How far in from the edges the two glyphs stand.
+        fun Density.inward(): Int {
+            val closed = restIn.toPx() + (closeIn - restIn).toPx() * compactness.value
+            return (closed * (1f - openness.value)).roundToInt()
+        }
         Box(
             modifier = Modifier.fillMaxWidth().padding(horizontal = edgeInset),
             contentAlignment = Alignment.Center,
@@ -825,7 +852,7 @@ internal fun PlayerActionRow(
             Box(
                 Modifier
                     .align(Alignment.CenterStart)
-                    .offset { IntOffset((closeIn.toPx() * compactness.value).roundToInt(), 0) },
+                    .offset { IntOffset(inward(), 0) },
             ) {
                 BottomGlyph(
                     icon = SpaceMusicIcons.LyricsQuote,
@@ -861,6 +888,7 @@ internal fun PlayerActionRow(
                             highlighted = shuffleEnabled,
                             haptic = if (shuffleEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
                             tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
+                            width = modeWidth,
                         )
                         PillDivider()
                         PillSegment(
@@ -882,6 +910,7 @@ internal fun PlayerActionRow(
                                 RepeatModes.ONE -> Haptic.ToggleOff
                                 else -> Haptic.Select
                             },
+                            width = modeWidth,
                         )
                         PillDivider()
                         PillSegment(
@@ -893,7 +922,23 @@ internal fun PlayerActionRow(
                             highlighted = autoplayEnabled,
                             haptic = if (autoplayEnabled) Haptic.ToggleOff else Haptic.ToggleOn,
                             tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
+                            width = modeWidth,
                         )
+                        if (queueAi != null) {
+                            PillDivider()
+                            PillSegment(
+                                icon = SpaceMusicIcons.Sparkle,
+                                contentDescription = stringResource(
+                                    if (queueAi) Res.string.queue_ai_on else Res.string.queue_ai_off,
+                                ),
+                                onClick = onToggleQueueAi,
+                                highlighted = queueAi,
+                                haptic = if (queueAi) Haptic.ToggleOff else Haptic.ToggleOn,
+                                // The same work behind it as AutoPlay's.
+                                tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
+                                width = modeWidth,
+                            )
+                        }
                     }
                 } else {
                     OutputPartyPill(
@@ -906,7 +951,7 @@ internal fun PlayerActionRow(
             Box(
                 Modifier
                     .align(Alignment.CenterEnd)
-                    .offset { IntOffset(-(closeIn.toPx() * compactness.value).roundToInt(), 0) },
+                    .offset { IntOffset(-inward(), 0) },
             ) {
                 BottomGlyph(
                     icon = SpaceMusicIcons.Queue,
@@ -1327,8 +1372,11 @@ private val PILL_OUTPUT_BUDS_SIZE = 29.dp
 private val PILL_ICON_SIZE = 24.dp
 
 /** How wide a capsule of [segments] comes out, dividers included. */
-private fun pillWidth(segments: Int): Dp =
-    PILL_SEGMENT_WIDTH * segments + 1.dp * (segments - 1)
+private fun pillWidth(segments: Int, segment: Dp = PILL_SEGMENT_WIDTH): Dp =
+    segment * segments + 1.dp * (segments - 1)
+
+/** The least room either side of the lyrics and queue glyphs with four segments up. */
+private val FOUR_UP_GAP = 5.dp
 
 /**
  * A row of controls joined into one capsule.

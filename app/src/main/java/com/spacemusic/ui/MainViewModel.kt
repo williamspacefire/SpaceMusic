@@ -7,6 +7,7 @@ import com.spacemusic.R
 import com.spacemusic.data.LocalMediaRepository
 import com.spacemusic.data.AppUpdateChecker
 import com.spacemusic.data.LikeState
+import com.spacemusic.data.subsonic.Moment
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRecents
 import com.spacemusic.data.subsonic.SubsonicRepository
@@ -26,6 +27,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import com.spacemusic.data.model.TopPick
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
+import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
 import com.spacemusic.data.model.SPOTIFY_MISSING_PREFIX
 import com.spacemusic.data.model.SPOTIFY_PENDING_PREFIX
@@ -125,6 +127,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val homeFreshness = HomeFreshness(
         today = { LocalDate.now().toEpochDay() },
         now = System::currentTimeMillis,
+        // The language too: the playlists' names are written when the page is made.
+        moment = { Moment.at(System.currentTimeMillis(), ZoneId.systemDefault()) to java.util.Locale.getDefault() },
     )
 
     /**
@@ -1723,6 +1727,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 redrawRecents()
                 takeInServerPlays()
             }
+            HomeFreshness.Step.STORED_PAGE -> {
+                val generation = homeLoadGeneration.get()
+                viewModelScope.launch {
+                    val stored = SubsonicRepository.homeFromCache(picksRotation) ?: return@launch
+                    if (!isCurrentHomeLoad(generation)) return@launch
+                    _home.value = UiState.Success(stored.shelves.laidOut())
+                    homeFreshness.drawn()
+                }
+            }
             HomeFreshness.Step.PAGE -> {
                 // Another day's picks, not only another day's mixes.
                 if (homeFreshness.day != LocalDate.now().toEpochDay()) picksRotation++
@@ -1945,6 +1958,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                     subtitle = song.artist,
                                     thumbnailUrl = song.thumbnailUrl,
                                     videoId = song.videoId,
+                                    byAi = song.byAi,
                                     browseId = null,
                                 )
                             },
@@ -2011,6 +2025,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _home.value !is UiState.Success
             ) {
                 _home.value = UiState.Success(cachedFeed.shelves.laidOut())
+                homeFreshness.drawn()
             }
             prepareMoods()
             SubsonicRepository.home(seed)

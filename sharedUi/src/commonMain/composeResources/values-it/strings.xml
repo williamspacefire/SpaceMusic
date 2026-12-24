@@ -173,6 +173,8 @@
     <string name="shelf_made_for_you">Creato per te</string>
     <string name="shelf_more_from">Altro di</string>
     <string name="shelf_because_you_played">Perché hai ascoltato</string>
+    <string name="shelf_for_right_now">Per adesso</string>
+    <string name="shelf_from_your_listening">Dai tuoi ascolti</string>
     <string name="shelf_new_to_you">Nuovo per te</string>
     <string name="shelf_stations_for_you">Stazioni per te</string>
     <string name="shelf_your_artists">I tuoi artisti</string>
@@ -213,4 +215,7 @@
     <string name="queue_add_all_to_playlist">Aggiungi tutto alla playlist</string>
     <string name="mixes_yours">I tuoi mix</string>
     <string name="mixes_none">Ancora nessun mix. Continua ad ascoltare e YouTube Music ne creerà alcuni per te.</string>
+    <string name="picked_with_ai">Scelto con l’aiuto dell’IA</string>
+    <string name="queue_ai_off">Suggerimenti dell’IA nella coda disattivati</string>
+    <string name="queue_ai_on">Suggerimenti dell’IA nella coda attivi</string>
 </resources>

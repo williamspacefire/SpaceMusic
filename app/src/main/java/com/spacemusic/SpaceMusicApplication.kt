@@ -121,13 +121,16 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         // share one keystore master key and a first launch must not have two
         // threads racing to create it. Joined before onCreate returns, so
         // nothing that runs after startup can see any of them half open.
+        com.spacemusic.data.subsonic.SubsonicRepository.nameOfAuto = { com.spacemusic.ui.autoPlaylistName(this, it) }
         val backgroundInit = thread(name = "startup-init") {
             SourceRegistry.init(this, authStore)
             SubsonicRecents.init(this)
             com.spacemusic.data.subsonic.ServerPlays.init(this)
             com.spacemusic.data.subsonic.Suggestions.init(this)
+            com.spacemusic.data.subsonic.AutoPlaylists.init(this)
             SubsonicScrobbler.init(this)
             com.spacemusic.data.scrobbling.PlayLedger.init(this)
+            com.spacemusic.data.stats.ListenLog.init(this)
             ScrobbleHistoryImporter.init(this)
             SubsonicLibraryCache.init(this)
             com.spacemusic.data.subsonic.SubsonicCovers.init(this)
@@ -162,6 +165,8 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         // After AppSettings: fetches Automix's models as soon as Automix is on,
         // rather than waiting for the first song it would mix.
         com.spacemusic.playback.smart.AutomixModels.install(this)
+        com.spacemusic.data.ai.SongReader.install(this)
+        com.spacemusic.data.ai.CloudTaste.init(this)
         // Restores the addon token, so the first search after a process restart
         // doesn't have to attest the device again.
         com.spacemusic.data.sources.addon.AddonAuth.init(this)

@@ -33,6 +33,14 @@ class CredentialBackupPolicyTest {
     }
 
     @Test
+    fun `what was learnt of the listener stays out of the cloud`() {
+        assertTrue(rules("backup_rules.xml").contains("listen-log/"))
+        val (cloud, transfer) = rules("data_extraction_rules.xml").split("</cloud-backup>")
+        assertTrue(cloud.contains("listen-log/"))
+        assertFalse("a new phone takes it along", transfer.contains("listen-log/"))
+    }
+
+    @Test
     fun `settings stay in backup now that their credentials live in AuthStore`() {
         // AppSettings moves every credential into the encrypted AuthStore
         // (moveSecretsOutOfSettings), so the settings file itself is safe to

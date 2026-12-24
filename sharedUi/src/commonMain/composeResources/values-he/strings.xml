@@ -173,6 +173,8 @@
     <string name="shelf_made_for_you">נוצר עבורך</string>
     <string name="shelf_more_from">עוד מאת</string>
     <string name="shelf_because_you_played">כי האזנת ל</string>
+    <string name="shelf_for_right_now">לרגע הזה</string>
+    <string name="shelf_from_your_listening">מתוך ההאזנות שלך</string>
     <string name="shelf_new_to_you">חדש עבורך</string>
     <string name="shelf_stations_for_you">תחנות עבורך</string>
     <string name="shelf_your_artists">האומנים שלך</string>
@@ -213,4 +215,7 @@
     <string name="add_to_queue">הוסף לתור</string>
     <string name="mixes_yours">המיקסים שלך</string>
     <string name="mixes_none">עדיין אין מיקסים. המשיכו להאזין ו-YouTube Music ייצור עבורכם מיקסים.</string>
+    <string name="picked_with_ai">נבחר בעזרת AI</string>
+    <string name="queue_ai_off">הצעות AI בתור כבויות</string>
+    <string name="queue_ai_on">הצעות AI בתור מופעלות</string>
 </resources>

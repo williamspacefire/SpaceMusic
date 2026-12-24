@@ -173,6 +173,8 @@
     <string name="shelf_made_for_you">為你打造</string>
     <string name="shelf_more_from">更多作品</string>
     <string name="shelf_because_you_played">因為你聽過</string>
+    <string name="shelf_for_right_now">此刻適合</string>
+    <string name="shelf_from_your_listening">來自你的收聽</string>
     <string name="shelf_new_to_you">你沒聽過的歌</string>
     <string name="shelf_stations_for_you">為你推薦的電台</string>
     <string name="shelf_your_artists">你的藝人</string>
@@ -213,4 +215,7 @@
     <string name="queue_add_all_to_playlist">全部新增到播放列表</string>
     <string name="mixes_yours">你的混音</string>
     <string name="mixes_none">暫無混音。繼續收聽，YouTube Music 會為你生成混音。</string>
+    <string name="picked_with_ai">由 AI 協助挑選</string>
+    <string name="queue_ai_off">佇列中的 AI 推薦已關閉</string>
+    <string name="queue_ai_on">佇列中的 AI 推薦已開啟</string>
 </resources>

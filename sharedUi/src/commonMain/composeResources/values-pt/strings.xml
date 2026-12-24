@@ -173,6 +173,8 @@
     <string name="shelf_made_for_you">Feito para você</string>
     <string name="shelf_more_from">Mais de</string>
     <string name="shelf_because_you_played">Porque você ouviu</string>
+    <string name="shelf_for_right_now">Para agora</string>
+    <string name="shelf_from_your_listening">Do que você ouve</string>
     <string name="shelf_new_to_you">Novidades para você</string>
     <string name="shelf_stations_for_you">Estações para você</string>
     <string name="shelf_your_artists">Seus artistas</string>
@@ -218,4 +220,7 @@
     <string name="smart_playlist">Playlist inteligente</string>
     <string name="new_smart_playlist">Nova playlist inteligente</string>
     <string name="smart_playlist_tagline">Escolhe as músicas por regras</string>
+    <string name="picked_with_ai">Escolhida com a ajuda da IA</string>
+    <string name="queue_ai_off">Sugestões da IA na fila desativadas</string>
+    <string name="queue_ai_on">Sugestões da IA na fila ativadas</string>
 </resources>

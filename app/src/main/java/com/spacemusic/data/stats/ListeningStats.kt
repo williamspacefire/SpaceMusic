@@ -201,6 +201,22 @@ object ListeningStats {
         read(month.toString())
     }
 
+    /** How often each track was played from [from] to [to], both days counted, on this device and the listener's others. */
+    suspend fun playsBetween(from: LocalDate, to: LocalDate): Map<String, Int> = withContext(Dispatchers.IO) {
+        if (!ready) return@withContext emptyMap()
+        flushAndAwait()
+        val counts = HashMap<String, Int>()
+        var month = YearMonth.from(from)
+        while (month <= YearMonth.from(to)) {
+            for (track in bucketsOf(month).flatMap { it.tracks }) for ((day, stats) in track.days) {
+                val date = runCatching { LocalDate.parse(day) }.getOrNull() ?: continue
+                if (stats.plays > 0 && date in from..to) counts.merge(track.id, stats.plays, Int::plus)
+            }
+            month = month.plusMonths(1)
+        }
+        counts
+    }
+
     /** Adds one listen to [bucket]. The caller holds whatever guards it. */
     private fun fill(bucket: OpenBucket, song: Song, playedMs: Long, countsAsPlay: Boolean, atMillis: Long) {
         val at = Instant.ofEpochMilli(atMillis).atZone(ZoneId.systemDefault())

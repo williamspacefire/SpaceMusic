@@ -28,8 +28,11 @@ import java.time.format.DateTimeFormatter
  *
  * ## What is in it
  *
- * Every preference except credentials (see [AppSettings.exportPrefs]), and every
- * month of listening. Not the audio cache, the downloads or the artwork: those
+ * Every preference except credentials (see [AppSettings.exportPrefs]), every
+ * month of listening, and what the suggestions have learnt from ([ListenLog]) —
+ * that last one in the file the listener saves themselves and not in the copy
+ * for Drive, since it is to stay on the device unless they take it elsewhere.
+ * Not the audio cache, the downloads or the artwork: those
  * are megabytes that re-fetch themselves, and a backup that is mostly cache is
  * one nobody keeps.
  *
@@ -71,7 +74,7 @@ object Backup {
     suspend fun exportTo(context: Context, target: Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             context.contentResolver.openOutputStream(target, "wt")
-                ?.use { writeTo(it, pretty = true) }
+                ?.use { writeTo(it, pretty = true, learnt = true) }
                 ?: error("Couldn't open that file for writing")
         }
     }
@@ -87,7 +90,7 @@ object Backup {
      * copy is compressed and never read by a person, so it goes without.
      */
     @OptIn(ExperimentalSerializationApi::class)
-    suspend fun writeTo(out: OutputStream, pretty: Boolean): Int = withContext(Dispatchers.IO) {
+    suspend fun writeTo(out: OutputStream, pretty: Boolean, learnt: Boolean = false): Int = withContext(Dispatchers.IO) {
         val buckets = ListeningStats.exportAll()
         val file = BackupFile(
             versionName = BuildConfig.VERSION_NAME,
@@ -96,6 +99,7 @@ object Backup {
                 PrefValue.of(value)?.let { key to it }
             }.toMap(),
             listening = buckets,
+            learnt = if (learnt) ListenLog.rows() else null,
         )
         (if (pretty) json else compactJson).encodeToStream(BackupFile.serializer(), file, out)
         out.flush()
@@ -139,6 +143,8 @@ object Backup {
         }
 
         ListeningStats.importAll(file.listening)
+        // A file from before there was any says nothing about what is here.
+        file.learnt?.let(ListenLog::replaceAll)
         AppSettings.importPrefs(file.settings.mapValues { it.value.decoded() })
         // Shares AppSettings' preference file, so it has already been
         // overwritten by the line above — it just doesn't know yet.
@@ -180,6 +186,7 @@ object Backup {
         val exportedAt: String = "",
         val settings: Map<String, PrefValue> = emptyMap(),
         val listening: List<StoredBucket> = emptyList(),
+        val learnt: List<ListenLog.Row>? = null,
     )
 
     /** One preference, with the type it has to be restored as. */

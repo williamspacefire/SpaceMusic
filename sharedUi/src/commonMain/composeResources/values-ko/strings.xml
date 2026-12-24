@@ -180,6 +180,8 @@
     <string name="shelf_made_for_you">회원님을 위한 음악</string>
     <string name="shelf_more_from">더 보기</string>
     <string name="shelf_because_you_played">재생한 곡 기반 추천</string>
+    <string name="shelf_for_right_now">지금 이 순간</string>
+    <string name="shelf_from_your_listening">내가 들은 음악에서</string>
     <string name="shelf_new_to_you">새로운 음악</string>
     <string name="shelf_stations_for_you">회원님을 위한 스테이션</string>
     <string name="shelf_your_artists">내 아티스트</string>
@@ -287,4 +289,7 @@
     <string name="queue_download">다운로드</string>
     <string name="queue_selection_remove">제거</string>
     <string name="queue_add_all_to_playlist">모두 재생목록에 추가</string>
+    <string name="picked_with_ai">AI의 도움으로 선곡</string>
+    <string name="queue_ai_off">대기열 AI 추천 끔</string>
+    <string name="queue_ai_on">대기열 AI 추천 켬</string>
 </resources>

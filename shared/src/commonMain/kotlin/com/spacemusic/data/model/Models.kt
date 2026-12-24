@@ -151,6 +151,8 @@ data class Song(
      * non-history rows (e.g. search results, library).
      */
     val feedbackToken: String? = null,
+    /** The listener's own AI had a hand in this row being on its list, which marks it. */
+    val byAi: Boolean = false,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY
@@ -490,6 +492,8 @@ data class ShelfItem(
      * track to it. Set by whoever builds the card; see `SmartPlaylists`.
      */
     val isSmart: Boolean = false,
+    /** See [Song.byAi]. */
+    val byAi: Boolean = false,
 )
 
 /**
@@ -557,12 +561,16 @@ data class AccountChannel(
 enum class ShelfKind {
     OTHER,
     RECENTS,
+    /** What is played at this hour of this day of the week, under the moment's name. */
+    MOMENT,
     /** One artist's albums, under the artist's name and picture. */
     MORE_FROM,
     /** What sounds like one track played lately, under that track's name. */
     BECAUSE_YOU_PLAYED,
     MADE_FOR_YOU,
     QUICK_PICKS,
+    /** The week's, the weekend's, the month's: playlists the listening makes by itself. */
+    AUTO_PLAYLISTS,
     NEW_TO_YOU,
     /** An artist and the ones who sound like them; each card is titled with the artist's name. */
     STATIONS,

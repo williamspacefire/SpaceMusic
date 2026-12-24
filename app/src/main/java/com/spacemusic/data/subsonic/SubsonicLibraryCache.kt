@@ -629,7 +629,13 @@ object SubsonicLibraryCache {
      * locally with no network at all.
      */
     @Serializable
-    data class MixAnswer(val spec: String, val day: Long, val songs: List<SubsonicSong> = emptyList())
+    data class MixAnswer(
+        val spec: String,
+        val day: Long,
+        val songs: List<SubsonicSong> = emptyList(),
+        /** The ids of those of [songs] an AI brought forward. */
+        val chosen: List<String> = emptyList(),
+    )
 
     suspend fun storeMixAnswer(answer: MixAnswer) = withContext(Dispatchers.IO) {
         lock.withLock {
@@ -727,6 +733,9 @@ object SubsonicLibraryCache {
 
     private val songsVersion = AtomicInteger()
     @Volatile private var songIndex: SongIndex? = null
+
+    /** Another number whenever the songs held have changed. */
+    val songsRevision: Int get() = songsVersion.get()
 
     private fun songsMoved() { songsVersion.incrementAndGet() }
 

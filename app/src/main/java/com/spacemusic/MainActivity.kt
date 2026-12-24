@@ -161,6 +161,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import com.spacemusic.data.model.durationMillis
 import com.spacemusic.data.scrobbling.LastFM
+import com.spacemusic.data.settings.LastPlayerScreen
+import com.spacemusic.data.stats.ListeningRecorder
+import com.spacemusic.data.stats.ListenLog
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.BitPerfectMode
 import com.spacemusic.ui.AddonBlockedAlert
@@ -233,6 +236,7 @@ import com.spacemusic.playback.contextEntryKey
 import com.spacemusic.playback.toMediaItem
 import com.spacemusic.playback.toSong
 import com.spacemusic.playback.toggleAutoplay
+import com.spacemusic.playback.toggleQueueAi
 import com.spacemusic.playback.toggleShuffle
 import com.spacemusic.download.DownloadSession
 import com.spacemusic.download.DownloadStore
@@ -791,6 +795,9 @@ private fun SpaceMusicApp(
         browseActions = target
     }
     val autoplay by AppSettings.autoplay.collectAsStateWithLifecycle()
+    val queueAi by AppSettings.queueAi.collectAsStateWithLifecycle()
+    val songReader by com.spacemusic.data.ai.SongReader.state.collectAsStateWithLifecycle()
+    val cloudAccount by AppSettings.cloudAccount.collectAsStateWithLifecycle()
     val partyState by ListenTogether.state.collectAsStateWithLifecycle()
     // The same answer the playback service acts on, rather than a second one
     // derived here — see [autoplayEnabledFor]. Drawing the local preference in
@@ -1393,6 +1400,8 @@ private fun SpaceMusicApp(
         if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
+        // The first of a list is as likely the list being played as a choice.
+        if (index > 0) ListenLog.onSign(songs[index], ListenLog.Sign.CHOSEN)
         playRequestGeneration++
         activeRadioSeed = null
         scope.launch {
@@ -1652,6 +1661,7 @@ private fun SpaceMusicApp(
         }
     }
     val addToQueue: (Song) -> Unit = { song ->
+        ListenLog.onSign(song, ListenLog.Sign.QUEUED)
         scope.launch {
             if (refusedByHost()) return@launch
             // The end of what the user queued, not the end of the queue: a song
@@ -1684,6 +1694,7 @@ private fun SpaceMusicApp(
         }
     }
     val playNext: (Song) -> Unit = { song ->
+        ListenLog.onSign(song, ListenLog.Sign.QUEUED)
         scope.launch {
             if (refusedByHost()) return@launch
             controller?.let {
@@ -2296,6 +2307,16 @@ private fun SpaceMusicApp(
     // is actually up — when the sheet is raised, so playing an album from the
     // mini player still costs nothing.
     val playerShowing = showNowPlaying
+    // For the suggestions: what is looked at while it plays, and what is read.
+    val lastPlayerScreen by AppSettings.lastPlayerScreen.collectAsStateWithLifecycle()
+    LifecycleStartEffect(playerShowing, lastPlayerScreen, lyrics.isNullOrEmpty()) {
+        ListeningRecorder.playerOnScreen = playerShowing
+        ListeningRecorder.lyricsOnScreen = playerShowing && lastPlayerScreen == LastPlayerScreen.LYRICS && !lyrics.isNullOrEmpty()
+        onStopOrDispose {
+            ListeningRecorder.playerOnScreen = false
+            ListeningRecorder.lyricsOnScreen = false
+        }
+    }
     var links by remember { mutableStateOf<Song?>(null) }
     LaunchedEffect(player.song?.videoId, playerShowing) {
         links = null
@@ -2423,6 +2444,10 @@ private fun SpaceMusicApp(
             repeatMode = player.repeatMode,
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
+            // No button for an AI that isn't there, unless it was left off.
+            queueAi = queueAi.takeIf {
+                !it || songReader is com.spacemusic.data.ai.SongReader.State.Ready || cloudAccount?.ready == true
+            },
             // The star is the server's own for a library track and the
             // device's own for a file; an addon result has no record to
             // carry one.
@@ -2455,6 +2480,7 @@ private fun SpaceMusicApp(
                 // this path and the notification use exactly one loader.
                 controller?.toggleAutoplay()
             },
+            onToggleQueueAi = { controller?.toggleQueueAi() },
             onJumpTo = { index ->
                 controller?.let { c ->
                     // The session applies the jump plan to its own player (see
@@ -2479,6 +2505,7 @@ private fun SpaceMusicApp(
             },
             onRemoveFromQueue = { index ->
                 val queueSong = player.queue.getOrNull(index)
+                queueSong?.let { ListenLog.onSign(it, ListenLog.Sign.REMOVED) }
                 val c = controller
                 if (c != null && queueSong != null) scope.launch { c.removeQueueItemWithUndo(index, queueSong) }
             },
@@ -2530,6 +2557,7 @@ private fun SpaceMusicApp(
             // Pushed over whatever page is under the player, so back from it
             // returns there.
             onOpenAlbum = { id ->
+                ListenLog.onSign(song, ListenLog.Sign.EXPLORED)
                 dismissPlayer()
                 viewModel.openDetail(
                     id,
@@ -2549,6 +2577,7 @@ private fun SpaceMusicApp(
             // No artwork: this track's cover isn't the artist's
             // picture, and the page fills its own in once loaded.
             onOpenArtist = { id, name ->
+                ListenLog.onSign(song, ListenLog.Sign.EXPLORED)
                 dismissPlayer()
                 if (id != null) {
                     viewModel.openDetail(
@@ -4232,7 +4261,8 @@ private fun SpaceMusicApp(
                     albumName = heldSong.albumName ?: extra.albumName,
                 )
             } ?: heldSong
-            val share: () -> Unit = {
+            val signedShare: () -> Unit = {
+                ListenLog.onSign(song, ListenLog.Sign.SHARED)
                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_TEXT, "https://music.youtube.com/watch?v=${song.videoId}")
@@ -4271,7 +4301,11 @@ private fun SpaceMusicApp(
                 likeStatus = likeStatusOf(song),
                 onPlayNext = { playNext(song); songActions = null },
                 onAddToQueue = { addToQueue(song); songActions = null },
-                onStartRadio = { startRadio(song); songActions = null },
+                onStartRadio = {
+                    ListenLog.onSign(song, ListenLog.Sign.QUEUED)
+                    startRadio(song)
+                    songActions = null
+                },
                 // The AI creator opens on this track as the Song Path's start —
                 // offered only while AudioMuse is connected and only for one of
                 // the server's own tracks, the only kind AudioMuse can seed from.
@@ -4294,6 +4328,7 @@ private fun SpaceMusicApp(
                     if (!fromPlayer && detail?.browseId == CACHE_FOLDER_BROWSE_ID) {
                         downloadFromCache(listOf(song))
                     } else {
+                        ListenLog.onSign(song, ListenLog.Sign.DOWNLOADED)
                         downloadSong(song)
                     }
                 },
@@ -4361,6 +4396,7 @@ private fun SpaceMusicApp(
                     null
                 },
                 onOpenAlbum = { id ->
+                    ListenLog.onSign(song, ListenLog.Sign.EXPLORED)
                     openPage(
                         id,
                         song.albumName ?: song.title,
@@ -4369,6 +4405,7 @@ private fun SpaceMusicApp(
                     )
                 },
                 onOpenArtist = { id ->
+                    ListenLog.onSign(song, ListenLog.Sign.EXPLORED)
                     openPage(id, song.artist, context.getString(R.string.artist), BrowseType.ARTIST)
                 },
                 // The player backfills its own track; any other row is
@@ -4379,7 +4416,7 @@ private fun SpaceMusicApp(
                 // this row to build a link from — SongActionsMenu already
                 // drops it for a local file via `isOffline`, this catches
                 // the rest.
-                onShare = share.takeIf { song.videoId.isNotBlank() },
+                onShare = signedShare.takeIf { song.videoId.isNotBlank() },
                 onCopyLog = if (fromPlayer && !fromQueue) {
                     {
                         songActions = null
@@ -4748,6 +4785,7 @@ private fun SpaceMusicApp(
                 onDismiss = dismiss,
                 onAdd = { picked ->
                     target?.let { song ->
+                        ListenLog.onSign(song, ListenLog.Sign.PLAYLIST)
                         viewModel.addToPlaylists(picked, song) { added, alreadyThere, failed ->
                             // One line for the whole batch, saying the outcome
                             // that matters most: what went in, else that it was
