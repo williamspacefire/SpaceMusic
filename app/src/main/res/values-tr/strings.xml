@@ -162,6 +162,7 @@
     <string name="song_reader_anytime">Şarj olmadan da oku</string>
     <string name="song_reader_anytime_subtitle">Kitaplığınızı daha erken tanır ama daha fazla pil kullanır</string>
     <string name="song_reader_reading_now">Kitaplığınız tanınıyor: %1$d / %2$d şarkı.</string>
+    <string name="song_reader_hot">Kitaplığınız tanınıyor: %1$d / %2$d şarkı. Telefon soğuyana kadar duraklatıldı.</string>
     <string name="cloud_ai">Bulut yapay zekâsı [BETA]</string>
     <string name="cloud_ai_subtitle">Hesabınız olan bir yapay zekâ hizmeti, henüz dinlemediğiniz müzikleri seçmeye yardım eder</string>
     <string name="cloud_ai_other">Diğer (OpenAI uyumlu)</string>

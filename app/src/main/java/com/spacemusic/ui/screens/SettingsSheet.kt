@@ -372,6 +372,7 @@ fun SettingsScreen(
     var confirmReader by remember { mutableStateOf(false) }
     var confirmDeleteReader by remember { mutableStateOf(false) }
     val songReader by SongReader.state.collectAsStateWithLifecycle()
+    val readerHot by SongReader.hot.collectAsStateWithLifecycle()
     val readAnytime by AppSettings.readAnytime.collectAsStateWithLifecycle()
     val learnFromUse by AppSettings.learnFromUse.collectAsStateWithLifecycle()
     var confirmClearSongCache by remember { mutableStateOf(false) }
@@ -1148,7 +1149,11 @@ fun SettingsScreen(
                                 stringResource(R.string.song_reader_downloading, (reader.fraction * 100).toInt())
                             is SongReader.State.Ready -> if (reader.read < reader.all) {
                                 stringResource(
-                                    if (readAnytime) R.string.song_reader_reading_now else R.string.song_reader_reading,
+                                    when {
+                                        !readAnytime -> R.string.song_reader_reading
+                                        readerHot -> R.string.song_reader_hot
+                                        else -> R.string.song_reader_reading_now
+                                    },
                                     reader.read,
                                     reader.all,
                                 )

@@ -1,5 +1,12 @@
 package com.spacemusic.data.subsonic
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.Dispatchers
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import com.spacemusic.data.ai.SongReader
 import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.scrobbling.HistoryImport
 import com.spacemusic.data.scrobbling.LastFM
@@ -675,6 +682,62 @@ class OfflineLibraryTest {
             assertEquals("the kept one answers", set, Suggestions.current(client, "home", library, listOf("rap-0"), renew = false))
         }
         ServerPlays.open(temporary.newFolder())
+    }
+
+    @Test
+    fun `a reading that is stopped is taken up by the next, however soon that comes`() {
+        albums = listOf(Album("rap", "Rimas", "Tribo", List(100) { "Rima $it" }))
+        sync()
+        val folder = temporary.newFolder("song-reader")
+        java.io.RandomAccessFile(File(folder, "embeddinggemma-2-text-270m.litertlm"), "rw").use { it.setLength(SongReader.BYTES) }
+        val usual = SongReader.opened
+        var read = 0
+        val under = CountDownLatch(1)
+        val letGo = CountDownLatch(1)
+        SongReader.opened = { _, _ ->
+            object : SongReader.Model {
+                override fun read(text: String): FloatArray {
+                    if (++read == 40) {
+                        under.countDown()
+                        letGo.await(10, TimeUnit.SECONDS)
+                    }
+                    return FloatArray(768) { (text.hashCode() + it) % 7 - 3f }
+                }
+
+                override fun close() = Unit
+            }
+        }
+        try {
+            SongReader.openIn(folder)
+            val key = runBlocking { SubsonicRepository.libraryKey()!! }
+            fun known() = SubsonicLibraryCache.cachedSongs().count { SongReader.vectors(key)?.has(it.id) == true }
+            runBlocking {
+                val first = launch(Dispatchers.Default) { SongReader.read(1_000) }
+                assertTrue(under.await(10, TimeUnit.SECONDS))
+                first.cancel()
+                val second = async(Dispatchers.Default) { SongReader.read(1_000) }
+                delay(100)
+                assertTrue("waits for the first to let go", second.isActive)
+                letGo.countDown()
+                assertEquals("nothing left", false, second.await())
+            }
+            assertEquals(100, known())
+
+            // Too hot to go on: there is more, and none of it is read.
+            SongReader.openIn(temporary.newFolder("another").also { another ->
+                java.io.RandomAccessFile(File(another, "embeddinggemma-2-text-270m.litertlm"), "rw").use { it.setLength(SongReader.BYTES) }
+            })
+            SongReader.onHeat(2)
+            assertTrue(runBlocking { SongReader.read(1_000) })
+            assertEquals(0, known())
+            SongReader.onHeat(1)
+            assertEquals(false, runBlocking { SongReader.read(1_000) })
+            assertEquals(100, known())
+        } finally {
+            SongReader.onHeat(0)
+            SongReader.opened = usual
+            SongReader.openIn(temporary.newFolder())
+        }
     }
 
     @Test

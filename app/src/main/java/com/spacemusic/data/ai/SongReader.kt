@@ -3,7 +3,9 @@ package com.spacemusic.data.ai
 import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
+import android.os.PowerManager
 import android.os.Process
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -28,16 +30,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -92,6 +98,33 @@ object SongReader {
     private val reading = Mutex()
     private val held = HashMap<String, SongVectors>()
 
+    /** How warm the system says the phone is, from [PowerManager.THERMAL_STATUS_NONE] up. */
+    private val heat = MutableStateFlow(PowerManager.THERMAL_STATUS_NONE)
+    private val _hot = MutableStateFlow(false)
+
+    /** Whether reading waits for the phone to cool down. The system stops every ordinary job from the same point on. */
+    val hot: StateFlow<Boolean> = _hot.asStateFlow()
+
+    internal fun onHeat(status: Int) {
+        heat.value = status
+        _hot.value = status >= PowerManager.THERMAL_STATUS_MODERATE
+    }
+
+    /** The model, open. */
+    internal interface Model : AutoCloseable {
+        fun read(text: String): FloatArray
+    }
+
+    /** Opens the model at a path, with a directory for what its runtime keeps. Tests put their own here. */
+    internal var opened: (File, File) -> Model = { at, cache ->
+        val engine = EmbeddingEngine(EmbeddingEngineConfig(modelPath = at.path, backend = Backend.CPU(THREADS), cacheDir = cache.path))
+        engine.initialize()
+        object : Model {
+            override fun read(text: String) = engine.computeEmbedding(listOf(InputData.Text(text))).embedding
+            override fun close() = engine.close()
+        }
+    }
+
     fun install(context: Context) {
         app = context.applicationContext
         // It can be downloaded again, and is several times what a backup may hold.
@@ -101,6 +134,17 @@ object SongReader {
             present() -> State.Ready(0, 0)
             else -> State.Missing
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && _state.value !is State.Unsupported) {
+            // Tells how it stands right away too.
+            context.getSystemService(PowerManager::class.java)?.addThermalStatusListener(context.mainExecutor, ::onHeat)
+        }
+    }
+
+    /** For tests: the model's directory, and nothing of the system's. */
+    @Synchronized
+    internal fun openIn(at: File) {
+        directory = at
+        held.clear()
     }
 
     /** The runtime is built for 64 bits, and the model wants some 250 MB to itself while it reads. */
@@ -170,11 +214,17 @@ object SongReader {
     }
 
     /**
-     * Reads up to [most] of the tracks not read yet, [inTurn]. Returns whether there is more. One thread's worth of a few cores at the
-     * lowest priority, so whatever is being done on the phone goes first.
+     * Reads up to [most] of the tracks not read yet, [inTurn], or until the
+     * phone is [hot]. Returns whether there is more. One thread's worth of a
+     * few cores at the lowest priority, so whatever is being done on the phone
+     * goes first, and at half the pace once it gets warm.
+     *
+     * One at a time, and the next waits for its turn: a job the system stopped
+     * is started again before the first has let go, and was once told there was
+     * nothing to do. It was then done for good, with most of the library unread.
      */
     internal suspend fun read(most: Int): Boolean {
-        if (!present() || !reading.tryLock()) return false
+        if (!present()) return false
         val threads = Executors.newSingleThreadExecutor { work ->
             Thread({
                 Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
@@ -182,7 +232,7 @@ object SongReader {
             }, TAG)
         }
         try {
-            return withContext(threads.asCoroutineDispatcher()) {
+            return reading.withLock { withContext(threads.asCoroutineDispatcher()) {
                 SubsonicLibraryCache.ensureSongsLoaded()
                 val server = SubsonicRepository.libraryKey() ?: return@withContext false
                 val library = SubsonicLibraryCache.cachedSongs().filter(Suggestions::isASong)
@@ -195,28 +245,25 @@ object SongReader {
                 if (wanted.isEmpty()) return@withContext false
                 val began = System.nanoTime()
                 var done = 0
-                val config = EmbeddingEngineConfig(
-                    modelPath = model!!.path,
-                    backend = Backend.CPU(THREADS),
-                    cacheDir = directory!!.path,
-                )
-                EmbeddingEngine(config).use { engine ->
-                    engine.initialize()
+                if (hot.value) return@withContext true
+                opened(model!!, directory!!).use { model ->
                     for (batch in wanted.take(most).chunked(BATCH)) {
-                        coroutineContext.ensureActive()
+                        if (hot.value) break
+                        val started = System.nanoTime()
                         store.add(batch.map { song ->
+                            coroutineContext.ensureActive()
                             val text = textOf(song)
-                            Triple(song.id, text, engine.computeEmbedding(listOf(InputData.Text(text))).embedding)
+                            Triple(song.id, text, model.read(text))
                         })
                         done += batch.size
                         tell()
+                        if (heat.value >= PowerManager.THERMAL_STATUS_LIGHT) delay((System.nanoTime() - started) / 1_000_000)
                     }
                 }
                 TrackLog.d(TAG, "read $done tracks in ${(System.nanoTime() - began) / 1_000_000} ms, ${wanted.size - done} left")
                 wanted.size > done
-            }
+            } }
         } finally {
-            reading.unlock()
             threads.shutdown()
         }
     }
@@ -260,19 +307,33 @@ object SongReader {
         if (!present()) return
         val request = OneTimeWorkRequestBuilder<Reading>()
             .setConstraints(Constraints.Builder().setRequiresCharging(!AppSettings.readAnytime.value).setRequiresBatteryNotLow(true).build())
+            // Every stop by the system counts as an attempt, and there are many
+            // on the way: doubling, the wait would soon be hours.
+            .setBackoffCriteria(BackoffPolicy.LINEAR, AGAIN_S, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(WORK, policy, request)
     }
 
     class Reading(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result = try {
-            // The system gives a job ten minutes; what is left waits for another.
-            if (read(PER_JOB)) Result.retry() else Result.success()
+            // The system stops a job after ten minutes, or once the phone is
+            // hot, and starts it again when it may go on.
+            do cooled() while (read(PER_JOB))
+            Result.success()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             TrackLog.w(TAG, "reading stopped: ${e.message}")
-            Result.failure()
+            // Past that it is the next look at the library that starts it over.
+            if (runAttemptCount < ATTEMPTS) Result.retry() else Result.failure()
+        }
+
+        /** Waits out the heat, and a little longer, or it would be back in no time. */
+        private suspend fun cooled() {
+            while (hot.value) {
+                hot.first { !it }
+                delay(COOLING_MS)
+            }
         }
     }
 
@@ -282,4 +343,7 @@ object SongReader {
     private const val BATCH = 32
     private const val FIRST = 1_000
     private const val PER_JOB = 4_000
+    private const val AGAIN_S = 30L
+    private const val ATTEMPTS = 20
+    private const val COOLING_MS = 60_000L
 }

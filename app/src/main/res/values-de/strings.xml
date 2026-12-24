@@ -152,6 +152,7 @@
     <string name="song_reader_anytime">Auch ohne Laden lesen</string>
     <string name="song_reader_anytime_subtitle">Lernt deine Mediathek schneller kennen, braucht aber mehr Akku</string>
     <string name="song_reader_reading_now">Lernt deine Mediathek kennen: %1$d von %2$d Titeln.</string>
+    <string name="song_reader_hot">Lernt deine Mediathek kennen: %1$d von %2$d Titeln. Pausiert, bis das Telefon abgekühlt ist.</string>
     <string name="cloud_ai">Cloud-KI [BETA]</string>
     <string name="cloud_ai_subtitle">Ein KI-Dienst, bei dem du ein Konto hast, hilft beim Auswählen noch nicht gehörter Musik</string>
     <string name="cloud_ai_other">Anderer (OpenAI-kompatibel)</string>

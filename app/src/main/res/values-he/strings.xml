@@ -154,6 +154,7 @@
     <string name="song_reader_anytime">לקרוא גם בלי טעינה</string>
     <string name="song_reader_anytime_subtitle">לומד את הספרייה מהר יותר, אבל צורך יותר סוללה</string>
     <string name="song_reader_reading_now">לומד את הספרייה שלך: %1$d מתוך %2$d שירים.</string>
+    <string name="song_reader_hot">לומד את הספרייה שלך: %1$d מתוך %2$d שירים. מושהה עד שהטלפון יתקרר.</string>
     <string name="cloud_ai">AI בענן [בטא]</string>
     <string name="cloud_ai_subtitle">שירות AI שיש לך בו חשבון עוזר לבחור מוזיקה שעוד לא שמעת</string>
     <string name="cloud_ai_other">אחר (תואם OpenAI)</string>

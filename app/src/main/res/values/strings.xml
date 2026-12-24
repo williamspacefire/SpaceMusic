@@ -249,6 +249,7 @@
     <string name="song_reader_anytime">Read without charging</string>
     <string name="song_reader_anytime_subtitle">Gets to know your library sooner, but uses more battery</string>
     <string name="song_reader_reading_now">Getting to know your library: %1$d of %2$d songs.</string>
+    <string name="song_reader_hot">Getting to know your library: %1$d of %2$d songs. Paused while the phone cools down.</string>
     <string name="cloud_ai">Cloud AI [BETA]</string>
     <string name="cloud_ai_subtitle">An AI service you have an account with helps pick music you haven\'t played yet</string>
     <string name="cloud_ai_other">Other (OpenAI-compatible)</string>

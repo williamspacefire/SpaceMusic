@@ -178,6 +178,7 @@
     <string name="song_reader_anytime">Leggi anche senza ricarica</string>
     <string name="song_reader_anytime_subtitle">Conosce prima la tua libreria, ma usa più batteria</string>
     <string name="song_reader_reading_now">Sto conoscendo la tua libreria: %1$d brani su %2$d.</string>
+    <string name="song_reader_hot">Sto conoscendo la tua libreria: %1$d brani su %2$d. In pausa finché il telefono non si raffredda.</string>
     <string name="cloud_ai">IA nel cloud [BETA]</string>
     <string name="cloud_ai_subtitle">Un servizio di IA in cui hai un account aiuta a scegliere musica che non hai ancora ascoltato</string>
     <string name="cloud_ai_other">Altro (compatibile con OpenAI)</string>

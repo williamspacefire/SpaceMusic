@@ -197,6 +197,7 @@
     <string name="song_reader_anytime">충전하지 않아도 읽기</string>
     <string name="song_reader_anytime_subtitle">라이브러리를 더 빨리 파악하지만 배터리를 더 씁니다</string>
     <string name="song_reader_reading_now">라이브러리를 알아가는 중: %2$d곡 중 %1$d곡.</string>
+    <string name="song_reader_hot">라이브러리를 알아가는 중: %2$d곡 중 %1$d곡. 휴대전화가 식을 때까지 일시중지됩니다.</string>
     <string name="cloud_ai">클라우드 AI [베타]</string>
     <string name="cloud_ai_subtitle">계정이 있는 AI 서비스가 아직 듣지 않은 음악을 고르는 데 도움을 줍니다</string>
     <string name="cloud_ai_other">기타 (OpenAI 호환)</string>

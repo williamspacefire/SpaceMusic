@@ -147,6 +147,7 @@
     <string name="song_reader_anytime">Baca tanpa mengisi daya</string>
     <string name="song_reader_anytime_subtitle">Lebih cepat mengenali perpustakaan Anda, tetapi memakai lebih banyak baterai</string>
     <string name="song_reader_reading_now">Mengenali perpustakaan Anda: %1$d dari %2$d lagu.</string>
+    <string name="song_reader_hot">Mengenali perpustakaan Anda: %1$d dari %2$d lagu. Dijeda sampai ponsel mendingin.</string>
     <string name="cloud_ai">AI cloud [BETA]</string>
     <string name="cloud_ai_subtitle">Layanan AI tempat Anda punya akun membantu memilih musik yang belum Anda putar</string>
     <string name="cloud_ai_other">Lainnya (kompatibel dengan OpenAI)</string>

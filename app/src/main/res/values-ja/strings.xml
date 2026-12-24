@@ -147,6 +147,7 @@
     <string name="song_reader_anytime">充電していなくても読み込む</string>
     <string name="song_reader_anytime_subtitle">ライブラリを早く把握しますが、バッテリー消費が増えます</string>
     <string name="song_reader_reading_now">ライブラリを読み込み中: %2$d曲中%1$d曲。</string>
+    <string name="song_reader_hot">ライブラリを読み込み中: %2$d曲中%1$d曲。端末の温度が下がるまで一時停止中です。</string>
     <string name="cloud_ai">クラウドAI [ベータ]</string>
     <string name="cloud_ai_subtitle">アカウントをお持ちのAIサービスが、まだ聴いていない曲選びを手伝います</string>
     <string name="cloud_ai_other">その他（OpenAI互換）</string>

@@ -162,6 +162,7 @@
     <string name="song_reader_anytime">Читать без зарядки</string>
     <string name="song_reader_anytime_subtitle">Быстрее знакомится с медиатекой, но расходует больше заряда</string>
     <string name="song_reader_reading_now">Знакомство с медиатекой: %1$d из %2$d треков.</string>
+    <string name="song_reader_hot">Знакомство с медиатекой: %1$d из %2$d треков. Пауза, пока телефон не остынет.</string>
     <string name="cloud_ai">Облачный ИИ [БЕТА]</string>
     <string name="cloud_ai_subtitle">ИИ-сервис, в котором у вас есть аккаунт, помогает выбирать музыку, которую вы ещё не слушали</string>
     <string name="cloud_ai_other">Другой (совместимый с OpenAI)</string>

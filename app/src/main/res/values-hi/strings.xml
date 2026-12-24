@@ -152,6 +152,7 @@
     <string name="song_reader_anytime">चार्जिंग के बिना भी पढ़ें</string>
     <string name="song_reader_anytime_subtitle">आपकी लाइब्रेरी को जल्दी जानता है, पर ज़्यादा बैटरी लेता है</string>
     <string name="song_reader_reading_now">आपकी लाइब्रेरी को जान रहा है: %2$d में से %1$d गाने।</string>
+    <string name="song_reader_hot">आपकी लाइब्रेरी को जान रहा है: %2$d में से %1$d गाने। फ़ोन ठंडा होने तक रुका हुआ है।</string>
     <string name="cloud_ai">क्लाउड AI [बीटा]</string>
     <string name="cloud_ai_subtitle">जिस AI सेवा में आपका खाता है, वह अब तक न सुना गया संगीत चुनने में मदद करती है</string>
     <string name="cloud_ai_other">अन्य (OpenAI के अनुकूल)</string>

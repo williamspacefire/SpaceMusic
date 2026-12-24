@@ -155,6 +155,7 @@
     <string name="song_reader_anytime">Czytaj bez ładowania</string>
     <string name="song_reader_anytime_subtitle">Szybciej poznaje bibliotekę, ale zużywa więcej baterii</string>
     <string name="song_reader_reading_now">Poznawanie biblioteki: %1$d z %2$d utworów.</string>
+    <string name="song_reader_hot">Poznawanie biblioteki: %1$d z %2$d utworów. Wstrzymano, aż telefon ostygnie.</string>
     <string name="cloud_ai">AI w chmurze [BETA]</string>
     <string name="cloud_ai_subtitle">Usługa AI, w której masz konto, pomaga wybierać muzykę, której jeszcze nie słuchano</string>
     <string name="cloud_ai_other">Inna (zgodna z OpenAI)</string>

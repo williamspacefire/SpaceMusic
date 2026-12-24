@@ -164,6 +164,7 @@
     <string name="song_reader_anytime">Đọc cả khi không sạc</string>
     <string name="song_reader_anytime_subtitle">Hiểu thư viện của bạn sớm hơn nhưng tốn pin hơn</string>
     <string name="song_reader_reading_now">Đang tìm hiểu thư viện: %1$d trên %2$d bài.</string>
+    <string name="song_reader_hot">Đang tìm hiểu thư viện: %1$d trên %2$d bài. Tạm dừng đến khi điện thoại nguội bớt.</string>
     <string name="cloud_ai">AI đám mây [BETA]</string>
     <string name="cloud_ai_subtitle">Dịch vụ AI mà bạn có tài khoản giúp chọn nhạc bạn chưa nghe</string>
     <string name="cloud_ai_other">Khác (tương thích OpenAI)</string>
