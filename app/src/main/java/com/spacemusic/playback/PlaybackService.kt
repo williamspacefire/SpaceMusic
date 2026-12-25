@@ -42,7 +42,6 @@ import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
-import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.LoadControl
 import androidx.media3.exoplayer.upstream.DefaultAllocator
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -418,19 +417,21 @@ class PlaybackService : MediaLibraryService() {
     private var crossfade: CrossfadeController? = null
 
     /**
-     * One load control for every player this service ever builds, the initial
-     * pair and each rebuilt one. The allocator inside it is the process's only
-     * playback memory pool — Media3 hands every player its own filtering view
-     * over the one allocator and does the per-player bookkeeping itself — and
-     * sharing it is what keeps the pool from doubling: the allocator's pool
-     * keeps the peak it reached, and two players each owning a load control
-     * each kept their own whole-song read-ahead. At a crossfade or a network
-     * handoff the fresh pair grew its pool while the retiring pair still held
-     * its own, and two or three whole-song read-aheads at once pushed a long
-     * listening session past the heap — the transition OOMs the release has
-     * been dying of.
+     * The memory every player this service ever builds buffers into, the
+     * initial pair and each rebuilt one. One pool is what keeps it from
+     * doubling: a pool keeps the peak it reached, and two players each owning
+     * one each kept their own whole-song read-ahead. At a crossfade or a
+     * network handoff the fresh pair grew its pool while the retiring pair
+     * still held its own, and two or three whole-song read-aheads at once
+     * pushed a long listening session past the heap — the transition OOMs the
+     * release was dying of.
+     *
+     * The pool and not the load control over it: Media3 refuses to prepare a
+     * player whose load control is in use on another player's thread, and these
+     * two each have their own. Sharing that one left the standby in error
+     * every time a blend armed, and no crossfade or AutoMix ever sounded.
      */
-    private val sharedLoadControl: DefaultLoadControl by lazy { farBufferingLoadControl() }
+    private val bufferPool by lazy { DefaultAllocator(/* trimOnReset = */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE) }
 
     /**
      * What the player streams through: the app's own transport, one connection
@@ -3392,7 +3393,7 @@ class PlaybackService : MediaLibraryService() {
     ): ExoPlayer = ExoPlayer.Builder(this)
         .setRenderersFactory(silenceSkippingRenderers(spatial, equalizer, filter, loudness, splices))
         .setMediaSourceFactory(splices)
-        .setLoadControl(sharedLoadControl)
+        .setLoadControl(farBufferingLoadControl())
         .setAudioAttributes(AUDIO_ATTRIBUTES, /* handleAudioFocus = */ ownsSession)
         .setHandleAudioBecomingNoisy(ownsSession)
         // Keeps the CPU awake while this player is playing. Normal output gets
@@ -6111,34 +6112,15 @@ class PlaybackService : MediaLibraryService() {
      *    is genuinely struggling, and coming back with a second of audio in
      *    hand only buys the next stall.
      */
-    private fun farBufferingLoadControl(): DefaultLoadControl = object : DefaultLoadControl(
-        DefaultAllocator(/* trimOnReset = */ true, C.DEFAULT_BUFFER_SEGMENT_SIZE),
-        /* minBufferMs = */ DEFAULT_MIN_BUFFER_MS,
-        /* minBufferForLocalPlaybackMs = */ DEFAULT_MIN_BUFFER_MS,
-        /* maxBufferMs = */ FAR_BUFFER_MS,
-        /* maxBufferForLocalPlaybackMs = */ FAR_BUFFER_MS,
-        /* bufferForPlaybackMs = */ START_PLAYBACK_MS,
-        /* bufferForPlaybackForLocalPlaybackMs = */ START_PLAYBACK_MS,
-        /* bufferForPlaybackAfterRebufferMs = */ RESUME_PLAYBACK_MS,
-        /* bufferForPlaybackAfterRebufferForLocalPlaybackMs = */ RESUME_PLAYBACK_MS,
-        /* targetBufferBytes = */ FAR_BUFFER_BYTES,
-        DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS,
-        DEFAULT_PRIORITIZE_TIME_OVER_SIZE_THRESHOLDS,
-        /* backBufferDurationMs = */ BACK_BUFFER_MS,
-        /* retainBackBufferFromKeyframe = */ true,
-        emptyMap(),
-    ) {
-        /**
-         * A lossless buffer can fill the byte ceiling on its own, and the
-         * rendition that follows it would then not begin to load until enough
-         * of it had been played. A capped one is a couple of megabytes a
-         * minute, so it is let past the ceiling and starts at once, on a
-         * network that may not be there in five minutes either.
-         */
-        override fun shouldContinueLoading(parameters: LoadControl.Parameters): Boolean =
-            super.shouldContinueLoading(parameters) ||
-                (parameters.bufferedDurationUs < FAR_BUFFER_MS * 1_000L && isLesserContinuation(parameters))
-    }
+    private fun farBufferingLoadControl(): LoadControl = FarBufferingLoadControl(
+        pool = bufferPool,
+        maxBufferMs = FAR_BUFFER_MS,
+        startPlaybackMs = START_PLAYBACK_MS,
+        resumePlaybackMs = RESUME_PLAYBACK_MS,
+        ceilingBytes = FAR_BUFFER_BYTES,
+        backBufferMs = BACK_BUFFER_MS,
+        isLesserContinuation = ::isLesserContinuation,
+    )
 
     private fun isLesserContinuation(parameters: LoadControl.Parameters): Boolean {
         val flip = handover ?: return false
@@ -8943,7 +8925,7 @@ class PlaybackService : MediaLibraryService() {
          *
          * A ceiling and not an open door because the allocator's pool keeps
          * the peak it reached for the rest of the process — one pool, shared
-         * by every player this service builds ([sharedLoadControl]) — so this
+         * by every player this service builds ([bufferPool]) — so this
          * number is the playback memory this app can grow to, and a library's
          * rare longest-sleeve epic simply stops at it and finishes as played —
          * the bar showing near-complete rather than complete. The 30s kept
