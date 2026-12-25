@@ -41,6 +41,15 @@ internal class StableSessionPlayer(
     looper: Looper = Looper.getMainLooper(),
 ) : SimpleBasePlayer(looper) {
 
+    companion object {
+        /**
+         * The service's facade while it runs, for the phone's own UI in the
+         * same process: a controller reports a repeat change before the queue
+         * edit that goes with it, and the queue view needs the two together.
+         */
+        @Volatile var running: StableSessionPlayer? = null
+    }
+
     @Volatile private var delegate: Player = initial
     @Volatile private var released = false
 

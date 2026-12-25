@@ -319,6 +319,8 @@ import com.spacemusic.data.model.TopPickKind
 import com.spacemusic.data.model.TopPickMood
 import com.spacemusic.ui.screens.MoodGridPage
 import com.spacemusic.ui.player.NowPlayingScreen
+import com.spacemusic.ui.player.QueueAutoMixPill
+import com.spacemusic.playback.audio.bitperfect.BitPerfectOutput
 import com.spacemusic.ui.player.rememberMiniAutoMixArtwork
 import com.spacemusic.ui.player.QueueBulkAction
 import kotlinx.coroutines.CompletableDeferred
@@ -2454,6 +2456,8 @@ private fun SpaceMusicApp(
             hasPrevious = player.hasPrevious,
             hasNext = player.hasNext,
             repeatMode = player.repeatMode,
+            queueRepeatMode = player.queueRepeatMode,
+            queuePresentationPending = player.queuePresentationPending,
             shuffleEnabled = shuffleEnabled,
             autoplayEnabled = autoplayEnabled,
             // No button for an AI that isn't there, unless it was left off.
@@ -2493,6 +2497,20 @@ private fun SpaceMusicApp(
                 controller?.toggleAutoplay()
             },
             onToggleQueueAi = { controller?.toggleQueueAi() },
+            queueAutoMixControl = { pillModifier ->
+                val autoMix by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+                val bitPerfectReady by BitPerfectOutput.ready.collectAsStateWithLifecycle()
+                QueueAutoMixPill(
+                    checked = autoMix,
+                    enabled = !bitPerfectReady,
+                    onToggle = {
+                        if (!BitPerfectOutput.ready.value) {
+                            AppSettings.setSmartFadeEnabled(!AppSettings.smartFadeEnabled.value)
+                        }
+                    },
+                    modifier = pillModifier,
+                )
+            },
             onJumpTo = { index ->
                 controller?.let { c ->
                     // The session applies the jump plan to its own player (see
