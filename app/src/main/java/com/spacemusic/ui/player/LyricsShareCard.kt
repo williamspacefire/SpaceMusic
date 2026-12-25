@@ -234,9 +234,10 @@ private fun layoutStory(
 
     // Frosted glass, faked on a software canvas: the backdrop is already a
     // blur, so a light grey veil — lighter than the frame, as Apple's is — and
-    // a hairline rim read as the same material.
+    // a hairline rim read as the same material. The shade under the veil is what
+    // keeps white words apart from it on a pale sleeve.
     val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    fill.color = 0x12000000
+    fill.color = STORY_SHADE
     canvas.drawRoundRect(panel, STORY_RADIUS, STORY_RADIUS, fill)
     fill.color = 0x1FFFFFFF
     canvas.drawRoundRect(panel, STORY_RADIUS, STORY_RADIUS, fill)
@@ -310,8 +311,8 @@ private fun layoutStory(
  * by letter, with its bloom. The panel's distances become ratios of the type
  * size here, so they hold at whatever size the card's ladder landed on: the
  * 30dp feather, the 2dp rise and the 6dp glow, all against its 34sp headline.
- * The words not yet sung sit at the panel's [UNSUNG_ALPHA], and lines further
- * from the one being sung fade down its [LINE_FALLOFF] the same way.
+ * Only the dimming is the card's own: the words not yet sung ([UNSUNG_ALPHA])
+ * and the lines further from the one being sung ([LINE_FALLOFF]) stay brighter.
  *
  * With no position — the still card — every line is drawn lit.
  *
@@ -933,7 +934,8 @@ internal fun renderLyricsShareBackdrop(card: LyricsShareRequest, height: Int): B
  * The player's own backdrop — the one the lyrics were picked over — cropped to
  * fill the card from its middle, so the card is in the colours the player was.
  * Black where none was recorded (a full-screen Canvas video draws nothing a
- * layer can keep).
+ * layer can keep). A pale one — a white sleeve's — is taken down until white
+ * words can be read on it; the rest are left as they are.
  */
 private fun drawPlayerBackdrop(canvas: Canvas, backdrop: ImageBitmap?, height: Float) {
     canvas.drawColor(Color.BLACK)
@@ -949,7 +951,29 @@ private fun drawPlayerBackdrop(canvas: Canvas, backdrop: ImageBitmap?, height: F
     val h = image.height * scale
     val dst = RectF((CARD_W - w) / 2f, (height - h) / 2f, (CARD_W + w) / 2f, (height + h) / 2f)
     canvas.drawBitmap(image, null, dst, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+    canvas.drawColor(Color.argb(backdropShade(brightnessOf(image)), 0f, 0f, 0f))
 }
+
+/** The black that brings a backdrop of [brightness] down to [BACKDROP_CEILING]; none under it. */
+internal fun backdropShade(brightness: Float): Float =
+    if (brightness <= BACKDROP_CEILING) 0f else 1f - BACKDROP_CEILING / brightness
+
+/** How bright [image] is on the whole, 0 to 1. It is a blur, so a few points of it are enough. */
+private fun brightnessOf(image: Bitmap): Float {
+    var total = 0f
+    for (row in 0 until BRIGHTNESS_GRID) for (column in 0 until BRIGHTNESS_GRID) {
+        val pixel = image.getPixel(
+            (column * 2 + 1) * image.width / (BRIGHTNESS_GRID * 2),
+            (row * 2 + 1) * image.height / (BRIGHTNESS_GRID * 2),
+        )
+        total += 0.2126f * Color.red(pixel) + 0.7152f * Color.green(pixel) + 0.0722f * Color.blue(pixel)
+    }
+    return total / (255f * BRIGHTNESS_GRID * BRIGHTNESS_GRID)
+}
+
+/** As bright as a card's background gets, on average. */
+private const val BACKDROP_CEILING = 0.42f
+private const val BRIGHTNESS_GRID = 12
 
 // ── Fitting ────────────────────────────────────────────────────────────────
 
@@ -1146,11 +1170,15 @@ private const val SUB_FLOOR = 24f
 // ── The panel's animation, as ratios of the type size ──────────────────────
 // PlayerLyrics' own numbers, divided by the 34sp its headline is set at.
 
-/** The words not yet sung: the panel's UNSUNG_ALPHA. */
-private const val UNSUNG_ALPHA = 0.45f
+/**
+ * The words not yet sung. Brighter than the panel's own 0.45: the panel is read
+ * by whoever is following the song, the card by someone seeing it once, small,
+ * after the story app has compressed it.
+ */
+private const val UNSUNG_ALPHA = 0.62f
 
-/** Lines further from the one being sung: the panel's LINE_FALLOFF_ALPHA_PHONE. */
-private val LINE_FALLOFF = floatArrayOf(1f, 0.70f, 0.52f, 0.40f, 0.32f)
+/** Lines further from the one being sung. Gentler than the panel's, for the same reason. */
+private val LINE_FALLOFF = floatArrayOf(1f, 0.90f, 0.82f, 0.76f, 0.72f)
 
 /** How long a line change takes to hand over: crossfade window in milliseconds. */
 private const val LINE_CROSSFADE_MS = 450f
@@ -1243,7 +1271,7 @@ private const val DOT_GAP_TO_TYPE = 0.16f
 
 /** How many dots a break fills, and how bright a dot rests before its turn. */
 private const val GAP_DOTS = 3
-private const val GAP_DOT_REST = 0.25f
+private const val GAP_DOT_REST = 0.4f
 
 /**
  * The sizes tried, largest first.
@@ -1266,6 +1294,7 @@ private const val STORY_PANEL_W = 760f
 private const val STORY_PANEL_MAX_H = 1280f
 private const val STORY_PAD = 52f
 private const val STORY_RADIUS = 44f
+private const val STORY_SHADE = 0x47000000
 private const val STORY_THUMB = 128f
 /** Air above and below the sleeve inside the song's band. */
 private const val STORY_BAND_PAD = 40f

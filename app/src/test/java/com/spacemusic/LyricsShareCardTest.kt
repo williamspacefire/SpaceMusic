@@ -3,9 +3,12 @@ package com.spacemusic
 import com.spacemusic.ui.player.LyricsShareLine
 import com.spacemusic.ui.player.SHARE_CARD_CHAR_BUDGET
 import com.spacemusic.ui.player.SHARE_CARD_MS
+import com.spacemusic.ui.player.SHARE_VIDEO_MS
+import com.spacemusic.ui.player.backdropShade
 import com.spacemusic.ui.player.fitsOnCard
 import com.spacemusic.ui.player.isRtl
 import com.spacemusic.ui.player.shareTimeline
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,6 +97,26 @@ class LyricsShareCardTest {
             }
         }
         val timeline = shareTimeline(lines)!!
-        assertTrue("was ${timeline.durationMs} ms", timeline.durationMs <= 50_000L)
+        assertTrue("was ${timeline.durationMs} ms", timeline.durationMs <= SHARE_VIDEO_MS)
+    }
+
+    @Test
+    fun `a pale background is taken down to where white words read, and a dark one left alone`() {
+        assertEquals(0f, backdropShade(0f), 0f)
+        assertEquals(0f, backdropShade(0.42f), 0f)
+        for (brightness in listOf(0.5f, 0.75f, 1f)) {
+            assertEquals(0.42f, brightness * (1f - backdropShade(brightness)), 0.001f)
+        }
+    }
+
+    /** A Japanese file with its translation in it: two lines on every stamp. */
+    @Test
+    fun `two lines on one stamp are heard once`() {
+        val lines = listOf(0L to 4_000L, 4_000L to 8_000L).flatMap { (from, to) ->
+            listOf("歌詞", "words").map { LyricsShareLine(text = it, subText = null, startMs = from, endMs = to) }
+        }
+        val timeline = shareTimeline(lines)!!
+        assertEquals(listOf(0L to 8_000L), timeline.segments)
+        assertEquals(8_000L, timeline.durationMs)
     }
 }

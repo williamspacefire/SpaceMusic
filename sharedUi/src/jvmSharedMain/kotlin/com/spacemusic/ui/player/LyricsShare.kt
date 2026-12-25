@@ -93,14 +93,22 @@ data class LyricsShareRequest(
 )
 
 /**
- * How much song one card is allowed to hold: fifty seconds of sung lines. The words themselves are
- * allowed to outrun the card: what is picked scrolls past as it is sung
- * (see the card painter), so text length no longer bounds the pick.
+ * How much song one card is allowed to hold: fifty-five seconds of picked lines,
+ * each as long as the video plays it. The words themselves are allowed to outrun
+ * the card: what is picked scrolls past as it is sung (see the card painter), so
+ * text length no longer bounds the pick.
  *
  * Lines without timings can't be measured — an unsynced card is a still
  * picture — and those keep the old five-lines-of-text budget.
  */
-const val SHARE_CARD_MS = 50_000L
+const val SHARE_CARD_MS = 55_000L
+
+/**
+ * The whole video: the lines, and the breaks between them. Under the minute a
+ * story takes as one clip, and over [SHARE_CARD_MS], so every line that could
+ * be picked is reached — it is the breaks that give way, see [shareLines].
+ */
+const val SHARE_VIDEO_MS = 59_000L
 
 /** The still-card text budget, for lines no timing can measure. */
 const val SHARE_CARD_CHAR_BUDGET = 250
@@ -167,7 +175,7 @@ internal class LyricsPicker(
  * The pick mode's state machine: the lines, what may be added to them, and the
  * card the chosen ones make.
  *
- * Adding is subject to a minute of song, counted across everything already
+ * Adding is subject to [SHARE_CARD_MS] of song, counted across everything already
  * chosen: the card draws every line it is handed, and the video scrolls a
  * passage longer than the frame, so time is what the pick is budgeted by.
  */
@@ -209,34 +217,28 @@ internal fun rememberLyricsPicker(
         overBudget = false
     }
 
-    // The song already picked, as the lines themselves are measured: a
-    // synced line lasts until the next one starts (or its own stated end),
-    // an unsynced one can't be measured and spends text instead.
-    val lineDuration: (Int) -> Long? = fun(index: Int): Long? {
+    // Measured on the pick as it would become, and by the very stretches the
+    // video plays: a sum of what each line is sung for left out the air between
+    // them, and the video then ran out before the last lines picked. An unsynced
+    // line can't be measured and spends text instead.
+    val synced = lines.orEmpty().any { it.timeMs > 0L }
+    val fits: (Int) -> Boolean = { index ->
         val all = lines.orEmpty()
-        val line = all.getOrNull(index) ?: return null
-        return when {
-            line.text.isBlank() -> null
-            line.sungUntilMs != null -> line.sungUntilMs!! - line.timeMs
-            else -> all.getOrNull(index + 1)?.timeMs
-                ?.takeIf { it > line.timeMs }
-                ?.let { it - line.timeMs }
-        }
-    }
-    val usedBudget: () -> Long = {
-        picks.sumOf { index ->
-            lineDuration(index) ?: lines.orEmpty().getOrNull(index)?.text?.length?.toLong() ?: 0L
+        if (synced) {
+            fitsOnCard(0L, pickedMs(all, picks + index), null)
+        } else {
+            val taken = picks.sumOf { all.getOrNull(it)?.text?.length ?: 0 }
+            fitsOnCard(taken.toLong(), null, all.getOrNull(index)?.text)
         }
     }
     val toggle: (Int) -> Unit = { index ->
-        val line = lines.orEmpty().getOrNull(index)
         when {
             index in picks -> {
                 picks = picks - index
                 overBudget = false
             }
 
-            fitsOnCard(usedBudget(), lineDuration(index), line?.text) -> {
+            fits(index) -> {
                 picks = picks + index
                 overBudget = false
             }
@@ -285,53 +287,7 @@ internal fun rememberLyricsPicker(
         }
     }
     val share: () -> Unit = {
-        val source = lines.orEmpty()
-        val chosen = picks.sorted()
-        val synced = source.any { it.timeMs > 0L }
-        val picked = buildList<LyricsShareLine> {
-            chosen.forEachIndexed { position, index ->
-                val prevIndex = if (position > 0) chosen[position - 1] else -1
-                val isSkipped = position > 0 && index > prevIndex + 1
-                val prevWindow = if (position > 0 && synced) singWindow(source, prevIndex, index) else null
-                val gapStart: Long? = prevWindow?.second
-                val currStart: Long? = source.getOrNull(index)?.timeMs?.coerceAtLeast(0L)
-                val hasInterlude = synced && gapStart != null && currStart != null && (currStart - gapStart) >= 1_500L
-
-                // A jump over unchosen lines or an instrumental interlude between verses is marked on the card
-                // with three counting dots and plays the instrumental audio continuously without jarring cuts.
-                if (isSkipped || hasInterlude) {
-                    val gStart: Long?
-                    val gEnd: Long?
-                    if (synced && gapStart != null && currStart != null && currStart > gapStart) {
-                        val dur = currStart - gapStart
-                        if (dur <= MAX_GAP_SHARE_MS) {
-                            gStart = gapStart
-                            gEnd = currStart
-                        } else {
-                            // Capped long skip: play the lead-in to the next line so it transitions naturally
-                            gStart = currStart - MAX_GAP_SHARE_MS
-                            gEnd = currStart
-                        }
-                    } else {
-                        gStart = null
-                        gEnd = null
-                    }
-                    add(LyricsShareLine(text = "", subText = null, isGap = true, startMs = gStart, endMs = gEnd))
-                }
-                val line = source.getOrNull(index) ?: return@forEachIndexed
-                val sub = subLines?.getOrNull(index)?.text
-                val window = if (synced) singWindow(source, index, chosen.getOrNull(position + 1)) else null
-                add(
-                    LyricsShareLine(
-                        text = line.text,
-                        subText = sub?.takeIf { it.isNotBlank() && it != line.text },
-                        startMs = window?.first,
-                        endMs = window?.second,
-                        timing = line.takeIf { synced },
-                    ),
-                )
-            }
-        }.filter { it.isGap || it.text.isNotBlank() }
+        val picked = shareLines(lines.orEmpty(), subLines, picks)
         // An empty pick draws nothing worth sending, so it is simply left alone
         // rather than putting an empty card on screen to be dismissed.
         if (picked.isNotEmpty()) {
@@ -468,40 +424,3 @@ private fun RowScope.PickAction(
         )
     }
 }
-
-/**
- * The stretch of the track line [index] of [lines] is sung over, for the share
- * video: from its stamp to the next line's, so a run of picked lines plays as
- * one unbroken take. The last line of a run (when [nextPicked] isn't the line
- * right after it) stops where the provider says it was sung until, or at the
- * next stamp — but never runs on through a long instrumental after it.
- */
-internal fun singWindow(lines: List<LyricLine>, index: Int, nextPicked: Int?): Pair<Long, Long>? {
-    val line = lines.getOrNull(index) ?: return null
-    val start = line.timeMs.coerceAtLeast(0L)
-    val nextStamp = lines.getOrNull(index + 1)?.timeMs?.takeIf { it > start }
-    val sungUntil = line.sungUntilMs?.takeIf { it > start }
-    val hasInterlude = sungUntil != null && nextStamp != null && (nextStamp - sungUntil) >= 3_000L
-
-    val end = if (nextPicked == index + 1 && nextStamp != null && !hasInterlude) {
-        nextStamp
-    } else {
-        val tail = sungUntil?.plus(SHARE_TAIL_MS)
-            ?: nextStamp
-            ?: (start + SHARE_LINE_FALLBACK_MS)
-        minOf(tail, nextStamp ?: Long.MAX_VALUE, start + SHARE_LINE_MAX_MS)
-    }
-    return start to end
-}
-
-/** A beat of air after a line's own end, so its last word isn't clipped. */
-private const val SHARE_TAIL_MS = 600L
-
-/** A last line with nothing after it to time it by. */
-private const val SHARE_LINE_FALLBACK_MS = 5_000L
-
-/** Longest one line is held for when it ends a run: no minute-long outros. */
-private const val SHARE_LINE_MAX_MS = 9_000L
-
-/** Longest an instrumental gap between picked lines is held in the share clip. */
-private const val MAX_GAP_SHARE_MS = 20_000L
