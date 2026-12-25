@@ -239,6 +239,8 @@
     <string name="automix_mode_balanced_subtitle">2 เธรด · จุดสมดุลที่แนะนำระหว่างความเร็ว ความร้อน และแบตเตอรี่</string>
     <string name="automix_mode_performance">ประสิทธิภาพสูง</string>
     <string name="automix_mode_performance_subtitle">4 เธรด · วิเคราะห์เร็วที่สุด · ใช้ความร้อนและแบตเตอรี่มากขึ้น</string>
+    <string name="haptic_feedback">การตอบสนองแบบสั่น</string>
+    <string name="haptic_feedback_subtitle">สั่นเมื่อใช้ตัวควบคุมและเมื่อการเล่นหยุดชั่วคราว เล่นต่อ หรือเปลี่ยนเพลง บนโทรศัพท์เครื่องนี้และนาฬิกาที่เชื่อมต่อ</string>
     <string name="skip_silence">ข้ามช่วงเงียบ</string>
     <string name="skip_silence_subtitle">ตัดช่วงเงียบที่นานกว่าหนึ่งวินาที</string>
     <string name="skip_silence_float_subtitle">ใช้ไม่ได้กับเอาต์พุตแบบ float 32 บิต</string>
@@ -258,6 +260,30 @@
     <string name="liquid_glass_unavailable">ต้องใช้ Android 12 ขึ้นไป</string>
     <string name="full_screen_cover_art">ปกอัลบั้มเต็มจอ</string>
     <string name="animated_cover_art">ปกอัลบั้มเคลื่อนไหว</string>
+    <string name="lock_screen_player">เครื่องเล่นบนหน้าจอล็อก</string>
+    <string name="lock_screen_player_subtitle">แสดงเพลงแบบเต็มหน้าจอเหนือหน้าจอล็อกขณะเล่นเพลง ปัดขึ้นเพื่อปลดล็อก</string>
+    <string name="lock_screen_player_permission">อนุญาตการเข้าถึง</string>
+    <string name="lock_screen_player_permission_subtitle">ต้องใช้สิทธิ์ \"แสดงทับแอปอื่น\" เพื่อให้ปรากฏเมื่อหน้าจอดับ</string>
+    <string name="lock_screen_flashlight">ไฟฉาย</string>
+    <string name="lock_screen_open_app">เปิด SpaceMusic</string>
+    <string name="lock_screen">หน้าจอล็อก</string>
+    <string name="lock_screen_footer">เครื่องเล่นจะแสดงอยู่เหนือหน้าจอล็อกของโทรศัพท์ ไม่ได้มาแทนที่ ดังนั้น PIN รูปแบบ และลายนิ้วมือยังคงปกป้องโทรศัพท์ของคุณ ปัดขึ้นหรือกดย้อนกลับเพื่อไปยังหน้าจอล็อก</string>
+    <string name="lock_screen_when_paused">แสดงขณะหยุดชั่วคราว</string>
+    <string name="lock_screen_when_paused_subtitle">ปรากฏเมื่อหยุดเพลงชั่วคราวด้วย ไม่ใช่เฉพาะตอนเล่นเพลง</string>
+    <string name="lock_screen_clock">นาฬิกา</string>
+    <string name="lock_screen_clock_subtitle">บรรทัดขนาดกะทัดรัดข้างวันที่ หรือนาฬิกาขนาดใหญ่เหนือภาพปก</string>
+    <string name="lock_screen_clock_compact">กะทัดรัด</string>
+    <string name="lock_screen_clock_large">ใหญ่</string>
+    <string name="lock_screen_animated_artwork">ภาพปกเคลื่อนไหว</string>
+    <string name="lock_screen_animated_artwork_subtitle">เล่น Canvas และปกเคลื่อนไหวบนหน้าจอล็อก Spotify Canvas จะแสดงเต็มหน้าจอ</string>
+    <string name="lock_screen_tall_artwork">ภาพปกแนวตั้ง</string>
+    <string name="lock_screen_tall_artwork_subtitle">ครอบตัดปกภาพนิ่งเป็นกรอบแนวตั้ง 3:4 แทนสี่เหลี่ยมจัตุรัส</string>
+    <string name="lock_screen_quick_actions">ปุ่มไฟฉายและ SpaceMusic</string>
+    <string name="lock_screen_quick_actions_subtitle">ปุ่มกลมสองปุ่มใต้เครื่องเล่น: ไฟฉาย และปุ่มที่ปลดล็อกเข้าแอป</string>
+    <string name="lock_screen_keep_awake">เปิดหน้าจอค้างไว้</string>
+    <string name="lock_screen_keep_awake_subtitle">ไม่ให้หน้าจอดับขณะที่แสดงเครื่องเล่น ใช้แบตเตอรี่มากขึ้น</string>
+    <string name="disable_artist_video">ปิดวิดีโอวนซ้ำของศิลปิน</string>
+    <string name="disable_artist_video_subtitle">แสดงภาพนิ่งแทนวิดีโอวนซ้ำในหน้าศิลปินและรายการแนะนำยอดนิยมในหน้าแรก</string>
     <string name="synced_lyrics">เนื้อเพลงซิงค์</string>
     <string name="synced_lyrics_subtitle">ไฮไลต์คำร้องบนหน้าเครื่องเล่นตามจังหวะที่ร้อง</string>
     <string name="lyrics_sources">แหล่งเนื้อเพลง</string>
@@ -272,6 +298,8 @@
     <string name="stop_music_on_close_subtitle">หยุดการเล่นเมื่อปัดแอปออกจากหน้าแอปล่าสุด</string>
     <string name="hide_volume_bar">ซ่อนแถบระดับเสียง</string>
     <string name="hide_volume_bar_subtitle">เอาแถบเลื่อนระดับเสียงออกจากเครื่องเล่นหลัก</string>
+    <string name="hide_player_handle">ซ่อนแถบจับของเครื่องเล่น</string>
+    <string name="hide_player_handle_subtitle">เอาขีดด้านบนของเครื่องเล่นหลักออก</string>
     <string name="hide_status_bar_in_player">ซ่อนแถบสถานะในเครื่องเล่น</string>
     <string name="hide_status_bar_in_player_subtitle">ซ่อนนาฬิกา แบตเตอรี่ และไอคอนการแจ้งเตือนขณะเปิดเครื่องเล่นหลัก</string>
     <string name="hide_song_status">ซ่อนสถานะเพลง</string>
@@ -1097,6 +1125,8 @@
 
 
     <string name="vietnamese">Vietnamese</string>
+    <string name="keep_screen_on">เปิดหน้าจอค้างไว้</string>
+    <string name="keep_screen_on_subtitle">เปิดหน้าจอค้างไว้ขณะที่หน้ากำลังเล่นเปิดอยู่ ระยะหมดเวลาหน้าจอของอุปกรณ์ไม่เปลี่ยนแปลง</string>
 
 
     <string name="miscellaneous_footer">When enabled, closing the app from the recent apps screen will also stop music playback.</string>
@@ -1117,6 +1147,8 @@
 
 
     <string name="prefer_usb_dac">Prefer USB DAC</string>
+    <string name="auto_play_on_bluetooth_connection">เล่นอัตโนมัติเมื่อเชื่อมต่อบลูทูธ</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">เล่นต่อเมื่อหูฟังหรือลำโพงบลูทูธเชื่อมต่อ เว้นแต่คุณหยุดชั่วคราวเอง</string>
     <string name="loudness_normalization">ปรับระดับความดังให้เท่ากัน</string>
     <string name="loudness_normalization_subtitle">ปรับทุกแทร็กให้ดังเท่ากัน</string>
     <string name="loudness_off_on_speaker">ปิดบนลำโพงโทรศัพท์</string>
@@ -1272,6 +1304,10 @@
 
     <string name="source_needs_lossless_output">ต้องใช้เอาต์พุตแบบ lossless · ใช้อุปกรณ์ที่รองรับ lossless</string>
     <string name="source_needs_lossless_bt_codec">ต้องใช้เอาต์พุตแบบ lossless · Bluetooth ใช้ %1$s อยู่ ใช้อุปกรณ์ที่รองรับ lossless</string>
+    <string name="bt_codec_upgrade_title">เปลี่ยนเป็น %1$s</string>
+    <string name="bt_codec_upgrade_detail">หูฟังของคุณรองรับ %1$s แต่โทรศัพท์ใช้ %2$s แตะเพื่อเปิดตัวเลือกสำหรับนักพัฒนา แล้วตั้งค่าตัวแปลงสัญญาณเสียง Bluetooth เป็น %1$s</string>
+    <string name="bt_codec_upgrade_detail_enable">หูฟังของคุณรองรับ %1$s แต่โทรศัพท์ใช้ %2$s แตะเพื่อเปิดเกี่ยวกับโทรศัพท์ แตะหมายเลขบิลด์ 7 ครั้งเพื่อเปิดตัวเลือกสำหรับนักพัฒนา แล้วตั้งค่าตัวแปลงสัญญาณเสียง Bluetooth เป็น %1$s</string>
+    <string name="source_needs_lossless_bt_upgrade">ต้องใช้เอาต์พุตแบบ Lossless · Bluetooth ใช้ %1$s แต่หูฟังของคุณรองรับ %2$s</string>
     <string name="source_needs_lossless_bt_unknown">ต้องใช้เอาต์พุตแบบ lossless · ไม่ทราบว่ากำลังใช้ตัวแปลงสัญญาณ Bluetooth ใด</string>
     <string name="source_downloads_on">อนุญาตให้ดาวน์โหลด</string>
     <string name="source_downloads_off">สตรีมมิงเท่านั้น</string>

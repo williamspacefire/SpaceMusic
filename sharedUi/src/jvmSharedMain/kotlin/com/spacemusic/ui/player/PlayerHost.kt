@@ -174,6 +174,7 @@ object PlayerPlatform {
 /** The settings the player reads, named and typed as the phone's AppSettings has them. */
 interface PlayerSettingsSource {
     val animatedCanvas: StateFlow<Boolean>
+    val disableArtistVideo: StateFlow<Boolean>
     val audioQualityCellular: StateFlow<AudioQuality>
     val audioQualityWifi: StateFlow<AudioQuality>
     val canvasOverCellular: StateFlow<Boolean>
@@ -184,6 +185,8 @@ interface PlayerSettingsSource {
     val hideLyricsPreview: StateFlow<Boolean>
     val showQueueHistory: StateFlow<Boolean>
     val hideVolumeBar: StateFlow<Boolean>
+    /** Hides the drag handle at the top of the main player. */
+    val hidePlayerHandle: StateFlow<Boolean>
     /** Hide the device status bar while the player is up. Always false where there is none. */
     val hideStatusBar: StateFlow<Boolean>
     val lastPlayerScreen: StateFlow<LastPlayerScreen>
@@ -335,6 +338,8 @@ class CanvasVideoSpec(
     val onCoverChanged: (Float) -> Unit,
     val bottomFade: Float,
     val bottomFadeEndPx: Float?,
+    /** Share of the clip's width, in from its end edge, over which it dissolves; replaces [bottomFade]. */
+    val endFade: Float = 0f,
     val pausedForTransition: Boolean,
     val resumeDelayMs: Long,
     val startPositionMs: Long,
@@ -386,6 +391,12 @@ fun CanvasArtworkPlayer(
     onCoverChanged: (Float) -> Unit = {},
     bottomFade: Float = 0f,
     bottomFadeEndPx: Float? = null,
+    /**
+     * Share of the clip's width, measured in from its end edge (the right, left
+     * to right), over which it dissolves — the landscape full-bleed sleeve's
+     * feather. Takes the place of [bottomFade] when set: no caller asks for both.
+     */
+    endFade: Float = 0f,
     pausedForTransition: Boolean = false,
     /** How long the clip holds still after [pausedForTransition] lifts before it plays on. */
     resumeDelayMs: Long = 0L,
@@ -422,6 +433,7 @@ fun CanvasArtworkPlayer(
             onCoverChanged = onCoverChanged,
             bottomFade = bottomFade,
             bottomFadeEndPx = bottomFadeEndPx,
+            endFade = endFade,
             pausedForTransition = pausedForTransition,
             resumeDelayMs = resumeDelayMs,
             startPositionMs = startPositionMs,

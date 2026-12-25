@@ -240,6 +240,30 @@
     <string name="disable_blend_effects_subtitle">Pokazuje ikony, tekst i ciemne menu odtwarzacza w czystej bieli zamiast barwić je kolorem okładki</string>
     <string name="full_screen_cover_art">Pełnoekranowa okładka</string>
     <string name="animated_cover_art">Animowana okładka</string>
+    <string name="lock_screen_player">Odtwarzacz na ekranie blokady</string>
+    <string name="lock_screen_player_subtitle">Pokazuje utwór na pełnym ekranie nad ekranem blokady podczas odtwarzania muzyki. Przesuń w górę, aby odblokować</string>
+    <string name="lock_screen_player_permission">Zezwól na dostęp</string>
+    <string name="lock_screen_player_permission_subtitle">Wymaga uprawnienia „Wyświetlanie nad innymi aplikacjami”, aby pojawiać się po wyłączeniu ekranu</string>
+    <string name="lock_screen_flashlight">Latarka</string>
+    <string name="lock_screen_open_app">Otwórz SpaceMusic</string>
+    <string name="lock_screen">Ekran blokady</string>
+    <string name="lock_screen_footer">Odtwarzacz wyświetla się nad ekranem blokady telefonu, zamiast go zastępować, więc PIN, wzór i odcisk palca nadal chronią telefon. Przesuń w górę lub naciśnij Wstecz, aby do niego przejść.</string>
+    <string name="lock_screen_when_paused">Pokazuj podczas pauzy</string>
+    <string name="lock_screen_when_paused_subtitle">Pojawia się również, gdy utwór jest wstrzymany, a nie tylko podczas odtwarzania muzyki</string>
+    <string name="lock_screen_clock">Zegar</string>
+    <string name="lock_screen_clock_subtitle">Kompaktowy wiersz obok daty lub duży zegar nad okładką</string>
+    <string name="lock_screen_clock_compact">Kompaktowy</string>
+    <string name="lock_screen_clock_large">Duży</string>
+    <string name="lock_screen_animated_artwork">Animowana okładka</string>
+    <string name="lock_screen_animated_artwork_subtitle">Odtwarza Canvas i ruchome okładki na ekranie blokady. Spotify Canvas wypełnia ekran</string>
+    <string name="lock_screen_tall_artwork">Wysoka okładka</string>
+    <string name="lock_screen_tall_artwork_subtitle">Przycina statyczne okładki do wysokiego formatu 3:4 zamiast kwadratu</string>
+    <string name="lock_screen_quick_actions">Przyciski latarki i SpaceMusic</string>
+    <string name="lock_screen_quick_actions_subtitle">Dwa okrągłe przyciski pod odtwarzaczem: latarka oraz przycisk, który odblokowuje telefon i otwiera aplikację</string>
+    <string name="lock_screen_keep_awake">Nie wygaszaj ekranu</string>
+    <string name="lock_screen_keep_awake_subtitle">Zapobiega wygaszaniu ekranu, gdy wyświetla się odtwarzacz. Zużywa więcej baterii</string>
+    <string name="disable_artist_video">Wyłącz zapętlone wideo wykonawcy</string>
+    <string name="disable_artist_video_subtitle">Pokazuje zdjęcie zamiast zapętlonego wideo na stronach wykonawców i w najlepszych propozycjach na stronie głównej</string>
     <string name="synced_lyrics">Zsynchronizowany tekst</string>
     <string name="synced_lyrics_subtitle">Podświetla słowa na odtwarzaczu w miarę ich śpiewania</string>
     <string name="lyrics_sources">Źródła tekstów</string>
@@ -254,6 +278,8 @@
     <string name="stop_music_on_close_subtitle">Zatrzymuje odtwarzanie po usunięciu z listy ostatnich aplikacji</string>
     <string name="hide_volume_bar">Ukryj pasek głośności</string>
     <string name="hide_volume_bar_subtitle">Usuwa suwak głośności z głównego odtwarzacza</string>
+    <string name="hide_player_handle">Ukryj uchwyt odtwarzacza</string>
+    <string name="hide_player_handle_subtitle">Usuwa kreskę u góry głównego odtwarzacza</string>
     <string name="hide_status_bar_in_player">Ukryj pasek stanu w odtwarzaczu</string>
     <string name="hide_status_bar_in_player_subtitle">Ukrywa zegar, baterię i ikony powiadomień, gdy główny odtwarzacz jest otwarty</string>
     <string name="hide_song_status">Ukryj status utworu</string>
@@ -838,6 +864,8 @@
     <string name="listen_together_top_bar_fallback">Zapasowy · %1$s</string>
 
     <string name="vietnamese">Wietnamski</string>
+    <string name="keep_screen_on">Nie wygaszaj ekranu</string>
+    <string name="keep_screen_on_subtitle">Utrzymuje włączony ekran, gdy otwarty jest ekran odtwarzania; czas wygaszania urządzenia się nie zmienia</string>
 
     <string name="miscellaneous_footer">Po włączeniu, zamknięcie aplikacji z listy ostatnio używanych aplikacji zatrzyma odtwarzanie muzyki.</string>
 
@@ -880,6 +908,8 @@
     <string name="automix_mode_performance">Wydajność</string>
 
     <string name="automix_mode_performance_subtitle">4 wątki · najszybsza analiza · większe zużycie baterii</string>
+    <string name="haptic_feedback">Sprzężenie haptyczne</string>
+    <string name="haptic_feedback_subtitle">Wibruje podczas korzystania z elementów sterujących oraz gdy odtwarzanie zostaje wstrzymane, wznowione lub zmienia się utwór, na tym telefonie i połączonym zegarku.</string>
 
 
     <string name="automix_performance">Wydajność Automix</string>
@@ -958,6 +988,8 @@
     <string name="playlist_action">Playlista</string>
 
     <string name="prefer_usb_dac">Preferuj USB DAC</string>
+    <string name="auto_play_on_bluetooth_connection">Autoodtwarzanie po połączeniu Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Wznawia odtwarzanie po połączeniu słuchawek lub głośnika Bluetooth, chyba że sam je wstrzymałeś</string>
     <string name="loudness_normalization">Normalizacja głośności</string>
     <string name="loudness_normalization_subtitle">Wyrównuje głośność wszystkich utworów</string>
     <string name="loudness_off_on_speaker">Wyłącz na głośniku telefonu</string>
@@ -1329,6 +1361,10 @@
 
     <string name="source_needs_lossless_output">Wymaga wyjścia bezstratnego · użyj urządzenia obsługującego dźwięk bezstratny</string>
     <string name="source_needs_lossless_bt_codec">Wymaga wyjścia bezstratnego · Bluetooth używa %1$s; użyj urządzenia obsługującego dźwięk bezstratny</string>
+    <string name="bt_codec_upgrade_title">Przełącz na %1$s</string>
+    <string name="bt_codec_upgrade_detail">Twoje słuchawki obsługują %1$s, ale telefon używa %2$s. Dotknij, aby otworzyć Opcje programistyczne, i ustaw Kodek audio Bluetooth na %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Twoje słuchawki obsługują %1$s, ale telefon używa %2$s. Dotknij, aby otworzyć Informacje o telefonie, dotknij 7 razy Numer kompilacji, aby włączyć Opcje programistyczne, i ustaw Kodek audio Bluetooth na %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Wymaga wyjścia bezstratnego · Bluetooth używa %1$s, ale twoje słuchawki obsługują %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Wymaga wyjścia bezstratnego · nie można ustalić, jaki kodek Bluetooth jest używany</string>
     <string name="source_downloads_on">Pobieranie dozwolone</string>
     <string name="source_downloads_off">Tylko streaming</string>

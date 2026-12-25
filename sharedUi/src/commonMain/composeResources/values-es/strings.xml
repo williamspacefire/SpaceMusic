@@ -213,6 +213,20 @@
     <string name="queue_download">Descargar</string>
     <string name="queue_selection_remove">Quitar</string>
     <string name="queue_add_all_to_playlist">Añadir todas a la lista</string>
+    <string name="library_search_in">Buscar en %1$s</string>
+    <string name="library_search_no_matches">No hay resultados para “%1$s”</string>
+    <string name="library_search_no_matches_hint">Prueba a buscar con otra ortografía o palabra clave.</string>
+    <string name="library_view_list">Vista de lista</string>
+    <string name="library_view_grid">Vista de cuadrícula</string>
+    <string name="library_sort_recents">Recientes</string>
+    <string name="library_sort_alphabetical">Alfabético</string>
+    <string name="library_sort_alphabetical_desc">Alfabético (Z–A)</string>
+    <string name="library_kind_playlist">Playlist</string>
+    <string name="library_kind_album">Álbum</string>
+    <plurals name="library_item_count">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="other">%1$d elementos</item>
+    </plurals>
     <string name="mixes_yours">Tus mixes</string>
     <string name="mixes_none">Aún no hay mixes. Sigue escuchando y YouTube Music creará algunos para ti.</string>
     <string name="picked_with_ai">Elegida con ayuda de la IA</string>

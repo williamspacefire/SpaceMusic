@@ -5,6 +5,7 @@ import com.spacemusic.data.ai.CloudProvider
 import com.spacemusic.data.subsonic.SubsonicSongs
 import com.spacemusic.data.webdav.update
 import com.spacemusic.ui.components.VideoThumbnails
+import com.spacemusic.ui.haptics.HapticsSettings
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.ConnectivityManager
@@ -413,6 +414,13 @@ object AppSettings {
      * See [com.spacemusic.playback.smart.TransitionPlanner].
      */
     val smartFadeEnabled = MutableStateFlow(false)
+
+    /**
+     * SpaceMusic's own haptic switch. On by default, like the controls that were
+     * already buzzing; the system touch-feedback switch still has to be on too.
+     */
+    val hapticFeedbackEnabled = MutableStateFlow(true)
+
     private val _autoMixArtwork = MutableStateFlow(AutoMixArtworkPreferences())
     val autoMixArtwork = _autoMixArtwork.asStateFlow()
     val sleepTimerFadeOut = MutableStateFlow(true)
@@ -560,6 +568,9 @@ object AppSettings {
     /** Whether the listener's AI has a say in what [autoplay] puts there. */
     val queueAi = MutableStateFlow(true)
 
+    /** Automatically resume playback when a Bluetooth audio device connects. */
+    val autoPlayOnBluetoothConnection = MutableStateFlow(false)
+
     /** Whether the queue is held in shuffled order (Mix button). */
     val shuffleEnabled = MutableStateFlow(false)
 
@@ -577,6 +588,31 @@ object AppSettings {
 
     /** Show the output / Listen Together pill under the player's transport. */
     val showListenTogetherButton = MutableStateFlow(false)
+
+    /**
+     * Stand the full-screen lock screen player over the keyguard when the
+     * screen goes off while music plays. Off until asked for: it needs the
+     * "display over other apps" access to start from the background.
+     */
+    val lockScreenPlayer = MutableStateFlow(false)
+
+    /** Bring the lock screen player up for a paused track too, not only one that is playing. */
+    val lockScreenWhenPaused = MutableStateFlow(false)
+
+    /** The lock screen player's clock: one compact line, or the large stacked clock. */
+    val lockScreenLargeClock = MutableStateFlow(true)
+
+    /** Play a track's Canvas or motion cover on the lock screen when it has one. */
+    val lockScreenAnimatedArtwork = MutableStateFlow(true)
+
+    /** Crop a still cover to a tall 3:4 on the lock screen rather than showing it square. */
+    val lockScreenTallArtwork = MutableStateFlow(true)
+
+    /** The flashlight and camera buttons under the lock screen player's card. */
+    val lockScreenQuickActions = MutableStateFlow(true)
+
+    /** Keep the screen on for as long as the lock screen player shows. */
+    val lockScreenKeepAwake = MutableStateFlow(false)
 
     /** Freezes the main player's mesh gradient instead of letting it drift/crossfade. */
     val reduceAnimation = MutableStateFlow(false)
@@ -599,6 +635,12 @@ object AppSettings {
 
     /** Hides the volume slider on the main player, leaving the rest of the layout to reflow. */
     val hideVolumeBar = MutableStateFlow(false)
+
+    /** Keep the screen awake while the Now Playing sheet is open. */
+    val keepScreenOn = MutableStateFlow(false)
+
+    /** Hides the drag handle at the top of the main player; dragging down still closes it. */
+    val hidePlayerHandle = MutableStateFlow(false)
 
     /** Hides the device status bar (clock, battery, notifications) while the main player is open. */
     val hideStatusBarInPlayer = MutableStateFlow(false)
@@ -701,6 +743,7 @@ object AppSettings {
      * all. See [CanvasRepository][com.spacemusic.data.canvas.CanvasRepository].
      */
     val animatedCanvas = MutableStateFlow(true)
+    val disableArtistVideo = MutableStateFlow(false)
 
     /**
      * Whether [animatedCanvas] is allowed to actually stream on a metered
@@ -1204,6 +1247,8 @@ object AppSettings {
         downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         smartFadeEnabled.value = prefs.getBoolean(KEY_SMART_FADE, false)
+        hapticFeedbackEnabled.value = prefs.getBoolean(KEY_HAPTIC_FEEDBACK, true)
+        HapticsSettings.enabled = hapticFeedbackEnabled.value
         _autoMixArtwork.value = AutoMixArtworkPreferences(
             artTransition = prefs.getBoolean(KEY_AUTOMIX_ART_TRANSITION, false),
             miniPlayerTransition = prefs.getBoolean(KEY_AUTOMIX_MINI_ART_TRANSITION, false),
@@ -1251,11 +1296,19 @@ object AppSettings {
         }.getOrDefault(AppFont.DEFAULT)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         queueAi.value = prefs.getBoolean(KEY_QUEUE_AI, true)
+        autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
         showNerdStats.value = prefs.getBoolean(KEY_NERD_STATS, false)
         showBestPart.value = prefs.getBoolean(KEY_BEST_PART, true)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
+        lockScreenPlayer.value = prefs.getBoolean(KEY_LOCK_SCREEN_PLAYER, false)
+        lockScreenWhenPaused.value = prefs.getBoolean(KEY_LOCK_SCREEN_WHEN_PAUSED, false)
+        lockScreenLargeClock.value = prefs.getBoolean(KEY_LOCK_SCREEN_LARGE_CLOCK, true)
+        lockScreenAnimatedArtwork.value = prefs.getBoolean(KEY_LOCK_SCREEN_ANIMATED_ARTWORK, true)
+        lockScreenTallArtwork.value = prefs.getBoolean(KEY_LOCK_SCREEN_TALL_ARTWORK, true)
+        lockScreenQuickActions.value = prefs.getBoolean(KEY_LOCK_SCREEN_QUICK_ACTIONS, true)
+        lockScreenKeepAwake.value = prefs.getBoolean(KEY_LOCK_SCREEN_KEEP_AWAKE, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
         onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
         highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
@@ -1264,6 +1317,8 @@ object AppSettings {
         )
         stopOnTaskRemoved.value = prefs.getBoolean(KEY_STOP_ON_TASK_REMOVED, true)
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
+        keepScreenOn.value = prefs.getBoolean(KEY_KEEP_SCREEN_ON, false)
+        hidePlayerHandle.value = prefs.getBoolean(KEY_HIDE_PLAYER_HANDLE, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
         learnFromUse.value = prefs.getBoolean(KEY_LEARN_FROM_USE, true)
@@ -1295,6 +1350,7 @@ object AppSettings {
             reduceDynamicBlur.value = false
         }
         animatedCanvas.value = prefs.getBoolean(KEY_ANIMATED_CANVAS, true)
+        disableArtistVideo.value = prefs.getBoolean(KEY_DISABLE_ARTIST_VIDEO, false)
         canvasOverCellular.value = prefs.getBoolean(KEY_CANVAS_OVER_CELLULAR, false)
         disableSpotifyCanvas.value = prefs.getBoolean(KEY_DISABLE_SPOTIFY_CANVAS, false)
         spotifyCanvasAutoHide.value = prefs.getBoolean(KEY_SPOTIFY_CANVAS_AUTO_HIDE, true)
@@ -1375,6 +1431,7 @@ object AppSettings {
             webdavPassword.value,
         )
         pinnedPlaylists.value = readPinnedPlaylists()
+        dropDiscordLoginFromAndroidIdentity()
         discordToken.value = authStore.discordToken.orEmpty()
         discordUsername.value = prefs.getString(KEY_DISCORD_USERNAME, "").orEmpty()
         discordName.value = prefs.getString(KEY_DISCORD_NAME, "").orEmpty()
@@ -1514,6 +1571,11 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_QUEUE_AI, value).apply()
     }
 
+    fun setAutoPlayOnBluetoothConnection(value: Boolean) {
+        autoPlayOnBluetoothConnection.value = value
+        prefs.edit().putBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, value).apply()
+    }
+
     fun setShuffleEnabled(value: Boolean) {
         shuffleEnabled.value = value
         prefs.edit().putBoolean(KEY_SHUFFLE_ENABLED, value).apply()
@@ -1595,6 +1657,12 @@ object AppSettings {
         }
         smartFadeEnabled.value = value
         prefs.edit().putBoolean(KEY_SMART_FADE, value).apply()
+    }
+
+    fun setHapticFeedbackEnabled(value: Boolean) {
+        hapticFeedbackEnabled.value = value
+        HapticsSettings.enabled = value
+        prefs.edit().putBoolean(KEY_HAPTIC_FEEDBACK, value).apply()
     }
 
     fun setAutoMixArtTransition(value: Boolean) {
@@ -1736,6 +1804,41 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_LISTEN_TOGETHER_BUTTON, value).apply()
     }
 
+    fun setLockScreenPlayer(value: Boolean) {
+        lockScreenPlayer.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_PLAYER, value).apply()
+    }
+
+    fun setLockScreenWhenPaused(value: Boolean) {
+        lockScreenWhenPaused.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_WHEN_PAUSED, value).apply()
+    }
+
+    fun setLockScreenLargeClock(value: Boolean) {
+        lockScreenLargeClock.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_LARGE_CLOCK, value).apply()
+    }
+
+    fun setLockScreenAnimatedArtwork(value: Boolean) {
+        lockScreenAnimatedArtwork.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_ANIMATED_ARTWORK, value).apply()
+    }
+
+    fun setLockScreenTallArtwork(value: Boolean) {
+        lockScreenTallArtwork.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_TALL_ARTWORK, value).apply()
+    }
+
+    fun setLockScreenQuickActions(value: Boolean) {
+        lockScreenQuickActions.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_QUICK_ACTIONS, value).apply()
+    }
+
+    fun setLockScreenKeepAwake(value: Boolean) {
+        lockScreenKeepAwake.value = value
+        prefs.edit().putBoolean(KEY_LOCK_SCREEN_KEEP_AWAKE, value).apply()
+    }
+
     fun setThemeMode(value: ThemeMode) {
         themeMode.value = value
         prefs.edit().putString(KEY_THEME, value.name).apply()
@@ -1767,6 +1870,16 @@ object AppSettings {
     fun setHideVolumeBar(value: Boolean) {
         hideVolumeBar.value = value
         prefs.edit().putBoolean(KEY_HIDE_VOLUME_BAR, value).apply()
+    }
+
+    fun setKeepScreenOn(value: Boolean) {
+        keepScreenOn.value = value
+        prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
+    }
+
+    fun setHidePlayerHandle(value: Boolean) {
+        hidePlayerHandle.value = value
+        prefs.edit().putBoolean(KEY_HIDE_PLAYER_HANDLE, value).apply()
     }
 
     fun setHideStatusBarInPlayer(value: Boolean) {
@@ -2043,6 +2156,11 @@ object AppSettings {
     fun setAnimatedCanvas(value: Boolean) {
         animatedCanvas.value = value
         prefs.edit().putBoolean(KEY_ANIMATED_CANVAS, value).apply()
+    }
+
+    fun setDisableArtistVideo(value: Boolean) {
+        disableArtistVideo.value = value
+        prefs.edit().putBoolean(KEY_DISABLE_ARTIST_VIDEO, value).apply()
     }
 
     fun setCanvasOverCellular(value: Boolean) {
@@ -2575,6 +2693,32 @@ object AppSettings {
         return stored.split(",").filter { it.isNotBlank() }
     }
 
+    /**
+     * Signs out, once, a Discord login saved before the app identified as
+     * Discord's web client.
+     *
+     * Those builds presented the web login's token as Discord's Android app,
+     * and Discord revoked it at the first gateway connection. The saved token
+     * is therefore dead, but the screens still showed the account as
+     * connected, with no presence and nothing to say why. Dropping it shows
+     * the sign-in instead. The WebView's Discord login goes too, so signing in
+     * again starts clean rather than reading the revoked token back out of it.
+     */
+    private fun dropDiscordLoginFromAndroidIdentity() {
+        if (authStore.discordToken.isNullOrEmpty() || authStore.discordTokenHasWebIdentity) return
+        authStore.discordToken = null
+        prefs.edit()
+            .remove(KEY_DISCORD_USERNAME)
+            .remove(KEY_DISCORD_NAME)
+            .remove(KEY_DISCORD_AVATAR)
+            .apply()
+        // Posted: CookieManager loads the WebView provider, which is not
+        // worth holding up launch for.
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            runCatching { com.spacemusic.auth.clearDiscordWebSession() }
+        }
+    }
+
     /** Forgets the account: token and cached profile. */
     fun clearDiscordAccount() {
         setDiscordToken("")
@@ -2710,6 +2854,7 @@ object AppSettings {
     private const val KEY_DOWNLOAD_LIKED_SONGS = "download_liked_songs"
     private const val KEY_CROSSFADE = "crossfade_seconds"
     private const val KEY_SMART_FADE = "smart_fade_enabled"
+    private const val KEY_HAPTIC_FEEDBACK = "haptic_feedback_enabled"
     private const val KEY_AUTOMIX_ART_TRANSITION = "automix_art_transition"
     private const val KEY_AUTOMIX_MINI_ART_TRANSITION = "automix_mini_art_transition"
     private const val KEY_SLEEP_TIMER_FADE_OUT = "sleep_timer_fade_out"
@@ -2737,11 +2882,19 @@ object AppSettings {
     private const val KEY_APP_FONT = "app_font"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_QUEUE_AI = "queue_ai"
+    private const val KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION = "auto_play_on_bluetooth_connection"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"
     private const val KEY_NERD_STATS = "show_nerd_stats"
     private const val KEY_BEST_PART = "show_best_part"
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"
+    private const val KEY_LOCK_SCREEN_PLAYER = "lock_screen_player"
+    private const val KEY_LOCK_SCREEN_WHEN_PAUSED = "lock_screen_when_paused"
+    private const val KEY_LOCK_SCREEN_LARGE_CLOCK = "lock_screen_large_clock"
+    private const val KEY_LOCK_SCREEN_ANIMATED_ARTWORK = "lock_screen_animated_artwork"
+    private const val KEY_LOCK_SCREEN_TALL_ARTWORK = "lock_screen_tall_artwork"
+    private const val KEY_LOCK_SCREEN_QUICK_ACTIONS = "lock_screen_quick_actions"
+    private const val KEY_LOCK_SCREEN_KEEP_AWAKE = "lock_screen_keep_awake"
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
     private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
@@ -2749,6 +2902,8 @@ object AppSettings {
     private const val KEY_PERFORMANCE_REFRESH_RATE = "performance_refresh_rate"
     private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"
     private const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
+    private const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+    private const val KEY_HIDE_PLAYER_HANDLE = "hide_player_handle"
     private const val KEY_HIDE_STATUS_BAR_IN_PLAYER = "hide_status_bar_in_player"
     private const val KEY_HIDE_SONG_STATUS = "hide_song_status"
     private const val KEY_LEARN_FROM_USE = "learn_from_use"
@@ -2779,6 +2934,7 @@ object AppSettings {
     private const val KEY_LYRICS_OFFSET_MS = "lyrics_offset_ms"
     private const val KEY_TRANSLATION_LANGUAGE = "translation_language"
     private const val KEY_ANIMATED_CANVAS = "animated_canvas"
+    private const val KEY_DISABLE_ARTIST_VIDEO = "disable_artist_video"
     private const val KEY_CANVAS_OVER_CELLULAR = "canvas_over_cellular"
     private const val KEY_DISABLE_SPOTIFY_CANVAS = "disable_spotify_canvas"
     private const val KEY_SPOTIFY_CANVAS_AUTO_HIDE = "spotify_canvas_auto_hide"

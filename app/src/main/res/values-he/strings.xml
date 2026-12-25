@@ -243,6 +243,30 @@
     <string name="disable_blend_effects_subtitle">מציג את סמלי הנגן, הטקסט והתפריטים הכהים בלבן רגיל במקום לצבוע אותם בצבעי העטיפה</string>
     <string name="full_screen_cover_art">עטיפת אלבום במסך מלא</string>
     <string name="animated_cover_art">עטיפת אלבום מונפשת</string>
+    <string name="lock_screen_player">נגן במסך הנעילה</string>
+    <string name="lock_screen_player_subtitle">מציג את השיר במסך מלא מעל מסך הנעילה בזמן שמוזיקה מתנגנת. מחליקים למעלה כדי לבטל את הנעילה</string>
+    <string name="lock_screen_player_permission">מתן גישה</string>
+    <string name="lock_screen_player_permission_subtitle">נדרשת ההרשאה \"הצגה מעל אפליקציות אחרות\" כדי להופיע כשהמסך כבה</string>
+    <string name="lock_screen_flashlight">פנס</string>
+    <string name="lock_screen_open_app">פתיחת SpaceMusic</string>
+    <string name="lock_screen">מסך נעילה</string>
+    <string name="lock_screen_footer">הנגן מוצג מעל מסך הנעילה של הטלפון במקום להחליף אותו, כך שקוד ה-PIN, קו ביטול הנעילה וטביעת האצבע ממשיכים להגן על הטלפון. מחליקים למעלה או לוחצים על \"חזרה\" כדי להגיע אליו.</string>
+    <string name="lock_screen_when_paused">הצגה גם בהשהיה</string>
+    <string name="lock_screen_when_paused_subtitle">מופיע גם כשהשיר מושהה, ולא רק בזמן שמוזיקה מתנגנת</string>
+    <string name="lock_screen_clock">שעון</string>
+    <string name="lock_screen_clock_subtitle">שורה קומפקטית ליד התאריך, או שעון גדול מעל העטיפה</string>
+    <string name="lock_screen_clock_compact">קומפקטי</string>
+    <string name="lock_screen_clock_large">גדול</string>
+    <string name="lock_screen_animated_artwork">עטיפה מונפשת</string>
+    <string name="lock_screen_animated_artwork_subtitle">מנגן Canvas ועטיפות מונפשות במסך הנעילה. Spotify Canvas ממלא את המסך</string>
+    <string name="lock_screen_tall_artwork">עטיפה גבוהה</string>
+    <string name="lock_screen_tall_artwork_subtitle">חותך עטיפות סטטיות למסגרת גבוהה של 3:4 במקום ריבוע</string>
+    <string name="lock_screen_quick_actions">כפתורי פנס ו-SpaceMusic</string>
+    <string name="lock_screen_quick_actions_subtitle">שני הכפתורים העגולים מתחת לנגן: הפנס, וכפתור שמבטל את הנעילה ופותח את האפליקציה</string>
+    <string name="lock_screen_keep_awake">השארת המסך דלוק</string>
+    <string name="lock_screen_keep_awake_subtitle">מונע מהמסך לכבות בזמן שהנגן מוצג. צורך יותר סוללה</string>
+    <string name="disable_artist_video">השבתת סרטון הלולאה של האמן</string>
+    <string name="disable_artist_video_subtitle">מציג תמונת סטילס במקום סרטון הלולאה בדפי אמנים ובבחירות המובילות בדף הבית</string>
     <string name="synced_lyrics">מילות שיר מסונכרנות</string>
     <string name="synced_lyrics_subtitle">מדגיש את המילים בנגן בזמן שהן מושרות</string>
     <string name="lyrics_sources">מקורות מילות שיר</string>
@@ -257,6 +281,8 @@
     <string name="stop_music_on_close_subtitle">עוצר את ההשמעה כשמחליקים את האפליקציה החוצה ממסך האפליקציות האחרונות</string>
     <string name="hide_volume_bar">הסתרת סרגל עוצמת הקול</string>
     <string name="hide_volume_bar_subtitle">מסיר את מחוון עוצמת הקול מהנגן הראשי</string>
+    <string name="hide_player_handle">הסתרת ידית הנגן</string>
+    <string name="hide_player_handle_subtitle">מסיר את הקו בראש הנגן הראשי</string>
     <string name="hide_status_bar_in_player">הסתרת שורת המצב בנגן</string>
     <string name="hide_status_bar_in_player_subtitle">מסתיר את השעון, הסוללה וסמלי ההתראות כשהנגן הראשי פתוח</string>
     <string name="hide_song_status">הסתרת סטטוס השיר</string>
@@ -811,6 +837,8 @@
     <string name="listen_together_top_bar_fallback">גיבוי · %1$s</string>
 
     <string name="vietnamese">וייטנאמית</string>
+    <string name="keep_screen_on">השארת המסך דלוק</string>
+    <string name="keep_screen_on_subtitle">משאיר את המסך דלוק כל עוד מסך הניגון פתוח; זמן הכיבוי של המכשיר לא משתנה</string>
 
     <string name="miscellaneous_footer">כשמופעל, סגירת האפליקציה ממסך האפליקציות האחרונות תעצור גם את השמעת המוזיקה.</string>
 
@@ -851,6 +879,8 @@
     <string name="automix_mode_performance">ביצועים</string>
 
     <string name="automix_mode_performance_subtitle">4 תהליכונים · ניתוח מהיר ביותר · שימוש מוגבר בסוללה</string>
+    <string name="haptic_feedback">משוב הפטי</string>
+    <string name="haptic_feedback_subtitle">רוטט בעת שימוש בפקדים וכאשר ההפעלה מושהית, ממשיכה או מחליפה רצועה, בטלפון הזה ובשעון מותאם.</string>
 
 
     <string name="automix_performance">ביצועי Automix</string>
@@ -929,6 +959,8 @@
     <string name="playlist_action">פלייליסט</string>
 
     <string name="prefer_usb_dac">העדף USB DAC</string>
+    <string name="auto_play_on_bluetooth_connection">הפעלה אוטומטית בחיבור Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">ממשיך את הניגון כשאוזניות או רמקול Bluetooth מתחברים, אלא אם השהית אותו בעצמך</string>
     <string name="loudness_normalization">נרמול עוצמה</string>
     <string name="loudness_normalization_subtitle">מביא כל רצועה לאותה עוצמה נשמעת</string>
     <string name="loudness_off_on_speaker">השבתה ברמקול הטלפון</string>
@@ -1298,6 +1330,10 @@
 
     <string name="source_needs_lossless_output">דורש פלט ללא אובדן · השתמשו במכשיר שתומך באודיו ללא אובדן</string>
     <string name="source_needs_lossless_bt_codec">דורש פלט ללא אובדן · ה‑Bluetooth משתמש ב‑%1$s; השתמשו במכשיר שתומך באודיו ללא אובדן</string>
+    <string name="bt_codec_upgrade_title">מעבר ל-%1$s</string>
+    <string name="bt_codec_upgrade_detail">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">האוזניות שלך תומכות ב-%1$s, אבל הטלפון משתמש ב-%2$s. הקישו כדי לפתוח את \'אודות הטלפון\', הקישו 7 פעמים על \'מספר Build\' כדי להפעיל את אפשרויות המפתחים, ושם הגדירו את קודק האודיו של Bluetooth ל-%1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">נדרש פלט ללא אובדן · Bluetooth פועל ב-%1$s, אבל האוזניות שלך תומכות ב-%2$s</string>
     <string name="source_needs_lossless_bt_unknown">דורש פלט ללא אובדן · לא ניתן לדעת באיזה קודק Bluetooth נעשה שימוש</string>
     <string name="source_downloads_on">הורדות מותרות</string>
     <string name="source_downloads_off">הזרמה בלבד</string>

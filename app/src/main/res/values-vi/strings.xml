@@ -218,6 +218,8 @@
     <string name="turkish">Tiếng Thổ Nhĩ Kỳ</string>
     <string name="korean">Tiếng Hàn</string>
     <string name="vietnamese">Tiếng Việt</string>
+    <string name="keep_screen_on">Giữ màn hình luôn bật</string>
+    <string name="keep_screen_on_subtitle">Giữ màn hình bật khi màn hình Đang phát mở; thời gian chờ của thiết bị không thay đổi</string>
     <string name="show_all">Xem tất cả</string>
     <string name="grid_view">Lưới</string>
     <string name="list_view">Danh sách</string>
@@ -247,6 +249,8 @@
     <string name="automix_mode_balanced_subtitle">2 luồng · mức cân bằng khuyên dùng giữa tốc độ, nhiệt độ và pin</string>
     <string name="automix_mode_performance">Hiệu năng cao</string>
     <string name="automix_mode_performance_subtitle">4 luồng · phân tích nhanh nhất · tỏa nhiệt và tốn pin hơn</string>
+    <string name="haptic_feedback">Phản hồi xúc giác</string>
+    <string name="haptic_feedback_subtitle">Rung khi dùng các nút điều khiển và khi phát lại tạm dừng, tiếp tục hoặc chuyển bài, trên điện thoại này và đồng hồ đã ghép nối.</string>
     <string name="skip_silence">Bỏ qua đoạn im lặng</string>
     <string name="skip_silence_subtitle">Cắt bớt các khoảng lặng dài hơn 1 giây</string>
     <string name="skip_silence_float_subtitle">Không khả dụng với đầu ra float 32-bit</string>
@@ -273,6 +277,30 @@
     <string name="player_theme_simple_subtitle">Ảnh bìa làm mờ phía sau toàn bộ trình phát</string>
     <string name="player_theme_legacy_subtitle">Mang lại các đốm màu chuyển động phía sau trình phát từ phiên bản 1.5</string>
     <string name="animated_cover_art">Ảnh bìa động</string>
+    <string name="lock_screen_player">Trình phát trên màn hình khóa</string>
+    <string name="lock_screen_player_subtitle">Hiển thị bài hát toàn màn hình trên màn hình khóa khi đang phát nhạc. Vuốt lên để mở khóa</string>
+    <string name="lock_screen_player_permission">Cho phép truy cập</string>
+    <string name="lock_screen_player_permission_subtitle">Cần quyền \"Hiển thị trên các ứng dụng khác\" để xuất hiện khi màn hình tắt</string>
+    <string name="lock_screen_flashlight">Đèn pin</string>
+    <string name="lock_screen_open_app">Mở SpaceMusic</string>
+    <string name="lock_screen">Màn hình khóa</string>
+    <string name="lock_screen_footer">Trình phát hiển thị bên trên màn hình khóa của điện thoại chứ không thay thế nó, nên mã PIN, hình mở khóa và vân tay vẫn bảo vệ điện thoại của bạn. Vuốt lên hoặc nhấn Quay lại để về màn hình khóa.</string>
+    <string name="lock_screen_when_paused">Hiển thị khi tạm dừng</string>
+    <string name="lock_screen_when_paused_subtitle">Cũng xuất hiện khi bài hát tạm dừng, không chỉ khi đang phát nhạc</string>
+    <string name="lock_screen_clock">Đồng hồ</string>
+    <string name="lock_screen_clock_subtitle">Một dòng gọn bên cạnh ngày, hoặc đồng hồ lớn phía trên ảnh bìa</string>
+    <string name="lock_screen_clock_compact">Gọn</string>
+    <string name="lock_screen_clock_large">Lớn</string>
+    <string name="lock_screen_animated_artwork">Ảnh bìa động</string>
+    <string name="lock_screen_animated_artwork_subtitle">Phát Canvas và ảnh bìa chuyển động trên màn hình khóa. Spotify Canvas phủ kín màn hình</string>
+    <string name="lock_screen_tall_artwork">Ảnh bìa dọc</string>
+    <string name="lock_screen_tall_artwork_subtitle">Cắt ảnh bìa tĩnh thành khung dọc 3:4 thay vì hình vuông</string>
+    <string name="lock_screen_quick_actions">Nút đèn pin và SpaceMusic</string>
+    <string name="lock_screen_quick_actions_subtitle">Hai nút tròn bên dưới trình phát: đèn pin và nút mở khóa vào ứng dụng</string>
+    <string name="lock_screen_keep_awake">Giữ màn hình luôn bật</string>
+    <string name="lock_screen_keep_awake_subtitle">Ngăn màn hình tắt khi trình phát đang hiển thị. Tốn pin hơn</string>
+    <string name="disable_artist_video">Tắt video lặp của nghệ sĩ</string>
+    <string name="disable_artist_video_subtitle">Hiển thị ảnh tĩnh thay cho video lặp trên trang nghệ sĩ và mục đề xuất hàng đầu ở Trang chủ</string>
     <string name="synced_lyrics">Lời bài hát đồng bộ</string>
     <string name="synced_lyrics_subtitle">Làm sáng các từ trên trình phát khi đang được hát</string>
     <string name="lyrics_sources">Nguồn lời bài hát</string>
@@ -287,6 +315,8 @@
     <string name="stop_music_on_close_subtitle">Dừng phát nhạc khi vuốt đóng khỏi danh sách ứng dụng gần đây</string>
     <string name="hide_volume_bar">Ẩn thanh âm lượng</string>
     <string name="hide_volume_bar_subtitle">Bỏ thanh trượt âm lượng khỏi trình phát chính</string>
+    <string name="hide_player_handle">Ẩn tay kéo trình phát</string>
+    <string name="hide_player_handle_subtitle">Bỏ gạch ở đầu trình phát chính</string>
     <string name="hide_status_bar_in_player">Ẩn thanh trạng thái trong trình phát</string>
     <string name="hide_status_bar_in_player_subtitle">Ẩn đồng hồ, pin và biểu tượng thông báo khi trình phát chính đang mở</string>
     <string name="hide_song_status">Ẩn trạng thái bài hát</string>
@@ -748,6 +778,8 @@
     <string name="playlist_updates_channel">Cập nhật danh sách phát</string>
     <string name="output_precision">Độ chính xác đầu ra</string>
     <string name="prefer_usb_dac">Ưu tiên DAC USB</string>
+    <string name="auto_play_on_bluetooth_connection">Tự động phát khi kết nối Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Tiếp tục phát khi tai nghe hoặc loa Bluetooth kết nối, trừ khi bạn tự tạm dừng</string>
     <string name="loudness_normalization">Chuẩn hóa âm lượng</string>
     <string name="loudness_normalization_subtitle">Cân bằng âm lượng giữa các bài hát</string>
     <string name="loudness_off_on_speaker">Tắt trên loa điện thoại</string>
@@ -1206,6 +1238,10 @@
 
     <string name="source_needs_lossless_output">Cần đầu ra lossless · hãy dùng thiết bị hỗ trợ lossless</string>
     <string name="source_needs_lossless_bt_codec">Cần đầu ra lossless · Bluetooth đang dùng %1$s; hãy dùng thiết bị hỗ trợ lossless</string>
+    <string name="bt_codec_upgrade_title">Chuyển sang %1$s</string>
+    <string name="bt_codec_upgrade_detail">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Thông tin điện thoại, nhấn Số hiệu bản tạo 7 lần để bật Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Cần đầu ra lossless · Bluetooth đang dùng %1$s nhưng tai nghe của bạn hỗ trợ %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Cần đầu ra lossless · không xác định được codec Bluetooth đang dùng</string>
     <string name="source_downloads_on">Cho phép tải xuống</string>
     <string name="source_downloads_off">Chỉ phát trực tuyến</string>

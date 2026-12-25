@@ -237,6 +237,30 @@
     <string name="disable_blend_effects_subtitle">プレーヤーのアイコン、テキスト、ダークメニューをアートワークの色に染めず、白で表示します</string>
     <string name="full_screen_cover_art">全画面カバーアート</string>
     <string name="animated_cover_art">アニメーションカバーアート</string>
+    <string name="lock_screen_player">ロック画面プレイヤー</string>
+    <string name="lock_screen_player_subtitle">音楽の再生中、ロック画面の上に曲を全画面で表示します。上にスワイプでロック解除</string>
+    <string name="lock_screen_player_permission">アクセスを許可</string>
+    <string name="lock_screen_player_permission_subtitle">画面がオフになったときに表示するには「他のアプリの上に重ねて表示」が必要です</string>
+    <string name="lock_screen_flashlight">ライト</string>
+    <string name="lock_screen_open_app">SpaceMusicを開く</string>
+    <string name="lock_screen">ロック画面</string>
+    <string name="lock_screen_footer">プレイヤーは端末のロック画面を置き換えずにその上に表示されるため、PIN、パターン、指紋による保護はそのままです。上にスワイプするか戻るを押すとロック画面に移ります。</string>
+    <string name="lock_screen_when_paused">一時停止中も表示</string>
+    <string name="lock_screen_when_paused_subtitle">音楽の再生中だけでなく、曲を一時停止しているときにも表示します</string>
+    <string name="lock_screen_clock">時計</string>
+    <string name="lock_screen_clock_subtitle">日付の横のコンパクトな1行、またはアートワーク上の大きな時計</string>
+    <string name="lock_screen_clock_compact">コンパクト</string>
+    <string name="lock_screen_clock_large">大</string>
+    <string name="lock_screen_animated_artwork">アニメーションアートワーク</string>
+    <string name="lock_screen_animated_artwork_subtitle">ロック画面でCanvasや動くカバーを再生します。Spotify Canvasは全画面に表示されます</string>
+    <string name="lock_screen_tall_artwork">縦長アートワーク</string>
+    <string name="lock_screen_tall_artwork_subtitle">静止画のカバーを正方形ではなく縦長の3:4にトリミングします</string>
+    <string name="lock_screen_quick_actions">ライトとSpaceMusicのボタン</string>
+    <string name="lock_screen_quick_actions_subtitle">プレイヤーの下にある2つの丸いボタン：ライトと、ロックを解除してアプリを開くボタン</string>
+    <string name="lock_screen_keep_awake">画面をオンのままにする</string>
+    <string name="lock_screen_keep_awake_subtitle">プレイヤーの表示中は画面がオフになりません。バッテリーの消費が増えます</string>
+    <string name="disable_artist_video">アーティストのループ動画をオフ</string>
+    <string name="disable_artist_video_subtitle">アーティストページとホームのトップピックで、ループ動画の代わりに静止画を表示します</string>
     <string name="synced_lyrics">同期歌詞</string>
     <string name="synced_lyrics_subtitle">歌われている歌詞をプレイヤー上でハイライト表示します</string>
     <string name="lyrics_sources">歌詞のソース</string>
@@ -251,6 +275,8 @@
     <string name="stop_music_on_close_subtitle">アプリを最近のアプリから消すと再生を停止します</string>
     <string name="hide_volume_bar">音量バーを隠す</string>
     <string name="hide_volume_bar_subtitle">メインプレイヤーから音量スライダーを削除します</string>
+    <string name="hide_player_handle">プレイヤーのハンドルを隠す</string>
+    <string name="hide_player_handle_subtitle">メインプレイヤー上部のバーを削除します</string>
     <string name="hide_status_bar_in_player">プレイヤーでステータスバーを隠す</string>
     <string name="hide_status_bar_in_player_subtitle">メインプレイヤーを開いている間、時計・バッテリー・通知アイコンを非表示にします</string>
     <string name="hide_song_status">曲のステータスを隠す</string>
@@ -782,6 +808,8 @@
     <string name="listen_together_top_bar_fallback">フォールバック · %1$s</string>
 
     <string name="vietnamese">ベトナム語</string>
+    <string name="keep_screen_on">画面をオンのままにする</string>
+    <string name="keep_screen_on_subtitle">再生画面を開いている間は画面をオンのままにします。端末のスリープ設定は変わりません</string>
 
     <string name="miscellaneous_footer">オンにすると、最近のアプリ画面からアプリを終了した際に音楽の再生も停止します。</string>
 
@@ -819,6 +847,8 @@
     <string name="output_precision">出力精度</string>
 
     <string name="prefer_usb_dac">USB DAC を優先</string>
+    <string name="auto_play_on_bluetooth_connection">Bluetooth接続時に自動再生</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Bluetoothのヘッドホンやスピーカーが接続されたら再生を再開します（自分で一時停止した場合を除く）</string>
     <string name="loudness_normalization">音量の正規化</string>
     <string name="loudness_normalization_subtitle">すべての曲を同じラウドネスにそろえます</string>
     <string name="loudness_off_on_speaker">バイトフォンで無効化</string>
@@ -955,6 +985,8 @@
     <string name="automix_mode_performance">高パフォーマンス</string>
 
     <string name="automix_mode_performance_subtitle">4 スレッド · 最速分析 · 発熱とバッテリー消費が高くなります</string>
+    <string name="haptic_feedback">触覚フィードバック</string>
+    <string name="haptic_feedback_subtitle">コントロールの操作時や、再生の一時停止・再開・トラック変更時に、このスマートフォンとペアリングしたウォッチで振動します。</string>
 
 
     <string name="automix_performance">Automix パフォーマンス</string>
@@ -1267,6 +1299,10 @@
 
     <string name="source_needs_lossless_output">ロスレス出力が必要 · ロスレス対応のデバイスを使用してください</string>
     <string name="source_needs_lossless_bt_codec">ロスレス出力が必要 · Bluetoothは%1$sです。ロスレス対応のデバイスを使用してください</string>
+    <string name="bt_codec_upgrade_title">%1$s に切り替え</string>
+    <string name="bt_codec_upgrade_detail">ヘッドホンは %1$s に対応していますが、スマートフォンは %2$s を使用しています。タップして開発者向けオプションを開き、Bluetooth オーディオ コーデックを %1$s に設定してください。</string>
+    <string name="bt_codec_upgrade_detail_enable">ヘッドホンは %1$s に対応していますが、スマートフォンは %2$s を使用しています。タップして「端末情報」を開き、ビルド番号を 7 回タップして開発者向けオプションを有効にしてから、Bluetooth オーディオ コーデックを %1$s に設定してください。</string>
+    <string name="source_needs_lossless_bt_upgrade">ロスレス出力が必要 · Bluetoothは%1$sですが、ヘッドホンは%2$sに対応しています</string>
     <string name="source_needs_lossless_bt_unknown">ロスレス出力が必要 · 使用中のBluetoothコーデックを判別できません</string>
     <string name="source_downloads_on">ダウンロード可</string>
     <string name="source_downloads_off">ストリーミングのみ</string>

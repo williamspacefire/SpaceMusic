@@ -242,6 +242,30 @@
     <string name="disable_blend_effects_subtitle">Zeigt Player-Symbole, Text und dunkle Menüs in reinem Weiß, statt sie mit dem Cover einzufärben</string>
     <string name="full_screen_cover_art">Vollbild-Cover</string>
     <string name="animated_cover_art">Animiertes Cover</string>
+    <string name="lock_screen_player">Sperrbildschirm-Player</string>
+    <string name="lock_screen_player_subtitle">Zeigt den Song im Vollbild über dem Sperrbildschirm, während Musik läuft. Zum Entsperren nach oben wischen</string>
+    <string name="lock_screen_player_permission">Zugriff erlauben</string>
+    <string name="lock_screen_player_permission_subtitle">Benötigt „Über anderen Apps einblenden“, um zu erscheinen, wenn sich der Bildschirm ausschaltet</string>
+    <string name="lock_screen_flashlight">Taschenlampe</string>
+    <string name="lock_screen_open_app">SpaceMusic öffnen</string>
+    <string name="lock_screen">Sperrbildschirm</string>
+    <string name="lock_screen_footer">Der Player liegt über dem Sperrbildschirm deines Handys, statt ihn zu ersetzen – PIN, Muster und Fingerabdruck schützen dein Handy also weiterhin. Wische nach oben oder drücke Zurück, um ihn zu erreichen.</string>
+    <string name="lock_screen_when_paused">Auch pausiert anzeigen</string>
+    <string name="lock_screen_when_paused_subtitle">Erscheint auch, wenn ein Song pausiert ist, nicht nur während Musik läuft</string>
+    <string name="lock_screen_clock">Uhr</string>
+    <string name="lock_screen_clock_subtitle">Eine kompakte Zeile neben dem Datum oder die große Uhr über dem Cover</string>
+    <string name="lock_screen_clock_compact">Kompakt</string>
+    <string name="lock_screen_clock_large">Groß</string>
+    <string name="lock_screen_animated_artwork">Animiertes Cover</string>
+    <string name="lock_screen_animated_artwork_subtitle">Spielt Canvas- und bewegte Cover auf dem Sperrbildschirm ab. Spotify Canvas füllt den Bildschirm</string>
+    <string name="lock_screen_tall_artwork">Hohes Cover</string>
+    <string name="lock_screen_tall_artwork_subtitle">Schneidet Standbild-Cover auf ein hohes 3:4-Format statt auf ein Quadrat zu</string>
+    <string name="lock_screen_quick_actions">Taschenlampen- und SpaceMusic-Tasten</string>
+    <string name="lock_screen_quick_actions_subtitle">Die beiden runden Tasten unter dem Player: die Taschenlampe und eine, die entsperrt und die App öffnet</string>
+    <string name="lock_screen_keep_awake">Bildschirm wach halten</string>
+    <string name="lock_screen_keep_awake_subtitle">Verhindert, dass sich der Bildschirm ausschaltet, solange der Player angezeigt wird. Verbraucht mehr Akku</string>
+    <string name="disable_artist_video">Loop-Video des Künstlers deaktivieren</string>
+    <string name="disable_artist_video_subtitle">Zeigt auf Künstlerseiten und in den Top-Empfehlungen auf der Startseite ein Standbild statt des Loop-Videos</string>
     <string name="synced_lyrics">Synchronisierte Songtexte</string>
     <string name="synced_lyrics_subtitle">Hebt die Wörter im Player passend zum Gesang hervor</string>
     <string name="lyrics_sources">Songtext-Quellen</string>
@@ -256,6 +280,8 @@
     <string name="stop_music_on_close_subtitle">Stoppt die Wiedergabe, wenn die App aus den letzten Apps entfernt wird</string>
     <string name="hide_volume_bar">Lautstärkeleiste ausblenden</string>
     <string name="hide_volume_bar_subtitle">Entfernt den Lautstärkeregler aus dem Hauptplayer</string>
+    <string name="hide_player_handle">Player-Griff ausblenden</string>
+    <string name="hide_player_handle_subtitle">Entfernt den Strich oben im Hauptplayer</string>
     <string name="hide_status_bar_in_player">Statusleiste im Player ausblenden</string>
     <string name="hide_status_bar_in_player_subtitle">Blendet Uhr, Akku und Benachrichtigungssymbole aus, solange der Hauptplayer geöffnet ist</string>
     <string name="hide_song_status">Songstatus ausblenden</string>
@@ -802,6 +828,8 @@
     <string name="listen_together_top_bar_fallback">Fallback · %1$s</string>
 
     <string name="vietnamese">Vietnamesisch</string>
+    <string name="keep_screen_on">Bildschirm anlassen</string>
+    <string name="keep_screen_on_subtitle">Hält den Bildschirm wach, solange „Wird gespielt“ geöffnet ist; die Bildschirm-Zeitüberschreitung deines Geräts bleibt unverändert</string>
 
     <string name="miscellaneous_footer">Wenn aktiviert, stoppt das Schließen der App aus den letzten Apps auch die Musikwiedergabe.</string>
 
@@ -842,6 +870,8 @@
     <string name="automix_mode_performance">Leistung</string>
 
     <string name="automix_mode_performance_subtitle">4 Threads · schnellste Analyse · höherer Akkuverbrauch</string>
+    <string name="haptic_feedback">Haptisches Feedback</string>
+    <string name="haptic_feedback_subtitle">Vibriert bei Bedienelementen und wenn die Wiedergabe pausiert, fortgesetzt wird oder der Titel wechselt, auf diesem Telefon und einer verbundenen Uhr.</string>
 
 
     <string name="automix_performance">Automix-Leistung</string>
@@ -920,6 +950,8 @@
     <string name="playlist_action">Playlist</string>
 
     <string name="prefer_usb_dac">USB-DAC bevorzugen</string>
+    <string name="auto_play_on_bluetooth_connection">Automatisch abspielen bei Bluetooth-Verbindung</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Setzt die Wiedergabe fort, wenn sich Bluetooth-Kopfhörer oder ein Lautsprecher verbinden – außer du hast selbst pausiert</string>
     <string name="loudness_normalization">Lautstärkenormalisierung</string>
     <string name="loudness_normalization_subtitle">Bringt jeden Titel auf dieselbe Lautheit</string>
     <string name="loudness_off_on_speaker">Auf dem Handylautsprecher deaktivieren</string>
@@ -1289,6 +1321,10 @@
 
     <string name="source_needs_lossless_output">Braucht eine verlustfreie Ausgabe · nutze ein Gerät, das Lossless unterstützt</string>
     <string name="source_needs_lossless_bt_codec">Braucht eine verlustfreie Ausgabe · Bluetooth nutzt %1$s; nutze ein Gerät, das Lossless unterstützt</string>
+    <string name="bt_codec_upgrade_title">Zu %1$s wechseln</string>
+    <string name="bt_codec_upgrade_detail">Deine Kopfhörer unterstützen %1$s, aber das Telefon nutzt %2$s. Tippe, um die Entwickleroptionen zu öffnen, und stelle dort Bluetooth-Audiocodec auf %1$s.</string>
+    <string name="bt_codec_upgrade_detail_enable">Deine Kopfhörer unterstützen %1$s, aber das Telefon nutzt %2$s. Tippe, um „Telefoninfo“ zu öffnen, tippe 7-mal auf Build-Nummer, um die Entwickleroptionen einzuschalten, und stelle dort Bluetooth-Audiocodec auf %1$s.</string>
+    <string name="source_needs_lossless_bt_upgrade">Braucht eine verlustfreie Ausgabe · Bluetooth nutzt %1$s, aber deine Kopfhörer unterstützen %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Braucht eine verlustfreie Ausgabe · der Bluetooth-Codec ist nicht erkennbar</string>
     <string name="source_downloads_on">Downloads erlaubt</string>
     <string name="source_downloads_off">Nur Streaming</string>

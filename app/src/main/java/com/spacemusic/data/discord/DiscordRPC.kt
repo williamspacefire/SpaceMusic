@@ -15,7 +15,8 @@ import java.util.Locale
  * This talks to Discord as a *user*, over the same gateway its own client
  * uses — there is no official API for a third-party app to set a user's
  * presence, so the token in [token] is the account's own bearer token and the
- * socket identifies itself as Discord Android (see [SuperProperties]). That is
+ * socket identifies itself as Discord's web client in Android Chrome, the
+ * session the token was signed in on (see [SuperProperties]). That is
  * the only way this feature can exist, and it is why the settings screen warns
  * about it before asking for a login.
  *
@@ -35,9 +36,9 @@ class DiscordRPC(
     token: String,
 ) : KizzyRPC(
     token = token,
-    os = "Android",
-    browser = "Discord Android",
-    device = android.os.Build.DEVICE,
+    os = SuperProperties.OS,
+    browser = SuperProperties.BROWSER,
+    device = "",
     userAgent = SuperProperties.userAgent,
     superPropertiesBase64 = SuperProperties.superPropertiesBase64,
 ) {
@@ -85,8 +86,9 @@ class DiscordRPC(
         // template variables resolved; with nothing set there is no button —
         // there is no default any more. Discord requires every button to
         // carry a URL, so it opens the track's own YouTube Music page.
-        if (button2Visible && button2Text.isNotBlank()) {
-            buttonsList.add(resolveVariables(button2Text, song) to watchUrl(song))
+        val label = if (button2Visible) buttonLabel(button2Text, "", song) else ""
+        if (label.isNotEmpty()) {
+            buttonsList.add(label to watchUrl(song))
         }
 
         val type = when (activityType) {
@@ -158,6 +160,24 @@ class DiscordRPC(
                 .replace("{song_name}", song.title)
                 .replace("{artist_name}", song.artist)
                 .replace("{album_name}", song.albumName ?: "")
+        }
+
+        /** Discord drops a whole activity whose button label isn't 1 to 32 characters. */
+        const val BUTTON_LABEL_MAX = 32
+
+        /**
+         * A button's label with its variables filled in, kept to what Discord
+         * accepts: cut to fit with an ellipsis, and [fallback] when it comes
+         * out empty (an {album_name} for a single), so a long song name never
+         * takes the whole card down (#1258).
+         */
+        fun buttonLabel(text: String, fallback: String, song: Song): String {
+            val label = resolveVariables(text.ifEmpty { fallback }, song).trim()
+            if (label.isEmpty()) return fallback
+            if (label.codePointCount(0, label.length) <= BUTTON_LABEL_MAX) return label
+            // By code point, so an emoji is never cut in half.
+            val end = label.offsetByCodePoints(0, BUTTON_LABEL_MAX - 1)
+            return label.substring(0, end).trimEnd() + "…"
         }
     }
 }

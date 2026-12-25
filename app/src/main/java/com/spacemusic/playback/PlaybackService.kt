@@ -3,6 +3,7 @@ package com.spacemusic.playback
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
@@ -30,6 +31,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.core.net.toUri
+import androidx.core.app.NotificationManagerCompat
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.SonicAudioProcessor
@@ -166,6 +168,8 @@ import com.spacemusic.data.subsonic.SubsonicRecents
 import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.subsonic.SubsonicScrobbler
 import com.spacemusic.data.subsonic.SubsonicSongs
+import com.spacemusic.ui.haptics.Haptic
+import com.spacemusic.ui.haptics.hapticsFor
 import com.spacemusic.ui.player.discardBlockedAutoMixAmbient
 import com.spacemusic.ui.player.prefetchAutoMixArtwork
 import com.spacemusic.widget.MediaWidget
@@ -358,6 +362,7 @@ class PlaybackService : MediaLibraryService() {
             // picker for "go back to following the system", so a stuck choice
             // would be a picker that had quietly broken the obvious behaviour.
             AudioRouting.forget()
+            resumeAfterBluetoothAudioConnects(addedDevices)
             requestOutputReconfiguration()
         }
         override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) {
@@ -380,6 +385,28 @@ class PlaybackService : MediaLibraryService() {
      * capturing it.
      */
     private var player: ExoPlayer? = null
+
+    /**
+     * Whether the listener intentionally paused playback, so a Bluetooth
+     * connection must not unexpectedly resume it. Programmatic pauses (such as
+     * the becoming-noisy pause on a disconnect) do not set this.
+     */
+    private var manuallyPaused: Boolean = false
+
+    private fun isBluetoothAudioOutput(info: AudioDeviceInfo): Boolean =
+        info.isSink && AudioRouting.kindOf(info.type) == AudioRouting.Kind.BLUETOOTH
+
+    private fun resumeAfterBluetoothAudioConnects(added: Array<out AudioDeviceInfo>) {
+        if (added.orEmpty().none(::isBluetoothAudioOutput)) return
+        if (!AppSettings.autoPlayOnBluetoothConnection.value || manuallyPaused) return
+        val p = mediaSession?.player ?: return
+        val currentItem = p.currentMediaItem ?: return
+        val canPlay = !p.isPlaying && p.playbackState != Player.STATE_ENDED
+        if (canPlay) {
+            p.play()
+            manuallyPaused = false
+        }
+    }
 
     /**
      * The idle player. Between transitions it holds nothing; to arm one,
@@ -481,6 +508,9 @@ class PlaybackService : MediaLibraryService() {
 
     /** Automix's DSP analyzer — see [com.spacemusic.playback.smart.TrackAnalyzer]. */
     private val trackAnalyzer = com.spacemusic.playback.smart.TrackAnalyzer(this, AudioCache)
+
+    /** Buzzes when playback pauses, resumes or moves to another track. */
+    private val playbackHaptics by lazy { hapticsFor(this) }
 
     /** Shared with the crossfade's tail player, so both read the same disk cache. */
     private var mediaSourceFactory: DefaultMediaSourceFactory? = null
@@ -947,6 +977,21 @@ class PlaybackService : MediaLibraryService() {
             // Any other move while a handover waits for its seam leaves it
             // behind with the track it belonged to.
             flip?.let { dropHandover(exoPlayer, it) }
+
+            // A skip someone asked for: a headset button or the
+            // notification (an in-app press has already buzzed, and the gate in
+            // playPlayback drops this echo of it). Not the queue moving on by
+            // itself or a repeat-one loop: a buzz at the end of every song is
+            // the phone vibrating on the desk for no one. The first item of a
+            // freshly loaded playlist is not a change, and a quality swap was
+            // already sent back above.
+            if (!isQueueUndoRestoring(exoPlayer) &&
+                mediaItem != null &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
+            ) {
+                playbackHaptics.playPlayback(Haptic.TrackChange)
+            }
+
             // A receiver, if it is the speaker, is put on whatever became
             // current — or it is the one that moved, and this is the phone
             // catching up, which [CastPlayback] tells apart by track.
@@ -1258,9 +1303,11 @@ class PlaybackService : MediaLibraryService() {
             // A codec change (LDAC 24-bit ↔ SBC) can flip float output on or off,
             // which needs a sink rebuild, not just a route refresh. Any other real
             // change — codec name, sample rate — still refreshes the route, so the
-            // readout follows it; only the update timestamp is ignored.
+            // readout follows it; only the update timestamp is ignored, and the
+            // list of codecs the headphones offer, which changes nothing that
+            // plays (the pipeline reads that from [LosslessOutput] instead).
             bluetoothTracker.telemetry
-                .map { it.copy(lastUpdatedMs = 0L) }
+                .map { it.copy(lastUpdatedMs = 0L, selectableCodecs = emptyList()) }
                 .distinctUntilChanged()
                 .collect { requestOutputReconfiguration() }
         }
@@ -1610,6 +1657,18 @@ class PlaybackService : MediaLibraryService() {
                     }
                 }
         }
+        // The lock screen player: up over the keyguard when the screen goes off
+        // mid-song, gone again once the phone unlocks. See LockScreenController.
+        androidx.core.content.ContextCompat.registerReceiver(
+            this,
+            screenStateReceiver,
+            android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_USER_PRESENT)
+            },
+            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         scope.launch {
             var wasInParty = ListenTogether.state.value.inParty
             ListenTogether.state
@@ -1680,6 +1739,16 @@ class PlaybackService : MediaLibraryService() {
         player,
         crossfade,
         onUserIntent = { invalidateQueueUndo(); partySync?.onLocalIntent() },
+        onManualPlaybackState = { playing ->
+            // A pause or resume somebody asked for, from a headset or the
+            // notification as much as from here. Told from the press and not
+            // from the player: a track handed from one player to the other
+            // stops one and starts the next, and nobody asked for either.
+            if (playing != this.player?.playWhenReady) {
+                playbackHaptics.playPlayback(if (playing) Haptic.Resume else Haptic.Pause)
+            }
+            manuallyPaused = !playing
+        },
         onQueueUndoRouteChanged = { queueUndoRouteRevision++; invalidateQueueUndo() },
         deferPlayToParty = { partySync?.shouldDeferPlay() == true },
         lockedTransport = { playing -> partySync?.onLockedTransport(playing) == true },
@@ -1944,6 +2013,22 @@ class PlaybackService : MediaLibraryService() {
 
     /** Android Auto / Automotive controllers currently connected to the session. */
     private val carControllers = mutableSetOf<MediaSession.ControllerInfo>()
+
+    /** Screen off, on and unlocked, for the lock screen player. */
+    private val screenStateReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // Buffering counts as playing: the listener asked for sound. A
+            // paused track counts too, if the listener asked for that.
+            val playing = player?.let {
+                it.mediaItemCount > 0 && (it.playWhenReady || AppSettings.lockScreenWhenPaused.value)
+            } == true
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> com.spacemusic.ui.lockscreen.LockScreenController.onScreenOff(context, playing)
+                Intent.ACTION_SCREEN_ON -> com.spacemusic.ui.lockscreen.LockScreenController.onScreenOn(context, playing)
+                Intent.ACTION_USER_PRESENT -> com.spacemusic.ui.lockscreen.LockScreenController.onUserPresent()
+            }
+        }
+    }
 
     /**
      * Pushes the current button state to every surface: Favorite/Shuffle on
@@ -6846,6 +6931,8 @@ class PlaybackService : MediaLibraryService() {
                     discordRpc = null
 
                     if (token == null) return@collectLatest
+                    // The user agent asks the WebView provider the first time.
+                    withContext(Dispatchers.IO) { com.spacemusic.data.discord.SuperProperties.userAgent }
                     discordRpc = DiscordRPC(this@PlaybackService, token)
                     // A presence that only appeared at the next track change
                     // would make turning the switch on look like it had done
@@ -7058,6 +7145,7 @@ class PlaybackService : MediaLibraryService() {
     }.getOrNull()
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(screenStateReceiver) }
         crossfade?.cancelAutoMixVisual()
         invalidateQueueUndo()
         queueUndoRestoreBatch = null
@@ -7271,8 +7359,7 @@ class PlaybackService : MediaLibraryService() {
      * So every skip tells [CrossfadeController] to drop whatever is in flight
      * and then moves the queue plainly.
      *
-     * Command availability is deliberately untouched — mutating it through a
-     * [ForwardingPlayer] means intercepting listener callbacks too. The one
+     * Transport command availability follows the underlying player. The one
      * consequence is the first track of a queue, where ExoPlayer withholds
      * `COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM` for want of a previous item: back
      * stays inert on those surfaces, exactly as it already was. In the app it
@@ -7291,6 +7378,8 @@ class PlaybackService : MediaLibraryService() {
          * a listener's action from its own corrections. See [PartySync].
          */
         private val onUserIntent: () -> Unit,
+        /** Reports whether playback was just started (true) or paused (false) by the user. */
+        private val onManualPlaybackState: (Boolean) -> Unit = {},
         /** @see PartySync.shouldDeferPlay */
         private val deferPlayToParty: () -> Boolean,
         /** @see PartySync.onLockedTransport */
@@ -7349,12 +7438,16 @@ class PlaybackService : MediaLibraryService() {
 
         private fun dacVolume(): Int = ((DacVolume.level.value ?: 0f) * 100).roundToInt()
 
+        // Media3 creates a fixed-volume provider for remote routes without
+        // adjustment commands, even when the player implements the setters.
+        private val hasRemoteVolume: Boolean get() = cast.active || dac
+
         override fun getAvailableCommands(): Player.Commands =
-            if (dac) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
+            if (hasRemoteVolume) super.getAvailableCommands().buildUpon().addAll(*DEVICE_VOLUME_COMMANDS).build()
             else super.getAvailableCommands()
 
         override fun isCommandAvailable(command: Int): Boolean =
-            (dac && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
+            (hasRemoteVolume && command in DEVICE_VOLUME_COMMANDS) || super.isCommandAvailable(command)
 
         /**
          * The DAC volume came or went ([routeChanged]), or moved. Told by the
@@ -7363,10 +7456,6 @@ class PlaybackService : MediaLibraryService() {
         fun onDacVolumeChanged(routeChanged: Boolean) {
             if (cast.active) return
             if (routeChanged) {
-                val commands = availableCommands
-                listeners.forEach { it.onAvailableCommandsChanged(commands) }
-                val events = Player.Events(FlagSet.Builder().add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED).build())
-                listeners.forEach { it.onEvents(this, events) }
                 onRemoteRouteChanged()
             } else {
                 onRemoteVolumeChanged()
@@ -7535,9 +7624,17 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onRemoteRouteChanged() {
             onQueueUndoRouteChanged()
+            // Publish capabilities before Media3 rebuilds the volume provider.
+            val commands = availableCommands
+            listeners.forEach { it.onAvailableCommandsChanged(commands) }
             val info = getDeviceInfo()
             listeners.forEach { it.onDeviceInfoChanged(info) }
-            val events = Player.Events(FlagSet.Builder().add(Player.EVENT_DEVICE_INFO_CHANGED).build())
+            val events = Player.Events(
+                FlagSet.Builder()
+                    .add(Player.EVENT_AVAILABLE_COMMANDS_CHANGED)
+                    .add(Player.EVENT_DEVICE_INFO_CHANGED)
+                    .build()
+            )
             listeners.forEach { it.onEvents(this, events) }
             onRemoteVolumeChanged()
         }
@@ -7580,6 +7677,7 @@ class PlaybackService : MediaLibraryService() {
             // [PartySync.onLockedTransport], which owns that catch-up.
             if (lockedTransport(true)) return
             onUserIntent()
+            onManualPlaybackState(true)
             // Held back only when a party will schedule the start for everyone
             // at once — see [PartySync.shouldDeferPlay], which starts the player
             // itself on the party's instant, and starts it anyway if the party
@@ -7595,6 +7693,7 @@ class PlaybackService : MediaLibraryService() {
         override fun pause() {
             if (lockedTransport(false)) return
             onAutoMixInterruptingIntent()
+            onManualPlaybackState(false)
             if (cast.active) {
                 cast.pause()
                 return
@@ -7609,6 +7708,7 @@ class PlaybackService : MediaLibraryService() {
             crossfade.cancelAutoMixVisual()
             if (locked()) { super.stop(); return }
             onUserIntent()
+            onManualPlaybackState(false)
             super.stop()
         }
 
@@ -7642,6 +7742,7 @@ class PlaybackService : MediaLibraryService() {
         override fun setPlayWhenReady(playWhenReady: Boolean) {
             if (lockedTransport(playWhenReady)) return
             if (playWhenReady) onUserIntent() else onAutoMixInterruptingIntent()
+            onManualPlaybackState(playWhenReady)
             if (playWhenReady && deferPlayToParty()) return
             if (cast.active) {
                 if (playWhenReady) cast.play() else cast.pause()
@@ -7885,6 +7986,7 @@ class PlaybackService : MediaLibraryService() {
                     trusted = controller.isTrusted,
                     automotive = session.isAutomotiveController(controller),
                     autoCompanion = session.isAutoCompanionController(controller),
+                    mediaControlGranted = holdsMediaControlGrant(controller),
                 )
             ) {
                 return MediaSession.ConnectionResult.reject()
@@ -9119,24 +9221,21 @@ private open class FfmpegFallbackRenderersFactory(context: Context) : DefaultRen
 }
 
 /**
- * [selector] with no decoders for ALAC or AC-4, so `MediaCodecAudioRenderer`
- * reports them unsupported and the track selector hands them to FFmpeg —
- * unless this build's FFmpeg cannot decode one (an ABI it was not built for),
- * where a vendor codec is still better than none. Wraps rather than replaces,
- * so a subclass's own selector (the FLAC one) keeps working underneath.
+ * [selector] with no decoders for ALAC, so `MediaCodecAudioRenderer` reports
+ * it unsupported and the track selector hands it to FFmpeg — unless this
+ * build's FFmpeg cannot decode it (an ABI it was not built for), where a
+ * vendor codec is still better than none. Wraps rather than replaces, so a
+ * subclass's own selector (the FLAC one) keeps working underneath.
  *
- * AC-4 joins ALAC for the same reason: the platform decoders that claim it
- * misbehave mid-track, and a codec that fails mid-playback is never retried
- * on the next renderer.
+ * AC-4 is deliberately not excluded: it goes to Android's own AC-4 decoder
+ * for Dolby, which is what renders its Atmos. The platform decoders that
+ * claim ALAC misbehave mid-track, and a codec that fails mid-playback is
+ * never retried on the next renderer — that reasoning never covered AC-4's
+ * Dolby decoder.
  */
 private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
     MediaCodecSelector { mimeType, requiresSecureDecoder, requiresTunnelingDecoder ->
-        val ffmpegFirst = when (mimeType) {
-            MimeTypes.AUDIO_ALAC -> ffmpegDecodesAlac
-            MimeTypes.AUDIO_AC4 -> ffmpegDecodesAc4
-            else -> false
-        }
-        if (ffmpegFirst) {
+        if (mimeType == MimeTypes.AUDIO_ALAC && ffmpegDecodesAlac) {
             emptyList()
         } else {
             selector.getDecoderInfos(mimeType, requiresSecureDecoder, requiresTunnelingDecoder)
@@ -9149,7 +9248,6 @@ private fun withoutUnreliablePlatformDecoders(selector: MediaCodecSelector) =
  * than on the main thread while a player is built.
  */
 private val ffmpegDecodesAlac by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_ALAC) }
-private val ffmpegDecodesAc4 by lazy { FfmpegLibrary.supportsFormat(MimeTypes.AUDIO_AC4) }
 
 /**
  * Every lyric setting the service's lyrics depend on, emitting once per real
@@ -9181,6 +9279,27 @@ internal fun retireThenStart(oldActive: ExoPlayer, oldSpare: ExoPlayer, newActiv
     newActive.playWhenReady = playWhenReady
 }
 
+/**
+ * Whether the user or the platform has granted [controller] media control: an
+ * enabled notification listener (Dynamic Island, edge panel and game-booster
+ * apps reach the session through getActiveSessions, which requires it) or a
+ * holder of MEDIA_CONTENT_CONTROL / STATUS_BAR_SERVICE.
+ *
+ * Media3 computes the same thing for [MediaSession.ControllerInfo.isTrusted],
+ * but it first calls PackageManager.getApplicationInfo on the caller, which
+ * throws under Android 11+ package visibility (we declare no <queries>), so
+ * every third-party controller comes back untrusted. The listener list and a
+ * uid permission check need no package visibility.
+ */
+private fun Context.holdsMediaControlGrant(controller: MediaSession.ControllerInfo): Boolean {
+    if (controller.packageName in NotificationManagerCompat.getEnabledListenerPackages(this)) return true
+    // pid is not exposed on ControllerInfo; the check is uid based. Never pass our own pid.
+    return listOf(
+        "android.permission.MEDIA_CONTENT_CONTROL",
+        "android.permission.STATUS_BAR_SERVICE",
+    ).any { checkPermission(it, -1, controller.uid) == PackageManager.PERMISSION_GRANTED }
+}
+
 /** System/companion controllers that legitimately drive the media session. */
 private val TRUSTED_CONTROLLER_PACKAGES = setOf(
     "android",
@@ -9192,8 +9311,9 @@ private val TRUSTED_CONTROLLER_PACKAGES = setOf(
 )
 
 /**
- * Only this app, its system media surfaces, and the automotive/assistant
- * controllers may connect. A random installed app must not be able to browse
+ * Only this app, its system media surfaces, the automotive/assistant
+ * controllers, and apps the user granted media control (notification access)
+ * may connect. A random installed app must not be able to browse
  * the library or send transport/custom commands.
  */
 internal fun isControllerAllowed(
@@ -9202,8 +9322,10 @@ internal fun isControllerAllowed(
     trusted: Boolean,
     automotive: Boolean,
     autoCompanion: Boolean,
+    mediaControlGranted: Boolean = false,
 ): Boolean = packageName == ownPackage ||
     trusted ||
+    mediaControlGranted ||
     automotive ||
     autoCompanion ||
     packageName in TRUSTED_CONTROLLER_PACKAGES

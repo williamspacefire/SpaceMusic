@@ -114,6 +114,7 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         // PlaybackService shares this process; the credential store is passed
         // to what reads it (settings, the sources registry).
         val authStore = AuthStore(this)
+        com.spacemusic.data.discord.SuperProperties.init(this)
         // Opened off the main thread, alongside everything below: none of these
         // reads a setting or the session, and between them they are the slowest
         // opens at startup — SourceRegistry's encrypted store most of all.

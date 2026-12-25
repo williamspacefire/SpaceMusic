@@ -252,6 +252,30 @@
     <string name="disable_blend_effects_subtitle">Показывает значки, текст и тёмные меню плеера чисто белыми, не окрашивая их в цвета обложки</string>
     <string name="full_screen_cover_art">Обложка на весь экран</string>
     <string name="animated_cover_art">Анимированная обложка</string>
+    <string name="lock_screen_player">Плеер на экране блокировки</string>
+    <string name="lock_screen_player_subtitle">Показывает трек на весь экран поверх экрана блокировки во время воспроизведения. Проведите вверх, чтобы разблокировать</string>
+    <string name="lock_screen_player_permission">Разрешить доступ</string>
+    <string name="lock_screen_player_permission_subtitle">Нужно разрешение «Поверх других приложений», чтобы плеер появлялся, когда экран гаснет</string>
+    <string name="lock_screen_flashlight">Фонарик</string>
+    <string name="lock_screen_open_app">Открыть SpaceMusic</string>
+    <string name="lock_screen">Экран блокировки</string>
+    <string name="lock_screen_footer">Плеер показывается поверх экрана блокировки телефона, а не заменяет его, поэтому PIN-код, графический ключ и отпечаток пальца по-прежнему защищают телефон. Проведите вверх или нажмите «Назад», чтобы перейти к нему.</string>
+    <string name="lock_screen_when_paused">Показывать на паузе</string>
+    <string name="lock_screen_when_paused_subtitle">Появляется и тогда, когда трек на паузе, а не только во время воспроизведения</string>
+    <string name="lock_screen_clock">Часы</string>
+    <string name="lock_screen_clock_subtitle">Компактная строка рядом с датой или большие часы над обложкой</string>
+    <string name="lock_screen_clock_compact">Компактные</string>
+    <string name="lock_screen_clock_large">Большие</string>
+    <string name="lock_screen_animated_artwork">Анимированная обложка</string>
+    <string name="lock_screen_animated_artwork_subtitle">Воспроизводит Canvas и анимированные обложки на экране блокировки. Spotify Canvas занимает весь экран</string>
+    <string name="lock_screen_tall_artwork">Высокая обложка</string>
+    <string name="lock_screen_tall_artwork_subtitle">Обрезает статичные обложки до высокого кадра 3:4 вместо квадрата</string>
+    <string name="lock_screen_quick_actions">Кнопки фонарика и SpaceMusic</string>
+    <string name="lock_screen_quick_actions_subtitle">Две круглые кнопки под плеером: фонарик и кнопка, которая разблокирует телефон и открывает приложение</string>
+    <string name="lock_screen_keep_awake">Не выключать экран</string>
+    <string name="lock_screen_keep_awake_subtitle">Экран не гаснет, пока показан плеер. Расходует больше заряда</string>
+    <string name="disable_artist_video">Отключить зацикленное видео исполнителя</string>
+    <string name="disable_artist_video_subtitle">Показывает статичное фото вместо зацикленного видео на страницах исполнителей и в лучших подборках на главной</string>
     <string name="synced_lyrics">Синхронизированный текст</string>
     <string name="synced_lyrics_subtitle">Подсвечивает слова в плеере по мере исполнения</string>
     <string name="lyrics_sources">Источники текстов</string>
@@ -266,6 +290,8 @@
     <string name="stop_music_on_close_subtitle">Останавливает воспроизведение при удалении приложения из недавних</string>
     <string name="hide_volume_bar">Скрыть полосу громкости</string>
     <string name="hide_volume_bar_subtitle">Убирает ползунок громкости с главного плеера</string>
+    <string name="hide_player_handle">Скрыть ручку плеера</string>
+    <string name="hide_player_handle_subtitle">Убирает полоску вверху главного плеера</string>
     <string name="hide_status_bar_in_player">Скрывать строку состояния в плеере</string>
     <string name="hide_status_bar_in_player_subtitle">Скрывает часы, батарею и значки уведомлений, пока открыт главный плеер</string>
     <string name="hide_song_status">Скрыть статус песни</string>
@@ -828,6 +854,8 @@
     <string name="listen_together_top_bar_fallback">Резерв · %1$s</string>
 
     <string name="vietnamese">Вьетнамский</string>
+    <string name="keep_screen_on">Не выключать экран</string>
+    <string name="keep_screen_on_subtitle">Экран не гаснет, пока открыт экран воспроизведения; тайм-аут экрана устройства не меняется</string>
 
     <string name="miscellaneous_footer">При включении закрытие приложения из недавних также останавливает воспроизведение музыки.</string>
 
@@ -870,6 +898,8 @@
     <string name="automix_mode_performance">Производительный</string>
 
     <string name="automix_mode_performance_subtitle">4 потока · самый быстрый анализ · выше нагрев и расход</string>
+    <string name="haptic_feedback">Тактильная отдача</string>
+    <string name="haptic_feedback_subtitle">Вибрация при использовании элементов управления и при паузе, возобновлении или смене трека — на этом телефоне и подключённых часах.</string>
 
 
     <string name="automix_performance">Производительность Automix</string>
@@ -948,6 +978,8 @@
     <string name="playlist_action">Плейлист</string>
 
     <string name="prefer_usb_dac">Предпочитать USB ЦАП</string>
+    <string name="auto_play_on_bluetooth_connection">Автовоспроизведение при подключении Bluetooth</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Возобновляет воспроизведение при подключении Bluetooth-наушников или колонки, если вы не ставили паузу сами</string>
     <string name="loudness_normalization">Нормализация громкости</string>
     <string name="loudness_normalization_subtitle">Выравнивает громкость всех треков</string>
     <string name="loudness_off_on_speaker">Отключить на динамике телефона</string>
@@ -1321,6 +1353,10 @@
 
     <string name="source_needs_lossless_output">Нужен выход без потерь · используйте устройство с поддержкой звука без потерь</string>
     <string name="source_needs_lossless_bt_codec">Нужен выход без потерь · Bluetooth работает на %1$s; используйте устройство с поддержкой звука без потерь</string>
+    <string name="bt_codec_upgrade_title">Переключить на %1$s</string>
+    <string name="bt_codec_upgrade_detail">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «Для разработчиков», и выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
+    <string name="bt_codec_upgrade_detail_enable">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «О телефоне», 7 раз нажмите «Номер сборки», чтобы включить режим разработчика, затем выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
+    <string name="source_needs_lossless_bt_upgrade">Нужен вывод без потерь · Bluetooth работает на %1$s, но ваши наушники поддерживают %2$s</string>
     <string name="source_needs_lossless_bt_unknown">Нужен выход без потерь · не удаётся определить используемый Bluetooth-кодек</string>
     <string name="source_downloads_on">Загрузки разрешены</string>
     <string name="source_downloads_off">Только стриминг</string>

@@ -245,6 +245,8 @@
     <string name="automix_mode_balanced_subtitle">2 iş parçacığı · hız, ısı ve pil arasında önerilen denge</string>
     <string name="automix_mode_performance">Performans</string>
     <string name="automix_mode_performance_subtitle">4 iş parçacığı · en hızlı analiz · daha yüksek ısı ve pil kullanımı</string>
+    <string name="haptic_feedback">Dokunsal geri bildirim</string>
+    <string name="haptic_feedback_subtitle">Bu telefonda ve eşleştirilmiş bir saatte, kontrollerde ve oynatma duraklatıldığında, devam ettiğinde veya parça değiştiğinde titretir.</string>
     <string name="skip_silence">Sessizliği atla</string>
     <string name="skip_silence_subtitle">Bir saniyeden uzun boşlukları kırp</string>
     <string name="skip_silence_float_subtitle">32 bit float çıkışta kullanılamaz</string>
@@ -264,6 +266,30 @@
     <string name="liquid_glass_unavailable">Android 12 veya daha yenisini gerektirir</string>
     <string name="full_screen_cover_art">Tam ekran kapak resmi</string>
     <string name="animated_cover_art">Hareketli kapak resmi</string>
+    <string name="lock_screen_player">Kilit ekranı oynatıcısı</string>
+    <string name="lock_screen_player_subtitle">Müzik çalarken şarkıyı kilit ekranının üzerinde tam ekran gösterir. Kilidi açmak için yukarı kaydırın</string>
+    <string name="lock_screen_player_permission">Erişime izin ver</string>
+    <string name="lock_screen_player_permission_subtitle">Ekran kapandığında görünmesi için \"Diğer uygulamaların üzerinde göster\" izni gerekir</string>
+    <string name="lock_screen_flashlight">El feneri</string>
+    <string name="lock_screen_open_app">SpaceMusic\'u aç</string>
+    <string name="lock_screen">Kilit Ekranı</string>
+    <string name="lock_screen_footer">Oynatıcı telefonunuzun kendi kilit ekranının yerini almaz, onun üzerinde durur; bu yüzden PIN, desen ve parmak iziniz telefonu korumaya devam eder. Ona ulaşmak için yukarı kaydırın veya Geri\'ye basın.</string>
+    <string name="lock_screen_when_paused">Duraklatıldığında da göster</string>
+    <string name="lock_screen_when_paused_subtitle">Yalnızca müzik çalarken değil, şarkı duraklatıldığında da görünür</string>
+    <string name="lock_screen_clock">Saat</string>
+    <string name="lock_screen_clock_subtitle">Tarihin yanında kompakt bir satır veya kapağın üstünde büyük saat</string>
+    <string name="lock_screen_clock_compact">Kompakt</string>
+    <string name="lock_screen_clock_large">Büyük</string>
+    <string name="lock_screen_animated_artwork">Hareketli kapak</string>
+    <string name="lock_screen_animated_artwork_subtitle">Kilit ekranında Canvas ve hareketli kapakları oynatır. Spotify Canvas ekranı kaplar</string>
+    <string name="lock_screen_tall_artwork">Uzun kapak</string>
+    <string name="lock_screen_tall_artwork_subtitle">Sabit kapakları kare yerine uzun 3:4 çerçeveye kırpar</string>
+    <string name="lock_screen_quick_actions">El feneri ve SpaceMusic düğmeleri</string>
+    <string name="lock_screen_quick_actions_subtitle">Oynatıcının altındaki iki yuvarlak düğme: el feneri ve kilidi açıp uygulamayı açan düğme</string>
+    <string name="lock_screen_keep_awake">Ekranı açık tut</string>
+    <string name="lock_screen_keep_awake_subtitle">Oynatıcı gösterilirken ekranın kapanmasını engeller. Daha fazla pil kullanır</string>
+    <string name="disable_artist_video">Sanatçının döngü videosunu kapat</string>
+    <string name="disable_artist_video_subtitle">Sanatçı sayfalarında ve Ana sayfadaki en iyi seçimlerde döngü videosu yerine sabit fotoğraf gösterir</string>
     <string name="synced_lyrics">Senkronize sözler</string>
     <string name="synced_lyrics_subtitle">Söylenirken oynatıcıdaki kelimeleri aydınlatır</string>
     <string name="lyrics_sources">Söz kaynakları</string>
@@ -278,6 +304,8 @@
     <string name="stop_music_on_close_subtitle">Uygulama son kullanılanlardan kaydırılarak kapatıldığında çalmayı durdurur</string>
     <string name="hide_volume_bar">Ses çubuğunu gizle</string>
     <string name="hide_volume_bar_subtitle">Ses kaydırıcısını ana oynatıcıdan kaldırır</string>
+    <string name="hide_player_handle">Oynatıcı tutamacını gizle</string>
+    <string name="hide_player_handle_subtitle">Ana oynatıcının üstündeki çizgiyi kaldırır</string>
     <string name="hide_status_bar_in_player">Oynatıcıda durum çubuğunu gizle</string>
     <string name="hide_status_bar_in_player_subtitle">Ana oynatıcı açıkken saat, pil ve bildirim simgelerini gizler</string>
     <string name="hide_song_status">Şarkı durumunu gizle</string>
@@ -833,6 +861,8 @@
     <string name="listen_together_top_bar_fallback">Yedek · %1$s</string>
 
     <string name="vietnamese">Vietnamca</string>
+    <string name="keep_screen_on">Ekranı açık tut</string>
+    <string name="keep_screen_on_subtitle">Şimdi Çalıyor açıkken ekranı açık tutar; cihazınızın ekran zaman aşımı değişmez</string>
 
     <string name="miscellaneous_footer">Etkinleştirildiğinde, uygulamayı son kullanılanlar ekranından kapatmak müzik çalmayı da durdurur.</string>
 
@@ -896,6 +926,8 @@
     <string name="output_precision">Çıkış hassasiyeti</string>
 
     <string name="prefer_usb_dac">USB DAC tercih et</string>
+    <string name="auto_play_on_bluetooth_connection">Bluetooth bağlanınca otomatik oynat</string>
+    <string name="auto_play_on_bluetooth_connection_subtitle">Bluetooth kulaklık veya hoparlör bağlandığında çalmayı sürdürür; kendin duraklattıysan sürdürmez</string>
     <string name="loudness_normalization">Ses yüksekliği normalleştirme</string>
     <string name="loudness_normalization_subtitle">Her parçayı aynı ses yüksekliğine getirir</string>
     <string name="loudness_off_on_speaker">Telefon hoparlöründe kapat</string>
@@ -1246,6 +1278,10 @@
 
     <string name="source_needs_lossless_output">Kayıpsız çıkış gerekir · kayıpsız sesi destekleyen bir cihaz kullanın</string>
     <string name="source_needs_lossless_bt_codec">Kayıpsız çıkış gerekir · Bluetooth %1$s kullanıyor; kayıpsız sesi destekleyen bir cihaz kullanın</string>
+    <string name="bt_codec_upgrade_title">%1$s kodeğine geç</string>
+    <string name="bt_codec_upgrade_detail">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Geliştirici seçeneklerini açmak için dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="bt_codec_upgrade_detail_enable">Kulaklığınız %1$s destekliyor ama telefon %2$s kullanıyor. Telefon hakkında sayfasını açmak için dokunun, Geliştirici seçeneklerini açmak için Yapım numarasına 7 kez dokunun, ardından Bluetooth ses kodeğini %1$s yapın.</string>
+    <string name="source_needs_lossless_bt_upgrade">Kayıpsız çıkış gerekli · Bluetooth %1$s kullanıyor ama kulaklığınız %2$s destekliyor</string>
     <string name="source_needs_lossless_bt_unknown">Kayıpsız çıkış gerekir · hangi Bluetooth kodeğinin kullanıldığı anlaşılamıyor</string>
     <string name="source_downloads_on">İndirmeye izin veriliyor</string>
     <string name="source_downloads_off">Yalnızca akış</string>

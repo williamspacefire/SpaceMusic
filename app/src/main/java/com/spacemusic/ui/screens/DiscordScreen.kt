@@ -605,8 +605,10 @@ private fun RichPresencePreview(
             }
         }
 
+        // The label Discord will actually show: the same fill-in, trim and
+        // 32-character cut the presence itself uses.
         val resolved = { text: String ->
-            if (song != null) DiscordRPC.resolveVariables(text, song) else text
+            if (song != null) DiscordRPC.buttonLabel(text, "", song) else text
         }
         // Mirrors what the presence actually sends: a second button only
         // exists once a label is set, and it opens the track's YouTube Music

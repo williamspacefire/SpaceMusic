@@ -53,6 +53,7 @@ import com.spacemusic.data.canvas.CanvasArtwork
 import com.spacemusic.data.canvas.CanvasSource
 import com.spacemusic.ui.AppUi
 import com.spacemusic.ui.player.CanvasArtworkPlayer
+import com.spacemusic.ui.player.PlayerPlatform
 import com.spacemusic.ui.player.PlayerSettings
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
