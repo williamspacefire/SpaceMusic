@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.Executors
@@ -194,7 +195,7 @@ object SongReader {
     @Synchronized
     fun delete() {
         job?.cancel()
-        app?.let { WorkManager.getInstance(it).cancelUniqueWork(WORK) }
+        app?.let { context -> WorkManager.getInstance(context).run { listOf(WORK, WORK_BEFORE).forEach(::cancelUniqueWork) } }
         held.clear()
         directory?.listFiles()?.forEach { it.delete() }
         if (_state.value !is State.Unsupported) _state.value = State.Missing
@@ -268,6 +269,26 @@ object SongReader {
         }
     }
 
+    /**
+     * Reads for up to [time] ms, waiting while the phone is hot. Returns
+     * whether there is more. The system stops a job after ten minutes, or once
+     * the phone is hot, and starts it again later each time: one that ends by
+     * itself before that leaves the rest to a new one, for which nothing
+     * counts yet.
+     */
+    internal suspend fun round(time: Long): Boolean = withTimeoutOrNull(time) {
+        do cooled() while (read(PER_JOB))
+        false
+    } ?: true
+
+    /** Waits out the heat, and a little longer, or it would be back in no time. */
+    private suspend fun cooled() {
+        while (hot.value) {
+            hot.first { !it }
+            delay(COOLING_MS)
+        }
+    }
+
     /** The tracks of the albums Home looks through for what is new. */
     private fun justAdded(): List<String> = SubsonicLibraryCache.albumsAsListed("newest", SubsonicRepository.ADDED_AMONG)
         .flatMap { SubsonicLibraryCache.songsOfAlbum(it.id) }.map { it.id }
@@ -311,14 +332,17 @@ object SongReader {
             // on the way: doubling, the wait would soon be hours.
             .setBackoffCriteria(BackoffPolicy.LINEAR, AGAIN_S, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(WORK, policy, request)
+        WorkManager.getInstance(context).run {
+            // Work outlives an update with the terms it was made on, and those
+            // of 1.4.0 double the wait at every stop.
+            cancelUniqueWork(WORK_BEFORE)
+            enqueueUniqueWork(WORK, policy, request)
+        }
     }
 
     class Reading(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
         override suspend fun doWork(): Result = try {
-            // The system stops a job after ten minutes, or once the phone is
-            // hot, and starts it again when it may go on.
-            do cooled() while (read(PER_JOB))
+            if (round(ROUND_MS)) readLater(ExistingWorkPolicy.APPEND_OR_REPLACE)
             Result.success()
         } catch (e: CancellationException) {
             throw e
@@ -327,23 +351,17 @@ object SongReader {
             // Past that it is the next look at the library that starts it over.
             if (runAttemptCount < ATTEMPTS) Result.retry() else Result.failure()
         }
-
-        /** Waits out the heat, and a little longer, or it would be back in no time. */
-        private suspend fun cooled() {
-            while (hot.value) {
-                hot.first { !it }
-                delay(COOLING_MS)
-            }
-        }
     }
 
-    private const val WORK = "song-reader"
+    private const val WORK = "song-reading"
+    private const val WORK_BEFORE = "song-reader"
     private const val LEAST_MEMORY = 5_000_000_000L
     private const val THREADS = 2
     private const val BATCH = 32
     private const val FIRST = 1_000
     private const val PER_JOB = 4_000
     private const val AGAIN_S = 30L
+    private const val ROUND_MS = 9 * 60_000L
     private const val ATTEMPTS = 20
     private const val COOLING_MS = 60_000L
 }

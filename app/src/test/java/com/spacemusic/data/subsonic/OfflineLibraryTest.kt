@@ -741,6 +741,40 @@ class OfflineLibraryTest {
     }
 
     @Test
+    fun `a reading ends by itself in time, and the next goes on from there`() {
+        albums = listOf(Album("rap", "Rimas", "Tribo", List(200) { "Rima $it" }))
+        sync()
+        val folder = temporary.newFolder("song-reader")
+        java.io.RandomAccessFile(File(folder, "embeddinggemma-2-text-270m.litertlm"), "rw").use { it.setLength(SongReader.BYTES) }
+        val usual = SongReader.opened
+        var pause = 10L
+        SongReader.opened = { _, _ ->
+            object : SongReader.Model {
+                override fun read(text: String): FloatArray {
+                    Thread.sleep(pause)
+                    return FloatArray(768) { (text.hashCode() + it) % 7 - 3f }
+                }
+
+                override fun close() = Unit
+            }
+        }
+        try {
+            SongReader.openIn(folder)
+            val key = runBlocking { SubsonicRepository.libraryKey()!! }
+            fun known() = SubsonicLibraryCache.cachedSongs().count { SongReader.vectors(key)?.has(it.id) == true }
+            assertTrue("there is more", runBlocking { SongReader.round(1_000) })
+            val first = known()
+            assertTrue("$first of 200", first in 1 until 200)
+            pause = 0
+            assertEquals("nothing left", false, runBlocking { SongReader.round(60_000) })
+            assertEquals(200, known())
+        } finally {
+            SongReader.opened = usual
+            SongReader.openIn(temporary.newFolder())
+        }
+    }
+
+    @Test
     fun `a radio plays on with the server away, from what the device holds`() {
         albums = listOf(
             Album("rap", "Rimas", "Tribo", List(20) { "Rima $it" }),
