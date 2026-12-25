@@ -619,7 +619,8 @@ object SpaceMusicIcons {
     /**
      * Favorite, the way Apple Music draws it: a five-point star whose tips
      * are softened by the round stroke join rather than cut to a point.
-     * Filled when set, for the reason [Heart] gives.
+     * Filled when set, for the reason [Heart] gives. Lighter than the family's
+     * [STROKE]: at the player's 25dp the full weight reads heavy beside the title.
      */
     val Star: ImageVector by lazy { star("bc_star", filled = false) }
 
@@ -633,7 +634,7 @@ object SpaceMusicIcons {
         ).apply {
             path(
                 stroke = stroke,
-                strokeLineWidth = STROKE,
+                strokeLineWidth = PLAYER_TOP_STROKE,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
                 fill = if (filled) stroke else null,
@@ -653,6 +654,46 @@ object SpaceMusicIcons {
                 close()
             }
         }.build()
+
+    /** The weight of the glyphs beside the player's title: [Star] and [Share]. */
+    private const val PLAYER_TOP_STROKE = 1.6f
+
+    /**
+     * Share: a tray open at the top with an arrow rising out of it, at the
+     * [Star]'s weight so the two sit together beside the player's title.
+     */
+    val Share: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "bc_share",
+            defaultWidth = 24.dp, defaultHeight = 24.dp,
+            viewportWidth = 24f, viewportHeight = 24f,
+        ).apply {
+            path(
+                stroke = stroke,
+                strokeLineWidth = PLAYER_TOP_STROKE,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // The tray, with a gap in its top edge where the arrow leaves.
+                moveTo(9f, 9.2f)
+                lineTo(7.6f, 9.2f)
+                curveTo(6.3f, 9.2f, 5.3f, 10.2f, 5.3f, 11.5f)
+                lineTo(5.3f, 18.4f)
+                curveTo(5.3f, 19.7f, 6.3f, 20.7f, 7.6f, 20.7f)
+                lineTo(16.4f, 20.7f)
+                curveTo(17.7f, 20.7f, 18.7f, 19.7f, 18.7f, 18.4f)
+                lineTo(18.7f, 11.5f)
+                curveTo(18.7f, 10.2f, 17.7f, 9.2f, 16.4f, 9.2f)
+                lineTo(15f, 9.2f)
+                // The arrow: shaft, then head.
+                moveTo(12f, 14.6f)
+                lineTo(12f, 3.6f)
+                moveTo(8.9f, 6.7f)
+                lineTo(12f, 3.6f)
+                lineTo(15.1f, 6.7f)
+            }
+        }.build()
+    }
 
     /** Adding something — a new playlist, on the library shelf. */
     val Plus: ImageVector by lazy {
