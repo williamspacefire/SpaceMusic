@@ -153,6 +153,7 @@
     <string name="card_views_format">%1$s views</string>
     <string name="clear_search">Clear search</string>
     <string name="downloaded">Downloaded</string>
+    <string name="favorited">Favorite</string>
     <string name="explore">Explore</string>
     <string name="library">Library</string>
     <string name="new_playlist">New playlist</string>

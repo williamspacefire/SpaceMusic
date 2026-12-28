@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import com.spacemusic.ui.components.FavoriteBadge
 import com.spacemusic.R
 import com.spacemusic.data.model.ROW_ART_PX
 import com.spacemusic.data.model.Song
@@ -518,7 +519,10 @@ private fun ReplayChartRow(row: ReplayRow, circular: Boolean, dark: Boolean, onC
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // Only a song's row is keyed by one; an artist's or album's matches none.
+        FavoriteBadge(row.key, localUri = null, AccentRed)
         if (row.plays > 0) {
+            Spacer(Modifier.width(8.dp))
             Text(
                 text = row.plays.toString(),
                 style = MaterialTheme.typography.labelMedium,

@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s 回視聴</string>
     <string name="clear_search">検索をクリア</string>
     <string name="downloaded">ダウンロード済み</string>
+    <string name="favorited">お気に入り</string>
     <string name="explore">見つける</string>
     <string name="library">ライブラリ</string>
     <string name="new_playlist">新しいプレイリスト</string>

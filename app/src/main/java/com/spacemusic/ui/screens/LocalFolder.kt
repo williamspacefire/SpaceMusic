@@ -64,6 +64,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.spacemusic.ui.components.FavoriteBadge
 import com.spacemusic.R
 import com.spacemusic.data.LocalGroup
 import com.spacemusic.data.LocalGroups
@@ -537,11 +538,15 @@ private fun SongGridCard(
             }
         }
         Spacer(Modifier.height(8.dp))
-        ExplicitSongTitle(
-            song = song,
-            style = MaterialTheme.typography.titleMedium,
-            color = if (isCurrent) palette.accent else palette.onBackground,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            ExplicitSongTitle(
+                song = song,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (isCurrent) palette.accent else palette.onBackground,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            FavoriteBadge(song.videoId, song.localUri, palette.accent)
+        }
         Text(
             text = song.artist.ifBlank { stringResource(R.string.unknown_artist) },
             style = MaterialTheme.typography.bodySmall,

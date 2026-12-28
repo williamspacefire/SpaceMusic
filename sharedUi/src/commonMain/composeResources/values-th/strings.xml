@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s views</string>
     <string name="clear_search">ล้างการค้นหา</string>
     <string name="downloaded">ดาวน์โหลดแล้ว</string>
+    <string name="favorited">รายการโปรด</string>
     <string name="explore">สำรวจ</string>
     <string name="library">คลังเพลง</string>
     <string name="new_playlist">เพลย์ลิสต์ใหม่</string>

@@ -1,6 +1,7 @@
 package com.spacemusic.ui.screens
 
 import com.spacemusic.ui.components.DownloadedBadge
+import com.spacemusic.ui.components.FavoriteBadge
 import com.spacemusic.ui.components.trackArtSize
 import androidx.compose.ui.layout.ContentScale
 import com.spacemusic.data.model.toSong
@@ -520,6 +521,8 @@ private fun TopResultCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            FavoriteBadge(song.videoId, song.localUri, MaterialTheme.colorScheme.primary)
+            DownloadedBadge(song.videoId, MaterialTheme.colorScheme.primary)
             RowMoreButton(
                 onClick = onLongPress,
                 tint = MaterialTheme.colorScheme.onSurface,
@@ -761,6 +764,7 @@ private fun TypeaheadSongRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            FavoriteBadge(song.videoId, song.localUri, MaterialTheme.colorScheme.primary)
             DownloadedBadge(song.videoId, MaterialTheme.colorScheme.primary)
         }
     }
@@ -958,6 +962,10 @@ private fun RecentSearchEntityRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (entity.entityType == EntityType.TRACK) {
+                FavoriteBadge(entity.id, localUri = null, MaterialTheme.colorScheme.primary)
+                DownloadedBadge(entity.id, MaterialTheme.colorScheme.primary)
             }
             Box(
                 modifier = Modifier

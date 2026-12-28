@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s lượt xem</string>
     <string name="clear_search">Xóa tìm kiếm</string>
     <string name="downloaded">Đã tải</string>
+    <string name="favorited">Yêu thích</string>
     <string name="explore">Khám phá</string>
     <string name="library">Thư viện</string>
     <string name="new_playlist">Danh sách phát mới</string>

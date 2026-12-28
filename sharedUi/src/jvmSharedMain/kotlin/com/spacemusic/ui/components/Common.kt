@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.spacemusic.ui.AppUiHost
+import com.spacemusic.ui.icons.SpaceMusicIcons
 import com.spacemusic.ui.DownloadMark
 import com.spacemusic.ui.AppUi
 import com.spacemusic.sharedui.resources.*
@@ -613,6 +614,9 @@ private fun SongRowContent(
                 )
             }
         }
+        // Kept where the download's mark is not: every row of the Downloads
+        // page is downloaded, but not every one is a favorite.
+        FavoriteBadge(song.videoId, song.localUri, downloadedTint ?: activeTint)
         if (downloadedTint != null) {
             DownloadedBadge(song.videoId, downloadedTint)
         }
@@ -793,6 +797,23 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
             }
         }
     }
+}
+
+/**
+ * The star on a row whose song is a favorite; nothing for any other. Ahead of
+ * the download's mark wherever a song is listed, and like it a statement about
+ * the song rather than something to press.
+ */
+@Composable
+fun FavoriteBadge(videoId: String, localUri: String?, tint: Color, modifier: Modifier = Modifier) {
+    if (!AppUi.host.isFavorite(videoId, localUri)) return
+    Spacer(Modifier.width(8.dp))
+    Icon(
+        SpaceMusicIcons.StarFilled,
+        contentDescription = stringResource(Res.string.favorited),
+        tint = tint,
+        modifier = modifier.size(16.dp),
+    )
 }
 
 /**

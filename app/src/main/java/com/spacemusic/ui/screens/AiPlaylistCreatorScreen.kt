@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spacemusic.ui.components.FavoriteBadge
 import com.spacemusic.R
 import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.model.SearchResult
@@ -406,7 +407,7 @@ private fun SongSearchPicker(onPick: (Song) -> Unit) {
                     tint = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
                     modifier = Modifier.size(18.dp),
                 )
-                Column {
+                Column(Modifier.weight(1f)) {
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography.bodyMedium,
@@ -424,6 +425,7 @@ private fun SongSearchPicker(onPick: (Song) -> Unit) {
                         )
                     }
                 }
+                FavoriteBadge(song.videoId, song.localUri, MaterialTheme.colorScheme.primary)
             }
         }
         if (searching && results.isEmpty()) {

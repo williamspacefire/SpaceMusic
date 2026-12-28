@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s बार देखा गया</string>
     <string name="clear_search">खोज साफ़ करें</string>
     <string name="downloaded">डाउनलोड किया गया</string>
+    <string name="favorited">पसंदीदा</string>
     <string name="explore">एक्सप्लोर करें</string>
     <string name="library">लाइब्रेरी</string>
     <string name="new_playlist">नई प्लेलिस्ट</string>

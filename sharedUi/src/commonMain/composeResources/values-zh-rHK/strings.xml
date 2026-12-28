@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s 次觀看</string>
     <string name="clear_search">清除搜尋</string>
     <string name="downloaded">已下載</string>
+    <string name="favorited">已收藏</string>
     <string name="explore">探索</string>
     <string name="library">資料庫</string>
     <string name="new_playlist">新建播放列表</string>

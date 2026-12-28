@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s צפיות</string>
     <string name="clear_search">ניקוי חיפוש</string>
     <string name="downloaded">הורד</string>
+    <string name="favorited">מועדף</string>
     <string name="explore">גלה</string>
     <string name="library">ספרייה</string>
     <string name="new_playlist">פלייליסט חדש</string>

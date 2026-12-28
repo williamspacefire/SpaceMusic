@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s vues</string>
     <string name="clear_search">Effacer la recherche</string>
     <string name="downloaded">Téléchargé</string>
+    <string name="favorited">Favori</string>
     <string name="explore">Explorer</string>
     <string name="library">Bibliothèque</string>
     <string name="new_playlist">Nouvelle playlist</string>

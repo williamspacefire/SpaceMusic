@@ -149,6 +149,7 @@
     <string name="card_views_format">%1$s просмотров</string>
     <string name="clear_search">Очистить поиск</string>
     <string name="downloaded">Загружено</string>
+    <string name="favorited">В избранном</string>
     <string name="explore">Обзор</string>
     <string name="library">Библиотека</string>
     <string name="new_playlist">Новый плейлист</string>

@@ -158,6 +158,7 @@ import com.spacemusic.data.model.durationMillis
 import com.spacemusic.data.model.playingRowMatcher
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.ui.components.DownloadedBadge
+import com.spacemusic.ui.components.FavoriteBadge
 import com.spacemusic.ui.components.ExplicitSongTitle
 import com.spacemusic.ui.components.LIBRARY_GRID_SPACING
 import com.spacemusic.ui.components.MessageState
@@ -2098,6 +2099,7 @@ private fun CompactSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        FavoriteBadge(song.videoId, song.localUri, palette.accent)
         if (downloadedTint != null) {
             DownloadedBadge(song.videoId, downloadedTint)
         }
@@ -2353,13 +2355,17 @@ private fun SectionCard(
                 .background(palette.elevated),
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = palette.onBackground,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            item.videoId?.let { FavoriteBadge(it, localUri = null, palette.accent) }
+        }
         Text(
             text = item.subtitle,
             style = MaterialTheme.typography.bodyMedium,

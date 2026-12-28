@@ -2,6 +2,7 @@ package com.spacemusic.ui.screens
 
 import com.spacemusic.ui.components.AiMark
 import com.spacemusic.ui.components.DownloadedBadge
+import com.spacemusic.ui.components.FavoriteBadge
 import com.spacemusic.ui.components.trackArtSize
 import com.spacemusic.ui.components.contextClick
 import com.spacemusic.ui.AppUi
@@ -499,7 +500,10 @@ fun CompactTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (videoId != null) DownloadedBadge(videoId, MaterialTheme.colorScheme.primary)
+        if (videoId != null) {
+            FavoriteBadge(videoId, localUri = null, MaterialTheme.colorScheme.primary)
+            DownloadedBadge(videoId, MaterialTheme.colorScheme.primary)
+        }
         if (onLongPress != null) {
             RowMoreButton(onClick = onLongPress)
         }
@@ -882,13 +886,17 @@ fun VideoShelfCard(
             if (isCurrent && isPlaying) SearchPlayingBars(Modifier.align(Alignment.Center))
         }
         Spacer(Modifier.height(10.dp))
-        Text(
-            text = item.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = titleColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            item.videoId?.let { FavoriteBadge(it, localUri = null, titleColor) }
+        }
         Text(
             text = localizeCardSubtitle(item.subtitle),
             style = MaterialTheme.typography.bodyMedium,
@@ -1125,6 +1133,7 @@ internal fun ShelfCard(
                 modifier = Modifier.weight(1f, fill = false),
             )
             if (item.byAi) AiMark()
+            item.videoId?.let { FavoriteBadge(it, localUri = null, MaterialTheme.colorScheme.primary) }
         }
         val displaySubtitle = localizeCardSubtitle(item.subtitle)
         Text(
