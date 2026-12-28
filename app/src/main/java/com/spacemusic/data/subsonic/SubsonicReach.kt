@@ -45,6 +45,8 @@ object SubsonicReach {
                 scope.launch { probe() }
             }
         })
+        // Taken for reachable until it fails, so a launch hears of no return.
+        scope.launch { SubsonicRepository.sendStars() }
         scope.launch {
             while (true) {
                 delay(RETRY_MS)
@@ -59,6 +61,7 @@ object SubsonicReach {
                 if (online) {
                     SubsonicSync.startIfDue(context)
                     SubsonicScrobbler.flush()
+                    SubsonicRepository.sendStars()
                 }
             }
         }

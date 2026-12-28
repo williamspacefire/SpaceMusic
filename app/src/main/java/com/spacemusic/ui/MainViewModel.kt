@@ -6,7 +6,6 @@ import androidx.lifecycle.viewModelScope
 import com.spacemusic.R
 import com.spacemusic.data.LocalMediaRepository
 import com.spacemusic.data.AppUpdateChecker
-import com.spacemusic.data.LikeState
 import com.spacemusic.data.subsonic.Moment
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRecents
@@ -45,7 +44,6 @@ import com.spacemusic.data.model.DetailPage
 import com.spacemusic.data.model.HomeShelf
 import com.spacemusic.data.model.LibraryPage
 import com.spacemusic.data.model.LibraryState
-import com.spacemusic.data.model.LikeStatus
 import com.spacemusic.data.model.MoodGenre
 import com.spacemusic.data.model.MoodGenreSection
 import com.spacemusic.data.model.SearchFilter
@@ -83,6 +81,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import com.spacemusic.data.sources.AddonSource
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.data.sources.TrackMatcher
@@ -540,99 +539,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- Ratings, library and playlists -------------------------------------
 
-    /**
-     * Ratings this session has set, which win over whatever the library feed
-     * last said.
-     *
-     * Kept apart from the library rather than folded into it because the two
-     * answer different questions: Liked Music is what YouTube knew when the
-     * page was fetched, and this is what the user has done since. Layering
-     * them ([likeStatuses]) means a tap shows immediately without the library
-     * having to be re-fetched, and a later refresh can't undo it.
-     */
-    /** Every rating known for this account: the library's, then this session's.
-     *
-     * The cache's starred-changed counter rides along as a third source so a
-     * sync (or the disk load) that moves the starred set repains the hearts
-     * even where the library page itself never fetched — the state the
-     * notification already trusted, now reaching the screens too.
-     */
-    val likeStatuses: StateFlow<Map<String, LikeStatus>> =
-        combine(_library, LikeState.overrides, SubsonicLibraryCache.starredChanged) { library, overrides, _ ->
-            val liked = (library as? UiState.Success)?.data?.likedSongs
-                ?.associate { it.videoId to LikeStatus.LIKE }
-                .orEmpty()
-            liked + overrides
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
-
-    fun likeStatusOf(videoId: String): LikeStatus =
-        likeStatuses.value[videoId]
-            // The cache set, when the library page has no answer: a fresh
-            // install whose sync has run knows its stars long before the
-            // Library page has a Success to read.
-            ?: LikeStatus.LIKE.takeIf { SubsonicRepository.isTrackStarred(videoId) }
-            ?: LikeStatus.INDIFFERENT
-
-    /**
-     * Sets (or clears) the thumbs rating on [videoId].
-     *
-     * The heart is the server's own star: only a track a configured library
-     * server knows (`src:` row) can carry one. [LikeState] paints it
-     * immediately, and the write is rolled back if the server refuses. A
-     * rating is a one-tap, low-stakes action taken while a song is playing;
-     * waiting on a round trip before the heart fills reads as the tap not
-     * having registered, and people tap again. A row no record can hold —
-     * an addon result — is a no-op.
-     */
-    fun setLike(videoId: String, status: LikeStatus) {
-        // [SubsonicRepository.owns] rather than a bare parse: a `src:` key
-        // minted by any source parses, and another source's track must not
-        // star itself against the music server.
-        if (!SubsonicRepository.owns(videoId)) return
-        val previous = likeStatusOf(videoId)
-        if (previous == status) return
-        LikeState.set(videoId, status)
-        libraryStale = true
-        viewModelScope.launch {
-            val held = SubsonicRepository.toggleStar(videoId, status == LikeStatus.LIKE)
-            if (held) {
-                // An unstar leaves the starred lists at once; the refetch
-                // will agree with the server either way.
-                if (status != LikeStatus.LIKE) dropFromLikedLists(videoId)
-            } else {
-                LikeState.set(videoId, previous)
-            }
-        }
-    }
-
-    /**
-     * Takes an un-liked track out of the list that exists *because* it was
-     * liked — the Library tab's Liked Music section.
-     *
-     * Marking the library stale isn't enough on its own: that only acts when
-     * the tab is next opened, and un-liking is nearly always done from inside
-     * that list, looking straight at the row. Leaving it there reads as the
-     * tap not having worked — the menu says "Like" again while the song sits
-     * in Liked Music.
-     *
-     * Only ever removes. A track liked from somewhere else doesn't get spliced
-     * into a list the server orders for itself; the next fetch places it.
-     */
-    private fun dropFromLikedLists(videoId: String) {
-        val library = (_library.value as? UiState.Success)?.data
-        if (library != null && library.likedSongs.any { it.videoId == videoId }) {
-            _library.value = UiState.Success(
-                library.copy(likedSongs = library.likedSongs.filterNot { it.videoId == videoId }),
-            )
-        }
-    }
-
-    /** The heart: liked becomes neutral, anything else becomes liked. */
-    fun toggleLike(videoId: String) = setLike(
-        videoId,
-        if (likeStatusOf(videoId) == LikeStatus.LIKE) LikeStatus.INDIFFERENT else LikeStatus.LIKE,
-    )
-
     // ── Artists' stars ───────────────────────────────────────────────────
 
     /**
@@ -662,7 +568,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /**
      * Stars or unstars one artist: optimistic paint, server write, cache and
      * shelf spliced by the repository when it lands, rollback if the server
-     * refuses. The same shape as [setLike] — a star is a one-tap, low-stakes
+     * refuses. The same shape as [com.spacemusic.data.Favorites.toggle] — a star is a one-tap, low-stakes
      * action, and waiting on a round trip before the heart fills reads as the
      * tap not having registered.
      */
@@ -1641,6 +1547,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // a library fetch happened to run.
             SubsonicLibraryCache.starredArtistsChanged.collect {
                 _starredArtists.value = SubsonicLibraryCache.cachedStarredArtists()
+            }
+        }
+        viewModelScope.launch {
+            // The Library's Liked songs is the starred list, so it follows a
+            // star the moment it is given or taken, from whichever surface.
+            SubsonicLibraryCache.starredChanged.drop(1).collectLatest {
+                val liked = withContext(Dispatchers.IO) { SubsonicRepository.likedSongs() } ?: return@collectLatest
+                val library = (_library.value as? UiState.Success)?.data ?: return@collectLatest
+                if (library.likedSongs.map { it.videoId } != liked.map { it.videoId }) {
+                    _library.value = UiState.Success(library.copy(likedSongs = liked))
+                }
             }
         }
         viewModelScope.launch {

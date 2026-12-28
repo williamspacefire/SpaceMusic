@@ -92,9 +92,21 @@ object OfflinePlaylists {
         return _playlists.value.firstOrNull { it.id == id }
     }
 
-    fun isLiked(song: Song): Boolean = song.localUri?.let { it in _liked.value } == true
+    /** The files in [LIKED_ID], newest first. */
+    fun likedSongs(): List<Song> = _playlists.value.firstOrNull { it.isLiked }?.songs.orEmpty()
 
-    /** Likes or unlikes a device file; returns whether it is liked now. */
+    /** Takes the files at [uris] out of [LIKED_ID]. */
+    fun unlike(uris: Set<String>) {
+        if (uris.none { it in _liked.value }) return
+        mutate { list ->
+            list.map { if (it.isLiked) it.copy(songs = it.songs.filterNot { s -> s.localUri in uris }) else it }
+        }
+    }
+
+    /**
+     * Likes or unlikes a device file; returns whether it is liked now. For
+     * files the server knows nothing of: see [Favorites], which decides.
+     */
     fun toggleLike(song: Song): Boolean {
         val key = song.localUri ?: return false
         var nowLiked = false

@@ -246,6 +246,7 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         // After the sources are loaded, and on the main thread: it registers a
         // lifecycle observer.
         com.spacemusic.data.subsonic.SubsonicReach.init(this)
+        com.spacemusic.data.Favorites.init()
         // Offline packages no record points at are reclaimed away from the
         // startup path: a save interrupted by process death, or a re-download
         // whose directory moved, leaves the whole package — segments, lyrics

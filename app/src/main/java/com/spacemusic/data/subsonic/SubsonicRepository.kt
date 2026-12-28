@@ -47,6 +47,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import java.time.Instant
@@ -2083,7 +2084,7 @@ object SubsonicRepository {
             // over the real one: opening the Library without the server
             // erased every star the device knew of.
             val playlists = async<List<SubsonicPlaylist>> { subsonic.playlists() }
-            val starred = async<List<SubsonicSong>> { subsonic.starred() }
+            val starred = async<List<SubsonicSong>> { refreshStarred(subsonic) }
             val starredAlbums = async<List<SubsonicAlbum>> { subsonic.starredAlbums() }
             val starredArtists = async<List<SubsonicArtist>> { subsonic.starredArtists() }
             val artists = async<List<SubsonicArtist>> {
@@ -2096,7 +2097,7 @@ object SubsonicRepository {
             // notification's favorite button read the cache, and a star
             // toggled elsewhere (the server's own web UI among others) should
             // reach them at the next library fetch, not at the next full sync.
-            runCatching { SubsonicLibraryCache.storeStarred(starred.await()) }
+            // The songs are stored as they are read; see [refreshStarred].
             runCatching { SubsonicLibraryCache.storeStarredArtists(starredArtists.await()) }
             runCatching { SubsonicLibraryCache.storeStarredAlbums(starredAlbums.await()) }
             runCatching { SubsonicLibraryCache.storePlaylists(playlists.await()) }
@@ -2927,7 +2928,7 @@ object SubsonicRepository {
                                 .map(row)
                         }
 
-                spec == "starred" -> runCatching { subsonic.starred().map(row) }
+                spec == "starred" -> runCatching { refreshStarred(subsonic).map(row) }
                     .getOrDefault(emptyList())
                     .ifEmpty { SubsonicLibraryCache.cachedStarred().map(row) }
 
@@ -3015,7 +3016,7 @@ object SubsonicRepository {
         }
 
     private suspend fun starredListed(subsonic: SubsonicClient): List<SubsonicSong> =
-        runCatching { subsonic.starred() }.getOrDefault(emptyList())
+        runCatching { refreshStarred(subsonic) }.getOrDefault(emptyList())
             .ifEmpty { SubsonicLibraryCache.cachedStarred() }
 
     private suspend fun randomListed(subsonic: SubsonicClient, size: Int): List<SubsonicSong> =
@@ -3430,36 +3431,104 @@ object SubsonicRepository {
     }
 
     /**
-     * Stars or unstars one of this library's own tracks, on the server it came
-     * from. Answers whether the server took it — the heart on a row paints
-     * straight from this, and LikeState keeps it painted until the library
-     * refetches. The accepted write is also spliced into the library cache's
-     * starred list, so the surfaces that read the cache — the notification's
-     * favorite button above all — agree with the server right away, not at
-     * the next sync.
+     * Stars or unstars one of this library's own tracks. It shows at once and
+     * everywhere, and is kept on the device until [sendStars] has told the
+     * server it came from.
      */
-    suspend fun toggleStar(videoId: String, likedNow: Boolean): Boolean {
-        val (source, trackId) = sourceOf(videoId) ?: return false
-        val subsonic = source.client() ?: return false
-        return runCatching {
-            if (likedNow) subsonic.star(listOf(trackId)) else subsonic.unstar(listOf(trackId))
-            val row = SubsonicLibraryCache.songById(trackId)
-                ?: subsonic.call("getSong.view", listOf("id" to trackId)).song
-            SubsonicLibraryCache.spliceStarredTrack(likedNow, trackId, row)
-            TrackLog.d(TAG, "${if (likedNow) "starred" else "unstarred"} $trackId on the server")
-            true
-        }.onFailure {
-            TrackLog.w(TAG, "${if (likedNow) "star" else "unstar"} of $trackId failed: ${it.message}")
-        }.getOrDefault(false)
+    suspend fun markStar(videoId: String, starredNow: Boolean) {
+        val (source, id) = sourceOf(videoId) ?: return
+        SubsonicLibraryCache.ensureLoaded()
+        // A download may go by the id its song had before it was replaced.
+        val trackId = SubsonicLibraryCache.currentId(id)
+        if (SubsonicLibraryCache.markLost(trackId, starredNow)) return
+        val row = SubsonicLibraryCache.songById(trackId)?.copy(starred = java.time.Instant.now().toString())
+        SubsonicLibraryCache.markStar(SubsonicSongs.packedId(source.config.id, trackId), trackId, starredNow, row)
+    }
+
+    private val sendingStars = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * Tells the server of every star it is still owed. One it cannot be
+     * reached for stays owed; one it refuses outright is put back as it was.
+     */
+    suspend fun sendStars() = sendingStars.withLock {
+        SubsonicLibraryCache.ensureLoaded()
+        for (write in SubsonicLibraryCache.pendingStars()) {
+            val subsonic = sourceOf(write.videoId)?.first?.client() ?: continue
+            val what = "${if (write.starred) "star" else "unstar"} of ${write.trackId}"
+            try {
+                if (write.starred) subsonic.star(listOf(write.trackId)) else subsonic.unstar(listOf(write.trackId))
+                SubsonicLibraryCache.settleStar(write)
+                // Its row was not to hand when it was tapped: the list has it now.
+                if (write.starred && write.row == null) runCatching { refreshStarred(subsonic) }
+                TrackLog.d(TAG, "$what taken by the server")
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
+                // The API's own error codes are below 100; an HTTP status is
+                // the way there failing, not an answer about this song.
+                val refused = failure is SubsonicException && failure.code in 0..99 && !failure.isAuthFailure
+                TrackLog.w(TAG, "$what ${if (refused) "refused" else "kept for later"}: ${failure.message}")
+                if (refused) SubsonicLibraryCache.refuseStar(write)
+            }
+        }
     }
 
     /**
-     * Whether a track is on the cache's starred list — the session's
-     * optimistic [LikeState] overlay reads on top of this. The notification's
-     * favorite button starts here, since a fresh process has no overrides:
-     * without it a song starred yesterday shows an empty star until the
-     * listener taps something.
+     * The server's starred songs, stored on the way: whoever reads the list
+     * for a purpose of its own — the page, a mix, the downloads — leaves
+     * every star in the app agreeing with what it read. The downloads used to
+     * keep the answer to themselves, and saved songs whose star stayed empty.
      */
+    suspend fun refreshStarred(subsonic: SubsonicClient): List<SubsonicSong> {
+        // What it held before is what tells a star that has gone missing.
+        SubsonicLibraryCache.ensureLoaded()
+        val askedAt = System.currentTimeMillis()
+        val rows = subsonic.starred()
+        // A server that has lost sight of its music folder answers with no
+        // stars and no albums either. That is not the listener's doing.
+        if (rows.isEmpty() && SubsonicLibraryCache.cachedStarred().isNotEmpty() &&
+            subsonic.albums(type = "alphabeticalByName", size = 1, offset = 0).isEmpty()
+        ) throw java.io.IOException("The server answered with an empty library")
+        SubsonicLibraryCache.storeStarred(rows, askedAt)
+        return SubsonicLibraryCache.cachedStarred()
+    }
+
+    /**
+     * The songs downloaded for being starred, by the ids they had then. The
+     * list only ever grows, so it remembers stars the server has lost.
+     */
+    internal var likedDownloads: () -> List<Song> = {
+        com.spacemusic.download.Downloads.likedDownloads()
+    }
+
+    /**
+     * Hands the stars of songs replaced on the server to the copies that took
+     * their place. Once the library has been read whole, and not before: a
+     * song is only gone when all of it was seen.
+     */
+    suspend fun carryStars(subsonic: SubsonicClient) {
+        val key = serverKey(subsonic)
+        val saved = likedDownloads().mapNotNull { song ->
+            val (server, id) = SubsonicSongs.parsePackedId(song.videoId) ?: return@mapNotNull null
+            SubsonicSong(id = id, title = song.title, album = song.albumName, artist = song.artist)
+                .takeIf { server == key }
+        }
+        val copies = SubsonicLibraryCache.carryStars(saved)
+        if (copies.isEmpty()) return
+        TrackLog.d(TAG, "stars handed on to ${copies.size} replaced songs")
+        copies.forEach { markStar(SubsonicSongs.packedId(key, it.id), true) }
+        sendStars()
+    }
+
+    /** The starred songs as the device holds them, for the Library page to follow a star as it is tapped. */
+    suspend fun likedSongs(): List<Song>? {
+        val subsonic = client() ?: return null
+        val key = serverKey(subsonic)
+        return SubsonicLibraryCache.cachedStarred().map { SubsonicSongs.songOf(it, key, subsonic) }
+    }
+
+    /** Whether a track is starred — see [SubsonicLibraryCache.starredTracks]. */
     fun isTrackStarred(videoId: String): Boolean {
         val (_, trackId) = SubsonicSongs.parsePackedId(videoId) ?: return false
         return SubsonicLibraryCache.isTrackStarred(trackId)
@@ -3467,7 +3536,7 @@ object SubsonicRepository {
 
     /**
      * Stars or unstars one artist, on the active library's server, by the
-     * same rules as [toggleStar]: the answer is whether the server took it,
+     * [toggleAlbumStar]'s rules: the answer is whether the server took it,
      * and an accepted write is spliced into the cache's starred-artist list
      * so the artist page's heart, the Library shelf and offline agree at
      * once. The artist row rides along when the cache has it; otherwise the
@@ -3544,7 +3613,7 @@ object SubsonicRepository {
             SongFacts(
                 album = row.album,
                 playCount = row.playCount ?: 0L,
-                starred = row.starred != null,
+                starred = SubsonicLibraryCache.isTrackStarred(trackId),
                 year = row.year,
                 genre = row.genre,
                 format = listOfNotNull(
@@ -3600,7 +3669,7 @@ object SubsonicRepository {
 
     /**
      * The album and artist pages one of this library's tracks belongs to, as
-     * the row the server holds for it — the same answer [toggleStar]'s row
+     * the row the server holds for it — the same answer [toggleAlbumStar]'s row
      * gives, for a track that reached the screen without them. A row off a
      * home shelf carries only its id; this is what lets its menu open the
      * album and the artist, where YouTube's watch page answered before.

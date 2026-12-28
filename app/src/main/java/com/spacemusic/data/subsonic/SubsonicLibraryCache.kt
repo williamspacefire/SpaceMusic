@@ -6,6 +6,8 @@ import com.spacemusic.data.model.KeyedMix
 import com.spacemusic.data.model.MoodGenreSection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -41,6 +43,33 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object SubsonicLibraryCache {
 
+    /** One star given ([starred]) or taken on this device, for the server to be told of. */
+    @Serializable
+    data class StarWrite(
+        val videoId: String,
+        val trackId: String,
+        val starred: Boolean,
+        val row: SubsonicSong? = null,
+    )
+
+    /**
+     * A starred song the server's list came back without, and nobody here
+     * unstarred. Either its star was taken away in another player, or the file
+     * was replaced: a better copy of an album is new songs to the server, and
+     * the stars stay with the old ones. The next whole read of the library
+     * tells which — see [carryStars].
+     */
+    @Serializable
+    data class LostStar(
+        val row: SubsonicSong,
+        /** The library was read since, and the song is not in it any more. */
+        val gone: Boolean = false,
+        /** The song that took its place. */
+        val movedTo: String? = null,
+        /** False once the listener took the star off what is left of it on the device. */
+        val on: Boolean = true,
+    )
+
     private const val TAG = "SpaceMusic"
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -58,10 +87,25 @@ object SubsonicLibraryCache {
     @Volatile private var starred: List<SubsonicSong> = emptyList()
     @Volatile private var starredAlbums: List<SubsonicAlbum> = emptyList()
     @Volatile private var starredArtists: List<SubsonicArtist> = emptyList()
-    // The same lists as plain id sets, for the reads that only ask "is
-    // this one starred?" — the media notification's favorite button asks on
-    // every repaint, off the main thread, and must not scan.
-    @Volatile private var starredIds: Set<String> = emptySet()
+    /** Held for every change to the starred songs in memory; never across a disk write. */
+    private val starLock = Any()
+    /** Stars given or taken on this device that the server has not taken yet, by raw track id. */
+    private var pendingStars: Map<String, StarWrite> = emptyMap()
+    /** Those it took, with when: a list it was asked for before that does not know of them. */
+    private var settledStars: Map<String, Pair<StarWrite, Long>> = emptyMap()
+    /** See [LostStar], by raw track id. */
+    private var lostStars: Map<String, LostStar> = emptyMap()
+    /** When the starred list in hand was asked for, so an older answer cannot replace it. */
+    private var starredAskedAt = 0L
+    private val _starredTracks = MutableStateFlow<Set<String>>(emptySet())
+    /**
+     * The raw ids of every starred song: the server's list with what was
+     * tapped on this device since laid over it. The one record every star in
+     * the app is drawn from — see [com.spacemusic.data.Favorites].
+     */
+    val starredTracks: StateFlow<Set<String>> = _starredTracks.asStateFlow()
+    // The albums and artists as plain id sets, for the reads that only ask
+    // "is this one starred?" and must not scan.
     @Volatile private var starredAlbumIds: Set<String> = emptySet()
     @Volatile private var starredArtistIds: Set<String> = emptySet()
     /**
@@ -94,6 +138,8 @@ object SubsonicLibraryCache {
     private val albumsFile get() = File(folder, "albums.json")
     private val artistsFile get() = File(folder, "artists.json")
     private val starredFile get() = File(folder, "starred.json")
+    private val pendingStarsFile get() = File(folder, "pending-stars.json")
+    private val lostStarsFile get() = File(folder, "lost-stars.json")
     private val starredArtistsFile get() = File(folder, "starred-artists.json")
     private val starredAlbumsFile get() = File(folder, "starred-albums.json")
     private val playlistsFile get() = File(folder, "playlists.json")
@@ -125,8 +171,14 @@ object SubsonicLibraryCache {
         artists = emptyList()
         albums = emptyList()
         playlists = emptyList()
-        starred = emptyList()
-        starredIds = emptySet()
+        synchronized(starLock) {
+            starred = emptyList()
+            pendingStars = emptyMap()
+            settledStars = emptyMap()
+            lostStars = emptyMap()
+            starredAskedAt = 0L
+            _starredTracks.value = emptySet()
+        }
         starredAlbums = emptyList()
         starredAlbumIds = emptySet()
         starredArtists = emptyList()
@@ -165,9 +217,14 @@ object SubsonicLibraryCache {
             // over a full disk.
             readList(artistsFile, SubsonicArtist.serializer())?.let { artists = it }
             readList(albumsFile, SubsonicAlbum.serializer())?.let { albums = it }
-            readList(starredFile, SubsonicSong.serializer())?.let { rows ->
-                starred = rows
-                starredIds = rows.map { it.id }.toSet()
+            val waiting = readList(pendingStarsFile, StarWrite.serializer()).orEmpty()
+            val lost = readList(lostStarsFile, LostStar.serializer()).orEmpty()
+            readList(starredFile, SubsonicSong.serializer()).orEmpty().let { rows ->
+                synchronized(starLock) {
+                    pendingStars = waiting.associateBy { it.trackId } + pendingStars
+                    lostStars = lost.associateBy { it.row.id } + lostStars
+                    publishStars(rows)
+                }
                 starredChanged.value += 1
             }
             readList(starredArtistsFile, SubsonicArtist.serializer())?.let { rows ->
@@ -327,13 +384,205 @@ object SubsonicLibraryCache {
 
     private fun songsFileOf(albumId: String) = File(songsFolder, "${albumId.urlSafe()}.json")
 
-    suspend fun storeStarred(rows: List<SubsonicSong>) = withContext(Dispatchers.IO) {
+    /**
+     * Takes in the server's starred list, as it was when asked at [askedAt].
+     *
+     * What was tapped on this device wins over it where the list cannot know
+     * yet: a star still waiting to be sent, or one the server took while the
+     * list was on its way. Stored as it came, such a list used to put a star
+     * out that had just been given.
+     */
+    suspend fun storeStarred(
+        rows: List<SubsonicSong>,
+        askedAt: Long = System.currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
         lock.withLock {
-            starred = rows
-            starredIds = rows.map { it.id }.toSet()
-            write(starredFile, encode(rows, SubsonicSong.serializer()))
-            starredChanged.value += 1
+            synchronized(starLock) {
+                if (askedAt < starredAskedAt) return@withLock
+                starredAskedAt = askedAt
+                settledStars = settledStars.filterValues { (_, at) -> at >= askedAt }
+                noteLost(rows)
+                publishStars(rows)
+            }
+            writeStars()
         }
+    }
+
+    /**
+     * Gives or takes one song's star on this device, at once and for good: it
+     * is on disk as owed to the server when this returns, and [settleStar] or
+     * [refuseStar] is the server's answer. [row] is the song's own row, which
+     * the starred list is made of; without one the star shows all the same,
+     * and the song joins the list with the server's next answer.
+     */
+    suspend fun markStar(videoId: String, trackId: String, starredNow: Boolean, row: SubsonicSong?) =
+        withContext(Dispatchers.IO) {
+            lock.withLock {
+                synchronized(starLock) {
+                    val known = row ?: starred.firstOrNull { it.id == trackId }
+                    pendingStars = pendingStars + (trackId to StarWrite(videoId, trackId, starredNow, known))
+                    settledStars = settledStars - trackId
+                    publishStars(starred)
+                }
+                writeStars()
+            }
+        }
+
+    /** The stars still owed to the server, oldest first. */
+    fun pendingStars(): List<StarWrite> = synchronized(starLock) { pendingStars.values.toList() }
+
+    /** The server took [write]. A tap made since is still owed. */
+    suspend fun settleStar(write: StarWrite) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            synchronized(starLock) {
+                if (pendingStars[write.trackId] != write) return@withLock
+                pendingStars = pendingStars - write.trackId
+                settledStars = settledStars + (write.trackId to (write to System.currentTimeMillis()))
+                publishStars(starred)
+            }
+            writeStars()
+        }
+    }
+
+    /** The server will never take [write] — the song is gone, say — so the star goes back to what it was. */
+    suspend fun refuseStar(write: StarWrite) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            synchronized(starLock) {
+                if (pendingStars[write.trackId] != write) return@withLock
+                pendingStars = pendingStars - write.trackId
+                publishStars(starred.with(write.copy(starred = !write.starred)))
+            }
+            writeStars()
+        }
+    }
+
+    /** Notes the starred songs that [rows], the server's new list, came back without; [starLock] is held. */
+    private fun noteLost(rows: List<SubsonicSong>) {
+        val ids = rows.mapTo(HashSet()) { it.id }
+        lostStars = lostStars - ids
+        // Nothing in common is another server or account, not a lost song.
+        if (starred.none { it.id in ids }) return
+        lostStars = lostStars + starred
+            .filter { it.id !in ids && it.id !in pendingStars && it.id !in settledStars }
+            .associate { it.id to LostStar(it) }
+    }
+
+    /**
+     * Settles what became of the [LostStar]s, once the library has been read
+     * whole: one still in it had its star taken away elsewhere and is let go;
+     * one replaced by a new copy hands its star on. [downloaded] are songs
+     * saved for being starred, by the ids they had then, which is how a star
+     * lost before any of this was noted is found again.
+     *
+     * @return the new copies, to be starred on the server.
+     */
+    suspend fun carryStars(downloaded: List<SubsonicSong>): List<SubsonicSong> = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val library = index().byId
+            if (library.isEmpty()) return@withLock emptyList()
+            synchronized(starLock) {
+                val known = starred.mapTo(HashSet()) { it.id }
+                val wanted = downloaded.filter { it.id !in lostStars && it.id !in library && it.id !in known }
+                    .associate { it.id to LostStar(it) } + lostStars.filterKeys { it !in library }
+                if (wanted.isEmpty() && lostStars.isEmpty()) return@withLock emptyList()
+                val byTitle = library.values.groupBy { it.title.sameName() }
+                lostStars = wanted.mapValues { (_, lost) ->
+                    val moved = lost.movedTo
+                        ?: if (lost.on) successorOf(lost.row, byTitle[lost.row.title.sameName()].orEmpty())?.id else null
+                    lost.copy(gone = true, movedTo = moved)
+                }
+                publishStars(starred)
+                // Only those that found their copy just now: a star the
+                // listener took off the copy since is not given back.
+                lostStars.values
+                    .filter { it.movedTo != null && wanted.getValue(it.row.id).movedTo == null }
+                    .mapNotNull { library[it.movedTo] }
+                    .filter { it.id !in known }
+                    .distinctBy { it.id }
+            }.also { writeStars() }
+        }
+    }
+
+    /**
+     * The song among [sameTitle] that took [old]'s place: the file at the same
+     * path, or the same song on the same album by the same artist. Nothing
+     * where that leaves a choice — the same song on another album is another
+     * song, and the listener may well have starred only the one.
+     */
+    private fun successorOf(old: SubsonicSong, sameTitle: List<SubsonicSong>): SubsonicSong? {
+        val path = old.path?.substringBeforeLast('.')
+        sameTitle.firstOrNull { path != null && it.path?.substringBeforeLast('.') == path }?.let { return it }
+        val album = old.album?.sameName() ?: return null
+        val artist = old.artist?.leadArtist()
+        val same = sameTitle.filter { it.album?.sameName() == album && it.artist?.leadArtist() == artist }
+        return same.singleOrNull() ?: same.singleOrNull { it.track == old.track && it.discNumber == old.discNumber }
+    }
+
+    private fun String.sameName(): String = fold().replace('’', '\'').trim()
+
+    /** The first credited name: a new copy often spells the guests another way. */
+    private fun String.leadArtist(): String = sameName().split(GUESTS, limit = 2).first().trim()
+
+    private val GUESTS = Regex("\\s+(?:feat\\.?|featuring|ft\\.?)\\s+|\\s*[,;&/•]\\s*")
+
+    /** The id a song goes by now, where it was replaced by a new copy. */
+    fun currentId(trackId: String): String = synchronized(starLock) { followed(trackId) }
+
+    private fun followed(trackId: String): String {
+        var id = trackId
+        // Replaced more than once, perhaps; never round in circles.
+        repeat(lostStars.size) { id = lostStars[id]?.movedTo ?: return id }
+        return id
+    }
+
+    /** Sets the star of a song the server no longer has, which only this device can hold; false for any other. */
+    suspend fun markLost(trackId: String, starredNow: Boolean): Boolean = withContext(Dispatchers.IO) {
+        lock.withLock {
+            synchronized(starLock) {
+                val lost = lostStars[trackId]?.takeIf { it.gone && it.movedTo == null } ?: return@withLock false
+                lostStars = lostStars + (trackId to lost.copy(on = starredNow))
+                publishStars(starred)
+            }
+            writeStars()
+            true
+        }
+    }
+
+    /** Sets the starred songs from [rows] and this device's own taps; [starLock] is held. */
+    private fun publishStars(rows: List<SubsonicSong>) {
+        val taps = settledStars.values.map { it.first } + pendingStars.values
+        val next = taps.fold(rows) { list, tap -> list.with(tap) }
+        starred = next
+        _starredTracks.value = buildSet {
+            next.mapTo(this) { it.id }
+            // One whose row is not known yet is starred all the same.
+            taps.forEach { if (it.starred) add(it.trackId) }
+            // A download made before its song was replaced goes by the old id,
+            // and has the star of the copy the server holds now.
+            for (lost in lostStars.values) {
+                val now = followed(lost.row.id)
+                if (now != lost.row.id && now in this || lostStars[now]?.let { it.gone && it.on } == true) add(lost.row.id)
+            }
+        }
+    }
+
+    /** This starred list, newest first, with one tap laid over it. */
+    private fun List<SubsonicSong>.with(tap: StarWrite): List<SubsonicSong> = when {
+        !tap.starred -> filterNot { it.id == tap.trackId }
+        tap.row == null || any { it.id == tap.trackId } -> this
+        else -> listOf(tap.row) + this
+    }
+
+    /** Puts the starred songs and what is owed on disk, and says they moved; [lock] is held. */
+    private fun writeStars() {
+        val (rows, waiting, lost) = synchronized(starLock) {
+            Triple(starred, pendingStars.values.toList(), lostStars.values.toList())
+        }
+        // What is owed first: it is what cannot be asked for again.
+        write(pendingStarsFile, encode(waiting, StarWrite.serializer()))
+        write(lostStarsFile, encode(lost, LostStar.serializer()))
+        write(starredFile, encode(rows, SubsonicSong.serializer()))
+        starredChanged.value += 1
     }
 
     /** The server's starred artists — the Library page's Favorite artists shelf, offline too. */
@@ -358,7 +607,7 @@ object SubsonicLibraryCache {
 
     /**
      * Splices one starred album in or out in place, after a toggle the server
-     * accepted — the artist-sized twin of [spliceStarredTrack]. [row] is the
+     * accepted. [row] is the
      * album's own row when star is adding it; a null row on star leaves the
      * write to the next sync rather than store a stub.
      */
@@ -377,30 +626,7 @@ object SubsonicLibraryCache {
         }
     }
 
-    /**
-     * Splices one starred track in or out in place, after a toggle the server
-     * accepted — so the notification's read, the Library's Liked page and the
-     * shelves agree immediately instead of waiting for the next sync to
-     * converge them. [row] is the track's own row when star is adding it and
-     * the cache holds one (a starred shelf needs a whole row); a null row on
-     * star leaves the write to the next sync rather than store a stub.
-     */
-    suspend fun spliceStarredTrack(starredNow: Boolean, trackId: String, row: SubsonicSong?) = withContext(Dispatchers.IO) {
-        lock.withLock {
-            val next = if (starredNow) {
-                val toAdd = row ?: return@withLock
-                listOf(toAdd) + starred.filterNot { it.id == trackId }
-            } else {
-                starred.filterNot { it.id == trackId }
-            }
-            starred = next
-            starredIds = next.map { it.id }.toSet()
-            write(starredFile, encode(next, SubsonicSong.serializer()))
-            starredChanged.value += 1
-        }
-    }
-
-    /** The artist-sized twin of [spliceStarredTrack], same contract. */
+    /** The artist-sized twin of [spliceStarredAlbum], same contract. */
     suspend fun spliceStarredArtist(starredNow: Boolean, artistId: String, row: SubsonicArtist?) = withContext(Dispatchers.IO) {
         lock.withLock {
             val next = if (starredNow) {
@@ -417,7 +643,7 @@ object SubsonicLibraryCache {
     }
 
     /** Whether one of the cache's server's tracks is starred, by its raw track id. */
-    fun isTrackStarred(trackId: String): Boolean = trackId in starredIds
+    fun isTrackStarred(trackId: String): Boolean = trackId in starredTracks.value
 
     /** Whether one of the cache's server's artists is starred, by its raw artist id. */
     fun isArtistStarred(artistId: String): Boolean = artistId in starredArtistIds

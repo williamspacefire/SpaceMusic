@@ -123,15 +123,13 @@ import com.composables.sfsymbols.SfSymbols
 import com.composables.sfsymbols.monochrome.SFFlashlightOffFill
 import com.composables.sfsymbols.monochrome.SFFlashlightOnFill
 import com.spacemusic.R
-import com.spacemusic.data.LikeState
-import com.spacemusic.data.OfflinePlaylists
+import com.spacemusic.data.Favorites
+import com.spacemusic.ui.AppUi
 import com.spacemusic.data.canvas.CanvasSource
-import com.spacemusic.data.model.LikeStatus
 import com.spacemusic.data.model.PLAYER_ART_PX
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.artworkAt
 import com.spacemusic.data.settings.AppSettings
-import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.playback.ACTION_TOGGLE_FAVORITE
 import com.spacemusic.playback.rememberMediaController
 import com.spacemusic.playback.rememberPlayerState
@@ -999,16 +997,8 @@ private fun MediaCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val likeOverrides by LikeState.overrides.collectAsStateWithLifecycle()
-    val offlineLiked by OfflinePlaylists.liked.collectAsStateWithLifecycle()
-    // The playback service's own answer, which the button's command toggles: a
-    // file by the device's list, a library track by what was tapped in this
-    // session and below that by the server's stars.
-    val liked = when (val uri = song.localUri) {
-        null -> likeOverrides[song.videoId]?.let { it == LikeStatus.LIKE }
-            ?: SubsonicRepository.isTrackStarred(song.videoId)
-        else -> uri in offlineLiked
-    }
+    // The playback service's own answer, which the button's command toggles.
+    val liked = AppUi.host.isFavorite(song.videoId, song.localUri)
 
     LockScreenNowPlaying(
         song = song,
@@ -1017,7 +1007,7 @@ private fun MediaCard(
         positionMs = positionMs,
         durationMs = durationMs,
         liked = liked,
-        canLike = song.localUri != null || SubsonicRepository.owns(song.videoId),
+        canLike = Favorites.canFavorite(song),
         hasNext = hasNext,
         onToggleLike = {
             controller?.sendCustomCommand(SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY), Bundle.EMPTY)

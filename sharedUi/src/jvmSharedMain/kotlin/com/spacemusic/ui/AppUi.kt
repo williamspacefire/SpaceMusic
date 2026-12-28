@@ -31,6 +31,13 @@ interface AppUiHost {
     fun downloadMark(videoId: String): DownloadMark?
 
     /**
+     * Whether a song is a favorite, for the star on its rows and the player's.
+     * [localUri] is the file it plays from, where the row knows of one.
+     */
+    @Composable
+    fun isFavorite(videoId: String, localUri: String?): Boolean
+
+    /**
      * A release's motion cover, for Home's Top Picks — the same lookup the
      * album page makes. Null is the normal answer, and the only one where the
      * user has animated artwork off or the platform has no lookup.

@@ -288,6 +288,7 @@ import com.spacemusic.data.subsonic.SubsonicSongs
 import com.spacemusic.data.subsonic.SubsonicSync
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.download.Downloads
+import com.spacemusic.ui.AppUi
 import com.spacemusic.ui.components.LibraryAvailability
 import com.spacemusic.ui.components.ChoiceAlert
 import com.spacemusic.ui.components.ListenBrainzTokenAlert
@@ -359,6 +360,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.spacemusic.ui.screens.localizedLabel
 import com.spacemusic.data.LocalGroups
+import com.spacemusic.data.Favorites
 import com.spacemusic.data.OfflinePlaylists
 import com.spacemusic.data.toGroup
 import com.spacemusic.data.settings.LibraryViewType
@@ -986,7 +988,6 @@ private fun SpaceMusicApp(
     // sort control because the button that opens it sits in the top bar beside
     // it, and reset with the page so a filter never follows you to the next one.
     var detailSearching by rememberSaveable(topDetail?.browseId) { mutableStateOf(false) }
-    val likeStatuses by viewModel.likeStatuses.collectAsStateWithLifecycle()
     // The artists the server holds as starred — the artist page's heart asks
     // this, the same list the Library page's Favorite artists shelf paints.
     val starredArtistIds by viewModel.starredArtistIds.collectAsStateWithLifecycle()
@@ -1007,27 +1008,11 @@ private fun SpaceMusicApp(
             // Played whole before: it is on the device, and plays from there.
             !AudioCache.hasWholeTrack(song.videoId)
     }
-    // A device file's heart is the device's Liked playlist, not a YouTube
-    // rating: the file has no identity there to rate. One rule for every
-    // surface that draws a heart — the player and the track menu alike.
-    val offlineLiked by OfflinePlaylists.liked.collectAsStateWithLifecycle()
     val offlinePlaylists by OfflinePlaylists.playlists.collectAsStateWithLifecycle()
     val offlinePlaylistGroups = remember(offlinePlaylists) { offlinePlaylists.map { it.toGroup() } }
-    val likeStatusOf: (Song) -> LikeStatus = { song ->
-        val uri = song.localUri
-        when {
-            uri != null -> if (uri in offlineLiked) LikeStatus.LIKE else LikeStatus.INDIFFERENT
-            // The library map, then the cache set — the same store the
-            // notification's heart reads — then nothing. Without the second
-            // read a fresh install showed every server star as unliked until
-            // the Library page had fetched.
-            else -> likeStatuses[song.videoId]
-                ?: LikeStatus.LIKE.takeIf { SubsonicRepository.isTrackStarred(song.videoId) }
-                ?: LikeStatus.INDIFFERENT
-        }
-    }
-    val toggleLikeOf: (Song) -> Unit = { song ->
-        if (song.localUri != null) OfflinePlaylists.toggleLike(song) else viewModel.toggleLike(song.videoId)
+    // Followed rather than read, so an open menu shows a tap in place.
+    val likeStatusOf: @Composable (Song) -> LikeStatus = { song ->
+        if (AppUi.host.isFavorite(song.videoId, song.localUri)) LikeStatus.LIKE else LikeStatus.INDIFFERENT
     }
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val playlistsLoading by viewModel.playlistsLoading.collectAsStateWithLifecycle()
@@ -2467,9 +2452,9 @@ private fun SpaceMusicApp(
             // The star is the server's own for a library track and the
             // device's own for a file; an addon result has no record to
             // carry one.
-            canLike = song.localUri != null || SubsonicRepository.owns(song.videoId),
+            canLike = Favorites.canFavorite(song),
             likeStatus = likeStatusOf(song),
-            onToggleLike = { toggleLikeOf(song) },
+            onToggleLike = { Favorites.toggle(song) },
             // The service owns both the queue and the Shuffle state. Keeping
             // the toggle on that side prevents the UI from changing the icon
             // before its asynchronous reorder command has actually landed.
@@ -4379,7 +4364,7 @@ private fun SpaceMusicApp(
                     },
                 // The sheet stays up for a rating: it shows the new state
                 // in place, and people often thumb a song and then queue it.
-                onToggleLike = { toggleLikeOf(song) },
+                onToggleLike = { Favorites.toggle(song) },
                 onAddToPlaylist = {
                     songActions = null
                     if (song.localUri != null && (song.videoId.startsWith("content://") || song.videoId.startsWith("file://"))) {

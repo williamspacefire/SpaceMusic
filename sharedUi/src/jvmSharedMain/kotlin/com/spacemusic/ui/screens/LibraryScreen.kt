@@ -73,9 +73,8 @@ import com.spacemusic.ui.components.librarySkeleton
  * playlist, and it is reached the way every other playlist here is, by opening
  * its card.
  *
- * The liked list is still fetched — it is what the rest of the app reads a
- * track's rating off (see MainViewModel's `likeStatuses`); it just isn't a
- * second place to browse it.
+ * The liked list is still fetched — reading it is what keeps the app's stars
+ * true to the server's; it just isn't a second place to browse it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

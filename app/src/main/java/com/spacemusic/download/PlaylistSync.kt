@@ -310,7 +310,7 @@ object PlaylistSync {
         // nothing in it.
         SubsonicLibraryCache.ensureLoaded()
         val subsonic = SubsonicRepository.client() ?: return false
-        val rows = runCatching { subsonic.starred() }.getOrNull()
+        val rows = runCatching { SubsonicRepository.refreshStarred(subsonic) }.getOrNull()
         val usingCache = rows == null
         val effective = rows ?: SubsonicLibraryCache.cachedStarred()
         Log.d(TAG, "liked check: rows=${effective.size} fromCache=$usingCache newestOnly=$newestOnly approved=$approved")

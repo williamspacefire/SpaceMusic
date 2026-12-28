@@ -6,6 +6,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.CountDownLatch
+import com.spacemusic.data.Favorites
+import com.spacemusic.data.OfflinePlaylists
 import com.spacemusic.data.ai.SongReader
 import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.scrobbling.HistoryImport
@@ -67,6 +69,12 @@ class OfflineLibraryTest {
     /** Requests this answers false for get a proxy's 503, as from a server gone down behind it. */
     @Volatile private var answers: (RecordedRequest) -> Boolean = { true }
     private val asked = CopyOnWriteArrayList<String>()
+    /** The songs the server holds as starred, newest first. */
+    @Volatile private var serverStars = listOf("al1-0")
+    /** A song the server says it has never heard of. */
+    @Volatile private var gone: String? = null
+    /** Run between the server reading its starred songs and answering with them. */
+    @Volatile private var whileStarredTravels: () -> Unit = {}
 
     @Before
     fun start() {
@@ -78,6 +86,13 @@ class OfflineLibraryTest {
                 val id = url.queryParameter("id")
                 asked += url.encodedPath.substringAfterLast('/') + (id?.let { ":$it" } ?: "")
                 if (!answers(request)) return MockResponse().setResponseCode(503)
+                val endpoint = url.encodedPath.substringAfterLast('/')
+                if (id != null && (endpoint == "star.view" || endpoint == "unstar.view")) {
+                    if (id == gone) {
+                        return MockResponse().setBody("""{"subsonic-response":{"status":"failed","error":{"code":70,"message":"not found"}}}""")
+                    }
+                    serverStars = if (endpoint == "star.view") listOf(id) + (serverStars - id) else serverStars - id
+                }
                 if ("getCoverArt" in url.encodedPath) {
                     return MockResponse().setHeader("Content-Type", "image/jpeg").setBody(Buffer().writeUtf8("cover $id"))
                 }
@@ -97,6 +112,7 @@ class OfflineLibraryTest {
             .set(SourceRegistry, mapOf("home" to source))
         ServerReach.reset()
         ServerReach.listener = { _, reachable -> SubsonicRepository.serverOnline.value = reachable }
+        SubsonicRepository.likedDownloads = { emptyList() }
         launch()
     }
 
@@ -138,10 +154,25 @@ class OfflineLibraryTest {
         "getGenres.view" -> """"genres":{"genre":[{"value":"MPB","songCount":6}]}"""
         "getAlbumList2.view" -> """"albumList2":{"album":[${if ((offset ?: "0") == "0") albums.joinToString(",") { albumJson(it) } else ""}]}"""
         "getAlbum.view" -> """"album":${albumJson(albums.first { it.id == id }, withSongs = true)}"""
-        "getStarred2.view" -> """"starred2":{"song":[${songJson(albums[0], 0)}],"album":[${albumJson(albums[0])}],"artist":[${artistJson(albums[0])}]}"""
+        "getStarred2.view" -> """"starred2":{"song":[${starredJson()}],"album":[${albumJson(original[0])}],"artist":[${artistJson(original[0])}]}"""
         "getPlaylists.view" -> """"playlists":{"playlist":[{"id":"pl1","name":"Estrada","songCount":2}]}"""
         "getPlaylist.view" -> """"playlist":{"id":"pl1","name":"Estrada","songCount":2,"entry":[${songJson(original[0], 1)},${songJson(original[1], 1)}]}"""
         else -> """"version":"1.16.1""""
+    }
+
+    private fun starredJson(): String = serverStars.mapNotNull { id ->
+        albums.firstOrNull { it.id == id.substringBefore('-') }?.let { songJson(it, id.substringAfter('-').toInt()) }
+    }.joinToString(",").also { whileStarredTravels() }
+
+    private fun packed(trackId: String) = SubsonicSongs.packedId("home", trackId)
+
+    /** Waits for what a tap set going. */
+    private suspend fun eventually(what: String, condition: () -> Boolean) {
+        repeat(500) {
+            if (condition()) return
+            delay(10)
+        }
+        throw AssertionError(what)
     }
 
     private fun songsOn(browseId: String): List<Song> = runBlocking {
@@ -209,6 +240,179 @@ class OfflineLibraryTest {
         assertTrue(SubsonicLibraryCache.isTrackStarred("al1-0"))
         assertTrue(SubsonicLibraryCache.isAlbumStarred("al1"))
         assertTrue(SubsonicLibraryCache.isArtistStarred("ar-al1"))
+    }
+
+    @Test
+    fun `a downloaded song has the star the server gave it`() = runBlocking {
+        sync()
+        val saved = Song(packed("al1-0"), "Deus Lhe Pague", "Chico Buarque", null, localUri = "content://saved/1")
+        assertTrue(Favorites.isFavorite(saved))
+        assertTrue(Favorites.isFavorite(saved.copy(localUri = null)))
+        assertFalse(Favorites.isFavorite(saved.copy(videoId = packed("al1-1"))))
+
+        // Taken and given back on the download: it is the server that hears.
+        Favorites.toggle(saved)
+        eventually("the star was never taken from the server") { serverStars.isEmpty() }
+        assertFalse(Favorites.isFavorite(saved.copy(localUri = null)))
+        Favorites.toggle(saved)
+        eventually("the star never reached the server") { serverStars == listOf("al1-0") }
+        assertTrue(Favorites.isFavorite(saved))
+        assertTrue(OfflinePlaylists.liked.value.isEmpty())
+    }
+
+    @Test
+    fun `reading the starred songs for the downloads shows the star at once`() = runBlocking {
+        sync()
+        serverStars = listOf("al2-1", "al1-0")
+        SubsonicRepository.refreshStarred(source.client()!!)
+        assertTrue(SubsonicRepository.isTrackStarred(packed("al2-1")))
+        launch()
+        SubsonicLibraryCache.ensureLoaded()
+        assertTrue("kept for the next launch", SubsonicRepository.isTrackStarred(packed("al2-1")))
+    }
+
+    @Test
+    fun `a star given with the server away is kept and sent when it is back`() = runBlocking {
+        sync()
+        answers = { false }
+        SubsonicRepository.markStar(packed("al3-0"), true)
+        SubsonicRepository.markStar(packed("al1-0"), false)
+        SubsonicRepository.sendStars()
+        assertEquals(listOf("al1-0"), serverStars)
+
+        launch()
+        SubsonicLibraryCache.ensureLoaded()
+        assertTrue(SubsonicRepository.isTrackStarred(packed("al3-0")))
+        assertFalse(SubsonicRepository.isTrackStarred(packed("al1-0")))
+        assertEquals(listOf("al3-0"), SubsonicLibraryCache.cachedStarred().map { it.id })
+
+        answers = { true }
+        ServerReach.reset()
+        // The server's list, read before it has been told, does not undo them.
+        SubsonicRepository.refreshStarred(source.client()!!)
+        assertEquals(setOf("al3-0"), SubsonicLibraryCache.starredTracks.value)
+        SubsonicRepository.sendStars()
+        assertEquals(listOf("al3-0"), serverStars)
+        assertTrue(SubsonicLibraryCache.pendingStars().isEmpty())
+        SubsonicRepository.refreshStarred(source.client()!!)
+        assertEquals(setOf("al3-0"), SubsonicLibraryCache.starredTracks.value)
+    }
+
+    @Test
+    fun `a list already on its way does not put out a star given meanwhile`() = runBlocking {
+        sync()
+        whileStarredTravels = {
+            whileStarredTravels = {}
+            runBlocking {
+                SubsonicRepository.markStar(packed("al2-0"), true)
+                SubsonicRepository.sendStars()
+            }
+        }
+        SubsonicRepository.refreshStarred(source.client()!!)
+        assertEquals(setOf("al2-0", "al1-0"), SubsonicLibraryCache.starredTracks.value)
+        // Taken away elsewhere since, it goes: this device's tap is settled.
+        delay(5)
+        serverStars = listOf("al1-0")
+        SubsonicRepository.refreshStarred(source.client()!!)
+        assertEquals(setOf("al1-0"), SubsonicLibraryCache.starredTracks.value)
+    }
+
+    @Test
+    fun `a star the server refuses goes back to what it was`() = runBlocking {
+        sync()
+        gone = "al2-0"
+        SubsonicRepository.markStar(packed("al2-0"), true)
+        assertTrue(SubsonicRepository.isTrackStarred(packed("al2-0")))
+        SubsonicRepository.sendStars()
+        assertFalse(SubsonicRepository.isTrackStarred(packed("al2-0")))
+        assertTrue(SubsonicLibraryCache.pendingStars().isEmpty())
+    }
+
+    @Test
+    fun `a server that lost its music does not take the stars with it`() = runBlocking {
+        sync()
+        albums = emptyList()
+        assertTrue(runCatching { SubsonicRepository.refreshStarred(source.client()!!) }.isFailure)
+        assertTrue(SubsonicRepository.isTrackStarred(packed("al1-0")))
+        // The last star taken away elsewhere is another matter.
+        albums = original
+        serverStars = emptyList()
+        SubsonicRepository.refreshStarred(source.client()!!)
+        assertFalse(SubsonicRepository.isTrackStarred(packed("al1-0")))
+    }
+
+    @Test
+    fun `a song replaced on the server keeps its star`() = runBlocking {
+        serverStars = listOf("al2-1", "al1-0")
+        sync()
+        // A better copy of the album: the same songs, all new to the server.
+        albums = listOf(original[0].copy(id = "new1", artist = "Chico Buarque feat. MPB4"), original[1], original[2])
+        serverStars = listOf("al2-1")
+        assertTrue(sync() is SubsonicSync.State.Succeeded)
+        assertEquals(setOf("new1-0", "al2-1"), serverStars.toSet())
+        assertTrue(Favorites.isFavorite(packed("new1-0"), null))
+        assertFalse(Favorites.isFavorite(packed("new1-1"), null))
+
+        // The copy downloaded before goes by the old id, and is the same song.
+        val saved = Song(packed("al1-0"), "Deus Lhe Pague", "Chico Buarque", null, localUri = "content://saved/1")
+        launch()
+        SubsonicLibraryCache.ensureLoaded()
+        assertTrue(Favorites.isFavorite(saved))
+        Favorites.toggle(saved)
+        eventually("the star was not taken off the new copy") { serverStars == listOf("al2-1") }
+        assertFalse(Favorites.isFavorite(saved))
+        // Taken off for good: the next sync does not hand it on again.
+        sync()
+        assertEquals(listOf("al2-1"), serverStars)
+        assertFalse(Favorites.isFavorite(saved))
+    }
+
+    @Test
+    fun `a star taken away in another player is not given back`() = runBlocking {
+        serverStars = listOf("al2-1", "al1-0")
+        sync()
+        serverStars = listOf("al2-1")
+        sync()
+        assertEquals(listOf("al2-1"), serverStars)
+        assertEquals(setOf("al2-1"), SubsonicLibraryCache.starredTracks.value)
+    }
+
+    @Test
+    fun `a downloaded favorite the server no longer has keeps its star on the device`() = runBlocking {
+        serverStars = listOf("al2-1", "al1-0")
+        sync()
+        albums = original.drop(1)
+        serverStars = listOf("al2-1")
+        sync()
+        val saved = Song(packed("al1-0"), "Deus Lhe Pague", "Chico Buarque", null, localUri = "content://saved/1")
+        assertTrue(Favorites.isFavorite(saved))
+        Favorites.toggle(saved)
+        eventually("the star stayed") { !Favorites.isFavorite(saved) }
+        sync()
+        assertFalse(Favorites.isFavorite(saved))
+        assertEquals(listOf("al2-1"), serverStars)
+        // The album comes back, as itself: the server's word again.
+        albums = original
+        sync()
+        assertFalse(Favorites.isFavorite(saved))
+    }
+
+    @Test
+    fun `a star lost before is found again by what was downloaded for it`() = runBlocking {
+        serverStars = listOf("al2-1")
+        SubsonicRepository.likedDownloads = {
+            listOf(
+                Song(packed("old-9"), "Águas de Março", "Elis Regina", null, albumName = "Elis", localUri = "content://saved/9"),
+                // Still in the library and not starred: it was taken off.
+                Song(packed("al1-1"), "Cotidiano", "Chico Buarque", null, albumName = "Construção", localUri = "content://saved/2"),
+                // The same song on another album is not the one that was starred.
+                Song(packed("old-8"), "Cais", "Milton Nascimento", null, albumName = "Ao Vivo", localUri = "content://saved/8"),
+            )
+        }
+        sync()
+        assertEquals(setOf("al3-0", "al2-1"), serverStars.toSet())
+        assertTrue(Favorites.isFavorite(packed("old-9"), "content://saved/9"))
+        assertFalse(Favorites.isFavorite(packed("al1-1"), "content://saved/2"))
     }
 
     @Test

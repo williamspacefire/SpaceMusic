@@ -1,9 +1,11 @@
 package com.spacemusic.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.spacemusic.data.Favorites
 import com.spacemusic.data.canvas.CanvasArtwork
 import com.spacemusic.data.canvas.CanvasRepository
 import com.spacemusic.data.settings.AppSettings
@@ -40,6 +42,14 @@ object AndroidAppUiHost : AppUiHost {
             DownloadMark.Stage.SAVED -> stringResource(R.string.downloaded)
         }
         return DownloadMark(stage, label, fraction)
+    }
+
+    @Composable
+    override fun isFavorite(videoId: String, localUri: String?): Boolean {
+        // Narrowed to this song, as a download's mark is.
+        val flow = remember(videoId, localUri) { Favorites.follow(videoId, localUri) }
+        val now = remember(videoId, localUri) { Favorites.isFavorite(videoId, localUri) }
+        return key(videoId, localUri) { flow.collectAsStateWithLifecycle(now).value }
     }
 
     private fun stageOf(state: DownloadState?, saved: Boolean): Pair<DownloadMark.Stage, Float>? = when (state) {

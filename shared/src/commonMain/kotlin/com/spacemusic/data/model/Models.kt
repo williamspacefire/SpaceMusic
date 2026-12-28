@@ -683,8 +683,8 @@ data class LibraryPage(
     /**
      * The continuation token behind [likedSongs]' first page, when Liked Music
      * has more tracks than that one page held. Consumed by whoever owns the
-     * library's lifecycle to finish syncing the liked collection into
-     * [com.spacemusic.data.LikeState]; never stored as page state.
+     * library's lifecycle to finish reading the liked collection; never stored
+     * as page state.
      */
     val likedContinuation: String? = null,
 ) {

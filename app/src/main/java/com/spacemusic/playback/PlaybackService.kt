@@ -132,7 +132,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicLong
 import com.spacemusic.data.Http
-import com.spacemusic.data.LikeState
+import com.spacemusic.data.Favorites
 import com.spacemusic.data.NerdStats
 import com.spacemusic.BuildConfig
 import com.spacemusic.data.TrackLog
@@ -141,7 +141,6 @@ import com.spacemusic.data.discord.DiscordRPC
 import com.spacemusic.data.discord.discordAudioQualityLine
 import com.spacemusic.data.stats.ListenLog
 import com.spacemusic.data.stats.ListeningRecorder
-import com.spacemusic.data.model.LikeStatus
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.isUnresolvedSpotify
 import com.spacemusic.data.remote.RemoteArtworkStore
@@ -721,7 +720,6 @@ class PlaybackService : MediaLibraryService() {
     private var queueUndoInvalidationRevision = 0L
     private var queueUndoMutationSettled: CompletableDeferred<Unit>? = null
 
-    private var favoriteActionJob: Job? = null
     private var stationActionJob: Job? = null
     private var autoplayLoadJob: Job? = null
     private var autoplaySeed: String? = null
@@ -1279,19 +1277,12 @@ class PlaybackService : MediaLibraryService() {
                     (mediaSession?.player as? SessionPlayer)?.onShuffleChanged(enabled)
                 }
         }
+        // The playing song's star, given or taken from any surface, by the sync
+        // or by the server.
         scope.launch {
-            LikeState.overrides
-                .map { it[player?.currentMediaItem?.mediaId] }
-                .distinctUntilChanged()
-                .collectLatest {
-                    refreshCustomLayouts()
-                    publishWidgetState()
-                }
-        }
-        // A device file's heart, liked from the app, the notification or a widget.
-        scope.launch {
-            OfflinePlaylists.liked
-                .map { liked -> player?.currentMediaItem?.toSong()?.localUri?.let { it in liked } }
+            combine(SubsonicLibraryCache.starredTracks, OfflinePlaylists.liked) { _, _ ->
+                isLiked(player?.currentMediaItem)
+            }
                 .distinctUntilChanged()
                 .collectLatest {
                     refreshCustomLayouts()
@@ -1944,29 +1935,12 @@ class PlaybackService : MediaLibraryService() {
         )
 
     /**
-     * Whether Like is offered for [item] — the player's own rule, so no surface
-     * shows a heart the player doesn't: there has to be a record to hold it.
-     * A local file or a download is liked into the device's own Liked playlist
-     * (see [OfflinePlaylists]); a library track's heart is the server's star.
+     * Whether Like is offered for [item], and whether it is liked — the
+     * player's own rule, so no surface shows a star the player doesn't.
      */
-    private fun canLike(item: MediaItem?): Boolean =
-        item != null && (item.toSong().localUri != null || SubsonicRepository.owns(item.toSong().videoId))
+    private fun canLike(item: MediaItem?): Boolean = item != null && Favorites.canFavorite(item.toSong())
 
-    /** Whether [item] is liked, by whichever of the two records owns it. */
-    private fun isLiked(item: MediaItem?): Boolean {
-        val song = item?.toSong() ?: return false
-        return if (song.localUri != null) {
-            OfflinePlaylists.isLiked(song)
-        } else {
-            // Overrides first — they are the optimistic paint a toggle left
-            // while its server write ran. Below them sits the library cache's
-            // starred list: LikeState only knows ratings this process has
-            // seen, so a song starred in an earlier session would otherwise
-            // paint an empty star until something toggled it here.
-            LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
-                ?: SubsonicRepository.isTrackStarred(song.videoId)
-        }
-    }
+    private fun isLiked(item: MediaItem?): Boolean = item != null && Favorites.isFavorite(item.toSong())
 
     /** Favorite and Shuffle: the only actions shown on the phone notification. */
     private fun notificationButtons(): List<CommandButton> {
@@ -3350,29 +3324,6 @@ class PlaybackService : MediaLibraryService() {
         val restored = stashed.filter { it.mediaId !in present }
         if (restored.isEmpty()) return
         exoPlayer.addMediaItems(restored)
-    }
-
-    private fun toggleFavoriteFromNotification(videoId: String) {
-        favoriteActionJob?.cancel()
-        val previous = LikeState.overrides.value[videoId] ?: LikeStatus.INDIFFERENT
-        val target = if (previous == LikeStatus.LIKE) {
-            LikeStatus.INDIFFERENT
-        } else {
-            LikeStatus.LIKE
-        }
-
-        // Match the player UI (MainViewModel.setLike): the heart is the
-        // server's own star, painted immediately and rolled back if the
-        // server refuses the write.
-        LikeState.set(videoId, target)
-        refreshCustomLayouts()
-        favoriteActionJob = scope.launch {
-            if (!SubsonicRepository.toggleStar(videoId, target == LikeStatus.LIKE)) {
-                LikeState.set(videoId, previous)
-                refreshCustomLayouts()
-                TrackLog.w("SpaceMusic", "notification favorite failed: the server refused the star", about = videoId)
-            }
-        }
     }
 
     /**
@@ -5793,19 +5744,7 @@ class PlaybackService : MediaLibraryService() {
             MediaWidgetSnapshot.save(this, MediaWidgetSnapshot.EMPTY)
             return
         }
-        // LikeState only knows ratings this process has seen: a fresh service
-        // started from the widget or a restart has none until something seeds
-        // it. The cache's starred list is the standing answer below the
-        // overrides, so a song starred in an earlier session no longer reads
-        // as unknown — and with every likeable track (a local file or one of
-        // the library's own) covered by one of the two records, there is no
-        // third copy to fall back to.
-        val liked = if (song.localUri != null) {
-            OfflinePlaylists.isLiked(song)
-        } else {
-            LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
-                ?: SubsonicRepository.isTrackStarred(song.videoId)
-        }
+        val liked = Favorites.isFavorite(song)
         val reported: Player = mediaSession?.player ?: exoPlayer
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,
@@ -8078,16 +8017,7 @@ class PlaybackService : MediaLibraryService() {
                 // send this for one the player offers no Like on.
                 ACTION_TOGGLE_FAVORITE -> session.player.currentMediaItem
                     ?.takeIf(::canLike)
-                    ?.let { item ->
-                        val song = item.toSong()
-                        if (song.localUri != null) {
-                            // On the device and nowhere else: nothing to
-                            // reconcile, and the button follows [OfflinePlaylists.liked].
-                            OfflinePlaylists.toggleLike(song)
-                        } else {
-                            toggleFavoriteFromNotification(item.mediaId)
-                        }
-                    }
+                    ?.let { Favorites.toggle(it.toSong()) }
                 else -> return Futures.immediateFuture(
                     SessionResult(SessionError.ERROR_NOT_SUPPORTED),
                 )

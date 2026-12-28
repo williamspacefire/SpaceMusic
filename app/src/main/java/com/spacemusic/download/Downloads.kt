@@ -1119,6 +1119,14 @@ object Downloads {
         result
     }
 
+    /** What was downloaded for being starred, from the records alone: no file is looked at. */
+    fun likedDownloads(): List<Song> {
+        val metadata = _savedMetadata.value
+        return _collections.value[LIKED_COLLECTION_ID]?.videoIds.orEmpty().mapNotNull { id ->
+            metadata[id]?.let { Song(id, it.title, it.artist, it.thumbnailUrl, albumName = it.albumName, localUri = it.uri) }
+        }
+    }
+
     /**
      * Returns the available files for one downloaded collection, in its saved
      * running order.

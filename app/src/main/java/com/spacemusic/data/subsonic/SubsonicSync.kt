@@ -222,7 +222,8 @@ object SubsonicSync {
         // launch parses the library once rather than per album.
         SubsonicLibraryCache.writeSongsSnapshot()
 
-        SubsonicLibraryCache.storeStarred(subsonic.starred())
+        SubsonicRepository.refreshStarred(subsonic)
+        SubsonicRepository.carryStars(subsonic)
         // The starred artists ride along — the Library page's Favorite
         // artists shelf, which the offline page would otherwise drop.
         SubsonicLibraryCache.storeStarredArtists(subsonic.starredArtists())
