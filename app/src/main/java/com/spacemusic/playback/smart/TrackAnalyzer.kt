@@ -38,7 +38,6 @@ import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.model.SearchResult
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.AutomixPerformanceMode
-import com.spacemusic.data.sources.SourceResolver
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.playback.AudioCache
@@ -860,18 +859,13 @@ class TrackAnalyzer(private val context: Context, private val cache: AudioCache)
     }
 
     /**
-     * Source-backed playback URIs (JioSaavn, module/lossless, etc.) carry the
+     * Source-backed playback URIs carry the
      * same title/artist/runtime matching hints as a YouTube item. Resolve that
      * identity once, then keep playback on its original URI while analysis
      * fills and reads the separately pinned YouTube Opus entry.
      */
     private fun analysisUriFor(trackId: String, playbackUri: Uri): Uri? {
         if (playbackUri.getQueryParameter("v") != null || playbackUri.authority != "source") return playbackUri
-        // Never for a row picked from the Addons search: that would put a
-        // YouTube search and its Opus on the network under a track whose whole
-        // point is not being YouTube. Left unmeasured, as a party leaves every
-        // track — see [SourceResolver.MIX_PARAM].
-        if (SourceResolver.isPickedAddonRow(playbackUri)) return null
         // A library track is measured from the server's own file: fetched
         // whole, to disk, so the decoder can seek the regions it measures —
         // the same request playback makes, read in one go. While it fetches

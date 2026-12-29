@@ -1,13 +1,7 @@
 package com.spacemusic
 
 import com.spacemusic.data.NerdStats
-import com.spacemusic.data.jiosaavn.RawSongItem
-import com.spacemusic.data.jiosaavn.prioritizeExplicit
-import com.spacemusic.data.jiosaavn.selectBestSaavnStream
 import com.spacemusic.data.model.Song
-import com.spacemusic.data.settings.AppSettings
-import com.spacemusic.data.sources.DeviceCodecs
-import com.spacemusic.data.sources.ModuleSource
 import com.spacemusic.data.sources.MusicSource
 import com.spacemusic.data.sources.SourceConfig
 import com.spacemusic.data.sources.SourceHealth
@@ -18,15 +12,12 @@ import com.spacemusic.data.sources.SourceStream
 import com.spacemusic.data.sources.StreamFormat
 import com.spacemusic.data.sources.StreamRequest
 import com.spacemusic.data.sources.TrackMatcher
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import kotlin.system.measureTimeMillis
 
 /**
  * The parts of the source layer that can be wrong quietly.
@@ -36,12 +27,6 @@ import kotlin.system.measureTimeMillis
  * error, it plays a different recording under the right title.
  */
 class SourcesTest {
-
-    private companion object {
-        /** What the raced fakes below all claim to hold, so the matcher accepts them. */
-        const val RACE_TITLE = "Paniyon Sa"
-        const val RACE_ARTIST = "Atif Aslam"
-    }
 
     // ---- Track identity -----------------------------------------------------
 
@@ -94,31 +79,6 @@ class SourcesTest {
         assertTrue(atmos.isDolbyAtmos)
         assertEquals(false, atmos.isLossless)
         assertEquals("Dolby Atmos", atmos.summary)
-    }
-
-    /**
-     * ...and premium only where it is allowed to play. E-AC-3 ships with the
-     * vendor image, not with Android, and a module that answers every request
-     * with its Atmos master — the Tidal one does — hands a device without that
-     * decoder a stream that cannot be selected, let alone played. Refusing it
-     * at the source is what sends the track to somebody who can serve it;
-     * nothing downstream gets a second chance to notice.
-     *
-     * The listener's own switch enters by the same door, because refusing for
-     * taste and refusing for hardware have to leave the resolver in the same
-     * state — anything else is a second code path for the rarer case.
-     */
-    @Test
-    fun `an Atmos rendition is refused when it is not allowed to play`() {
-        val atmos = StreamFormat(codec = "eac3-joc")
-        assertTrue(ModuleSource.unplayable(atmos, atmosAllowed = false))
-        assertFalse(ModuleSource.unplayable(atmos, atmosAllowed = true))
-
-        // Nothing else is affected either way: a FLAC is a FLAC on every phone,
-        // and an undescribed stream is still worth handing to the decoder.
-        val flac = StreamFormat(codec = "flac", bitDepth = 16, sampleRateHz = 44_100)
-        assertFalse(ModuleSource.unplayable(flac, atmosAllowed = false))
-        assertFalse(ModuleSource.unplayable(StreamFormat(), atmosAllowed = false))
     }
 
     /**
@@ -485,12 +445,12 @@ class SourcesTest {
     }
 
     /**
-     * JioSaavn currently lists these as the same title and artist even though
-     * they are different recordings. The requested release must beat the row
+     * A catalogue can list two different recordings under the same title and
+     * artist. The requested release must beat the row
      * whose runtime happens to be closer.
      */
     @Test
-    fun `uses the album to separate duplicate JioSaavn recordings`() {
+    fun `uses the album to separate duplicate recordings`() {
         val target = TrackMatcher.Target(
             "Brown Rang",
             "Yo Yo Honey Singh",
@@ -506,71 +466,6 @@ class SourcesTest {
     }
 
     @Test
-    fun `detects conflicting releases when the requested album is unknown`() {
-        val target = TrackMatcher.Target("Brown Rang", "Yo Yo Honey Singh", durationSec = 175)
-        val internationalVillager = song("Brown Rang", "Yo Yo Honey Singh", "2:59")
-            .copy(albumName = "International Villager")
-        val chaarIkke = song("Brown Rang", "Yo Yo Honey Singh", "2:54")
-            .copy(albumName = "Chaar Ikke")
-
-        assertTrue(
-            TrackMatcher.hasConflictingAlbums(
-                listOf(internationalVillager, chaarIkke),
-                target,
-            ),
-        )
-        assertFalse(
-            TrackMatcher.hasConflictingAlbums(
-                listOf(
-                    internationalVillager,
-                    internationalVillager.copy(albumName = "International Villager (Deluxe Edition)"),
-                ),
-                target,
-            ),
-        )
-        assertFalse(
-            TrackMatcher.hasConflictingAlbums(
-                listOf(internationalVillager, chaarIkke),
-                target.copy(album = "International Villager"),
-            ),
-        )
-    }
-
-    @Test
-    fun `uses the uniquely fullest credit to resolve a JioSaavn release collision`() {
-        val target = TrackMatcher.Target("Ek Dil Ek Jaan", "Shivam Pathak", durationSec = 220)
-        val original = song(
-            "Ek Dil Ek Jaan",
-            "Shivam Pathak, Mujtaba Aziz Naza, Kunal Pandit, Farhan Sabri",
-            "3:40",
-        ).copy(albumName = "Padmaavat")
-        val compilation = song("Ek Dil Ek Jaan", "Shivam Pathak", "3:39")
-            .copy(albumName = "Top 20 - Romantic Songs 2018")
-        val fromCompilation = song(
-            "Ek Dil Ek Jaan (From Padmaavat)",
-            "Shivam Pathak, Sanjay Leela Bhansali, A.M. Turaz",
-            "3:39",
-        ).copy(albumName = "Bollywood Magic Mix")
-
-        assertEquals(
-            original,
-            TrackMatcher.uniquelyMostCreditedCloseMatch(
-                listOf(original, compilation, fromCompilation),
-                target,
-            ),
-        )
-    }
-
-    @Test
-    fun `retains JioSaavn refusal when conflicting releases tie on credit coverage`() {
-        val target = TrackMatcher.Target("Mere Bina", "Pritam, Nikhil D'Souza", durationSec = 290)
-        val first = song("Mere Bina", "Pritam, Nikhil D'Souza", "4:49").copy(albumName = "Crook")
-        val second = song("Mere Bina", "Pritam, Nikhil D'Souza", "4:51").copy(albumName = "Sad Love Hits")
-
-        assertNull(TrackMatcher.uniquelyMostCreditedCloseMatch(listOf(first, second), target))
-    }
-
-    @Test
     fun `target keeps the queued album identity`() {
         val queued = song("Brown Rang", "Yo Yo Honey Singh", "2:59")
             .copy(albumName = "International Villager")
@@ -578,98 +473,7 @@ class SourcesTest {
     }
 
     @Test
-    fun `JioSaavn prioritizes the uncensored duplicate`() {
-        val clean = RawSongItem(id = "clean", title = "Starboy", explicitContent = "0")
-        val explicit = RawSongItem(id = "explicit", title = "Starboy", explicitContent = "1")
-        val anotherClean = RawSongItem(id = "clean-2", title = "Starboy", explicitContent = "0")
-
-        assertEquals(
-            listOf("explicit", "clean", "clean-2"),
-            prioritizeExplicit(listOf(clean, explicit, anotherClean)).map { it.id },
-        )
-    }
-
-    @Test
-    fun `JioSaavn accepts textual explicit flags defensively`() {
-        assertTrue(RawSongItem(explicitContent = "true").isExplicit)
-        assertFalse(RawSongItem(explicitContent = "false").isExplicit)
-        assertFalse(RawSongItem(explicitContent = "").isExplicit)
-    }
-
-    @Test
-    fun `JioSaavn is off by default on a fresh install`() {
-        assertFalse(SourceConfig(kind = SourceKind.JIOSAAVN).enabled)
-        val sources = SourceRegistry.sourcesForInit(emptyList(), forceJioSaavnOff = true)
-
-        assertFalse(sources.single { it.kind == SourceKind.JIOSAAVN }.enabled)
-    }
-
-    @Test
-    fun `the opt-in migration disables JioSaavn once for existing installs`() {
-        val previouslyEnabled = SourceConfig(kind = SourceKind.JIOSAAVN, enabled = true)
-
-        val migrated = SourceRegistry.sourcesForInit(
-            listOf(previouslyEnabled),
-            forceJioSaavnOff = true,
-        )
-        assertFalse(migrated.single { it.kind == SourceKind.JIOSAAVN }.enabled)
-
-        val userEnabledAgain = migrated.map {
-            if (it.kind == SourceKind.JIOSAAVN) it.copy(enabled = true) else it
-        }
-        val nextLaunch = SourceRegistry.sourcesForInit(
-            userEnabledAgain,
-            forceJioSaavnOff = false,
-        )
-        assertTrue(nextLaunch.single { it.kind == SourceKind.JIOSAAVN }.enabled)
-    }
-
-    @Test
-    fun `disabled JioSaavn and addons are excluded from the source list used by downloads`() {
-        val disabledJio = SourceConfig(kind = SourceKind.JIOSAAVN, enabled = false)
-        val disabledAddon = SourceConfig(
-            kind = SourceKind.ADDON,
-            baseUrl = "https://disabled.example",
-            enabled = false,
-        )
-        val enabledAddon = SourceConfig(
-            kind = SourceKind.ADDON,
-            baseUrl = "https://enabled.example",
-            enabled = true,
-        )
-
-        val enabled = SourceRegistry.enabledConfigs(
-            listOf(disabledJio, disabledAddon, enabledAddon),
-        )
-
-        assertEquals(listOf(enabledAddon.id), enabled.map { it.id })
-    }
-
-    @Test
-    fun `JioSaavn upgrades a parameterized 96kbps CDN URL without losing its query`() {
-        val url = "https://aac.saavncdn.com/871/song_96.mp4?Expires=123&Signature=abc"
-
-        val selected = selectBestSaavnStream(url, supports320 = true)!!
-
-        assertEquals(
-            "https://aac.saavncdn.com/871/song_320.mp4?Expires=123&Signature=abc",
-            selected.url,
-        )
-        assertEquals(320, selected.kbps)
-    }
-
-    @Test
-    fun `JioSaavn never calls an unrecognised unchanged URL 320kbps`() {
-        val url = "https://aac.saavncdn.com/871/song.mp4?token=abc"
-
-        val selected = selectBestSaavnStream(url, supports320 = true)!!
-
-        assertEquals(url, selected.url)
-        assertNull(selected.kbps)
-    }
-
-    @Test
-    fun `explicit YouTube track cannot match the censored JioSaavn edition`() {
+    fun `explicit YouTube track cannot match the censored edition`() {
         val target = TrackMatcher.Target(
             "Starboy",
             "The Weeknd",
@@ -686,7 +490,7 @@ class SourcesTest {
     }
 
     @Test
-    fun `unknown YouTube explicit state does not reject the credited JioSaavn track`() {
+    fun `unknown YouTube explicit state does not reject the credited catalogue track`() {
         val target = TrackMatcher.Target(
             "For A Reason",
             "Karan Aujla, IKKY",
@@ -744,7 +548,6 @@ class SourcesTest {
             listOf(wantedAudio),
             TrackMatcher.ranked(listOf(wrongExactRuntime, wantedAudio), target),
         )
-        assertFalse(TrackMatcher.hasConflictingAlbums(listOf(wantedAudio), target))
     }
 
     @Test
@@ -771,208 +574,7 @@ class SourcesTest {
         )
     }
 
-    /**
-     * A declared tier is a reason to prefer one copy of a recording over
-     * another. It is not a reason to play a different recording — the DJ edit
-     * on a compilation carries the right title and the right artist, and only
-     * its runtime gives it away.
-     */
-    @Test
-    fun `refuses to let a lossless label outrank the right runtime`() {
-        val target = TrackMatcher.Target("Sakhiyaan", "Maninder Buttar", durationSec = 180)
-        val djEdit = song("Sakhiyaan", "Maninder Buttar", duration = "3:05")
-            .copy(albumName = "Punjabi Dj Holi songs", sourceQuality = "LOSSLESS")
-        val albumCut = song("Sakhiyaan", "Maninder Buttar", duration = "3:00")
-            .copy(albumName = "Sakhiyaan")
-        // Both are acceptable matches on title and artist alone...
-        assertTrue(TrackMatcher.matches(djEdit, target.title, target.artist))
-        // ...and the runtime is the only thing that separates them.
-        assertEquals(albumCut, TrackMatcher.best(listOf(djEdit, albumCut), target))
-        // Including when lossless is being asked for and only the wrong cut
-        // claims to have it, which is the case that actually shipped broken.
-        assertEquals(
-            listOf(albumCut),
-            SourceResolver.preferred(listOf(djEdit, albumCut), target, wantsLossless = true),
-        )
-    }
-
-    /** With no runtime to separate them, the declared tier is the tiebreak again. */
-    @Test
-    fun `prefers the lossless copy when nothing separates the recordings`() {
-        val target = TrackMatcher.Target("Sakhiyaan", "Maninder Buttar", durationSec = 180)
-        val plain = song("Sakhiyaan", "Maninder Buttar", duration = "3:00")
-        val lossless = song("Sakhiyaan", "Maninder Buttar", duration = "3:00")
-            .copy(sourceQuality = "LOSSLESS")
-        assertEquals(
-            listOf(lossless, plain),
-            SourceResolver.preferred(listOf(plain, lossless), target, wantsLossless = true),
-        )
-    }
-
-    /**
-     * The case this whole path exists for, and the one it shipped wrong.
-     *
-     * Tidal publishes the immersive mix as its own row — same recording, same
-     * runtime, different id — and files it under `audioQuality: LOW`. Scored
-     * on that label the Atmos mix sorts *below* every stereo row, so
-     * [SourceResolver.streamBest] opens the lossless stereo row, gets a
-     * perfectly good FLAC and returns; the immersive row is never even asked
-     * for. No `?atmos=` hint can rescue that — the mix is not a rendition of
-     * the row being asked about.
-     */
-    @Test
-    fun `prefers the immersive row over a lossless one when Atmos is wanted`() {
-        DeviceCodecs.forced = true
-        AppSettings.dolbyAtmos.value = true
-        try {
-            val target = TrackMatcher.Target("Gehra Hua", "Shashwat Sachdev", durationSec = 362)
-            val stereo = song("Gehra Hua", "Shashwat Sachdev", duration = "6:02")
-                .copy(sourceQuality = ModuleSource.LOSSLESS)
-            val atmos = song("Gehra Hua", "Shashwat Sachdev", duration = "6:02")
-                .copy(sourceQuality = ModuleSource.DOLBY)
-
-            assertEquals(
-                listOf(atmos, stereo),
-                SourceResolver.preferred(listOf(stereo, atmos), target, wantsLossless = true),
-            )
-        } finally {
-            DeviceCodecs.forced = null
-        }
-    }
-
-    /** Switched off, the immersive row is just a row and lossless decides again. */
-    @Test
-    fun `ignores the immersive row when the Atmos setting is off`() {
-        DeviceCodecs.forced = true
-        AppSettings.dolbyAtmos.value = false
-        try {
-            val target = TrackMatcher.Target("Gehra Hua", "Shashwat Sachdev", durationSec = 362)
-            val stereo = song("Gehra Hua", "Shashwat Sachdev", duration = "6:02")
-                .copy(sourceQuality = ModuleSource.LOSSLESS)
-            val atmos = song("Gehra Hua", "Shashwat Sachdev", duration = "6:02")
-                .copy(sourceQuality = ModuleSource.DOLBY)
-
-            assertEquals(
-                listOf(stereo, atmos),
-                SourceResolver.preferred(listOf(stereo, atmos), target, wantsLossless = true),
-            )
-        } finally {
-            DeviceCodecs.forced = null
-            AppSettings.dolbyAtmos.value = true
-        }
-    }
-
     // ---- Ranking two copies of the same recording ---------------------------
-
-    /**
-     * The '9:45' case, reduced to the comparison at the heart of it: a module
-     * ranked above JioSaavn offered 128kbps and JioSaavn held 320kbps, and the
-     * walk has to be able to say which of those it would rather have.
-     *
-     * This asks only which copy is better, never whether a difference is worth
-     * interrupting a playing track for.
-     */
-    @Test
-    fun `ranks a higher-bitrate lossy stream above a lower one`() {
-        assertTrue(
-            SourceResolver.isBetter(
-                StreamFormat(codec = "mp4", kbps = 320),
-                StreamFormat(codec = "mp3", kbps = 128),
-            ),
-        )
-        assertFalse(
-            SourceResolver.isBetter(
-                StreamFormat(codec = "mp3", kbps = 128),
-                StreamFormat(codec = "mp4", kbps = 320),
-            ),
-        )
-    }
-
-    /** Codec decides before bitrate: no lossy rendition outranks a lossless one. */
-    @Test
-    fun `ranks lossless above any lossy bitrate`() {
-        assertTrue(
-            SourceResolver.isBetter(
-                StreamFormat(codec = "flac"),
-                StreamFormat(codec = "mp4", kbps = 320),
-            ),
-        )
-        assertFalse(
-            SourceResolver.isBetter(
-                StreamFormat(codec = "mp4", kbps = 320),
-                StreamFormat(codec = "flac"),
-            ),
-        )
-    }
-
-    /**
-     * Immersive outranks bit-exact, and the order of the two tests inside
-     * [SourceResolver.isBetter] is the whole of it.
-     *
-     * An Atmos stream is E-AC-3 and so answers `isLossless == false`. With the
-     * lossless test first, a FLAC won there and the Atmos test below it could
-     * never run — which meant a track offered as both played as the FLAC
-     * whatever the setting said, and an upgrade pass would cut a FLAC in over
-     * an Atmos stream already playing.
-     */
-    @Test
-    fun `ranks an immersive mix above a lossless copy`() {
-        assertTrue(
-            SourceResolver.isBetter(
-                StreamFormat(codec = "eac3-joc", sampleRateHz = 48000),
-                StreamFormat(codec = "flac", bitDepth = 24, sampleRateHz = 96000),
-            ),
-        )
-        assertFalse(
-            SourceResolver.isBetter(
-                StreamFormat(codec = "flac", bitDepth = 24, sampleRateHz = 96000),
-                StreamFormat(codec = "eac3-joc", sampleRateHz = 48000),
-            ),
-        )
-    }
-
-    /**
-     * Nothing to compare against is beaten by anything — this is what makes the
-     * first source's answer the floor rather than a special case.
-     */
-    @Test
-    fun `anything beats no stream at all`() {
-        assertTrue(SourceResolver.isBetter(StreamFormat(codec = "mp3", kbps = 128), null))
-    }
-
-    /**
-     * An equal stream does not displace the one already held. The walk asks
-     * sources in rank order, so a tie has to leave the higher-ranked source's
-     * copy in place rather than drifting to whoever answered last.
-     */
-    @Test
-    fun `an equal stream does not displace the one already held`() {
-        assertFalse(
-            SourceResolver.isBetter(
-                StreamFormat(codec = "mp4", kbps = 320),
-                StreamFormat(codec = "aac", kbps = 320),
-            ),
-        )
-        assertFalse(
-            SourceResolver.isBetter(StreamFormat(codec = "flac"), StreamFormat(codec = "alac")),
-        )
-    }
-
-    /**
-     * An unstated bitrate ranks as nothing rather than as a win. A source that
-     * declines to describe its stream should not be able to displace one that
-     * has stated a good rate — see [StreamFormat] on why null means "not
-     * stated" and is never inferred.
-     */
-    @Test
-    fun `an undescribed lossy stream does not outrank a stated one`() {
-        assertFalse(
-            SourceResolver.isBetter(StreamFormat(codec = "aac"), StreamFormat(codec = "mp4", kbps = 320)),
-        )
-        assertTrue(
-            SourceResolver.isBetter(StreamFormat(codec = "mp4", kbps = 320), StreamFormat(codec = "aac")),
-        )
-    }
 
     @Test
     fun `has nothing to offer when no candidate is the recording`() {
@@ -983,381 +585,59 @@ class SourcesTest {
 
     // ---- Which sources are worth asking before a track is played ------------
 
-    /**
-     * Read-ahead resolves the track *after* the one playing, so a source that
-     * needs ten seconds to answer is usually still answering when the listener
-     * arrives — and a wasted module resolve costs a QuickJS engine and several
-     * backend searches, where a wasted JioSaavn one costs a round trip. Only
-     * JioSaavn earns the speculative ask.
-     */
-    @Test
-    fun `only the quick source is worth resolving ahead of playback`() {
-        assertTrue(SourceKind.JIOSAAVN.worthPrefetching)
-        assertFalse(SourceKind.CUSTOM_MODULE.worthPrefetching)
-    }
-
     // ---- Racing the sources -------------------------------------------------
 
-    /**
-     * A source that answers after [answerAfterMs] with a stream of [format], or
-     * with nothing at all when [format] is null.
-     *
-     * [asked] records that it was reached, which is how the tests below tell a
-     * source that was beaten from one that was never asked — the distinction
-     * the whole '9:45' investigation turned on.
-     */
-    private class FakeSource(
-        override val displayName: String,
-        private val answerAfterMs: Long,
-        private val format: StreamFormat?,
-        override val kind: SourceKind = SourceKind.JIOSAAVN,
-        private val candidates: List<Song>? = null,
-    ) : MusicSource {
-        override val configId = displayName
-        var asked = false
-            private set
-        var cancelled = false
+    /** A server holding [rows], every one streamed under the address of its id. */
+    private class FakeServer(name: String, private val rows: List<Song>, private val down: Boolean = false) : MusicSource {
+        override val config = SourceConfig(id = name, kind = SourceKind.SUBSONIC, label = name, baseUrl = "https://$name")
+        override val displayName = name
+        var asked: StreamRequest? = null
             private set
 
         override suspend fun health() = SourceHealth.Ok()
 
-        override suspend fun search(
-            query: String,
-            limit: Int,
-            waitForAll: Boolean,
-            request: StreamRequest?,
-            target: TrackMatcher.Target?,
-        ): List<Song> {
-            asked = true
-            try {
-                delay(answerAfterMs)
-            } catch (e: CancellationException) {
-                cancelled = true
-                throw e
-            }
-            if (format == null) return emptyList()
-            return candidates ?: listOf(
-                Song(
-                    videoId = "$displayName-1",
-                    title = RACE_TITLE,
-                    artist = RACE_ARTIST,
-                    thumbnailUrl = null,
-                    durationText = "2:00",
-                ),
-            )
+        override suspend fun search(target: TrackMatcher.Target, limit: Int): List<Song> =
+            if (down) throw java.io.IOException("unreachable") else rows
+
+        override suspend fun stream(trackId: String, request: StreamRequest): SourceStream {
+            asked = request
+            return SourceStream(url = "https://${config.id}/$trackId", format = StreamFormat("flac"))
         }
-
-        override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? =
-            format?.let { SourceStream(url = "https://$displayName/$trackId", format = it) }
     }
 
-    private fun raceTarget() = TrackMatcher.Target(RACE_TITLE, RACE_ARTIST, durationSec = 120)
+    /** What a Listen Together guest queues off a server of their own names nothing this phone can open. */
+    private val fromElsewhere = TrackMatcher.Target("Paniyon Sa", "Atif Aslam", durationSec = 240)
 
-    /** A source holding several rows, each streaming its own format. */
-    private class RowSource(
-        private val rows: List<Pair<Song, StreamFormat>>,
-    ) : MusicSource {
-        override val displayName = "Soundlink"
-        override val configId = displayName
-        override val kind = SourceKind.ADDON
-
-        override suspend fun health() = SourceHealth.Ok()
-
-        override suspend fun search(
-            query: String,
-            limit: Int,
-            waitForAll: Boolean,
-            request: StreamRequest?,
-            target: TrackMatcher.Target?,
-        ): List<Song> = rows.map { it.first }
-
-        override suspend fun stream(trackId: String, request: StreamRequest): SourceStream? =
-            rows.firstOrNull { it.first.videoId == trackId }
-                ?.let { (_, format) -> SourceStream(url = "https://soundlink/$trackId", format = format) }
-    }
-
-    /**
-     * The reported case, 'Take on Me' starting on YouTube's 3:45 and looking
-     * for a better copy: the addon holds the 16-bit album cut at 3:45 and a
-     * 24-bit/192 kHz remaster at 3:48, listed in that order, neither row
-     * saying which is hi-res.
-     */
-    private fun takeOnMeRows() = RowSource(
-        listOf(
-            song("Take on Me", "a-ha", "3:45").copy(videoId = "album-cut", sourceQuality = "LOSSLESS") to
-                StreamFormat("flac", sampleRateHz = 44_100, bitDepth = 16),
-            song("Take on Me", "a-ha", "3:48").copy(videoId = "remaster", sourceQuality = "LOSSLESS") to
-                StreamFormat("flac", sampleRateHz = 192_000, bitDepth = 24),
-        ),
-    )
-
-    private val takeOnMe = TrackMatcher.Target("Take on Me", "a-ha", durationSec = 225)
-
-    /** Three seconds out, inside a tolerance of five: the remaster is eligible, and it wins. */
     @Test
-    fun `upgrade takes the hi-res copy inside the listener's length tolerance`() = runBlocking {
-        val (_, stream) = SourceResolver.bestAcross(
-            listOf(takeOnMeRows()),
-            takeOnMe,
-            StreamRequest.Lossless,
-            waitForAll = true,
-            strictLength = true,
-            requireSharedArtist = true,
-            driftSec = 5,
-        )!!
-        assertEquals(24, stream.format.bitDepth)
-        assertEquals(192_000, stream.format.sampleRateHz)
-    }
-
-    /** The old fixed bar of two seconds, which is what left it on 16-bit. */
-    @Test
-    fun `upgrade under a two second bar never sees the remaster`() = runBlocking {
-        val (_, stream) = SourceResolver.bestAcross(
-            listOf(takeOnMeRows()),
-            takeOnMe,
-            StreamRequest.Lossless,
-            waitForAll = true,
-            strictLength = true,
-            requireSharedArtist = true,
-            driftSec = 2,
-        )!!
-        assertEquals(16, stream.format.bitDepth)
-    }
-
-    /** Depth, then rate, between two lossless copies — bitrate says nothing there. */
-    @Test
-    fun `ranks hi-res lossless above CD quality`() {
-        val hiRes = StreamFormat("flac", sampleRateHz = 192_000, bitDepth = 24)
-        val cd = StreamFormat("flac", sampleRateHz = 44_100, bitDepth = 16)
-        assertTrue(SourceResolver.isBetter(hiRes, cd))
-        assertFalse(SourceResolver.isBetter(cd, hiRes))
-        assertTrue(
-            SourceResolver.isBetter(
-                StreamFormat("flac", sampleRateHz = 192_000, bitDepth = 24),
-                StreamFormat("flac", sampleRateHz = 96_000, bitDepth = 24),
-            ),
-        )
-    }
-
-    /** A row that says it is hi-res is opened ahead of one that only says lossless. */
-    @Test
-    fun `prefers the hi-res row among lossless ones`() {
-        val target = TrackMatcher.Target("Take on Me", "a-ha", durationSec = 225)
-        val cd = song("Take on Me", "a-ha", "3:45").copy(sourceQuality = "LOSSLESS")
-        val hiRes = song("Take on Me", "a-ha", "3:45").copy(sourceQuality = "LOSSLESS", sourceHiRes = true)
-        assertEquals(listOf(hiRes, cd), SourceResolver.preferred(listOf(cd, hiRes), target, wantsLossless = true))
+    fun `a track from a server this phone doesn't have is found by name on its own`() = runBlocking {
+        val mine = song("Paniyon Sa", "Atif Aslam", "4:00").copy(videoId = SourceRegistry.trackKey("home", "tr-9"))
+        val home = FakeServer("home", listOf(song("Paniyon Sa (Remix)", "Atif Aslam", "4:00"), mine))
+        val found = SourceResolver.matched(listOf(FakeServer("away", emptyList()), home), fromElsewhere, StreamRequest.Capped(128))
+        // Asked for by its own id, not by the key the queue knows it under.
+        assertEquals("https://home/tr-9", found?.url)
+        assertEquals("home", found?.sourceConfigId)
+        assertEquals(StreamRequest.Capped(128), home.asked)
     }
 
     @Test
-    fun `JioSaavn substitution refuses conflicting albums without a target album`() = runBlocking {
-        val source = FakeSource(
-            displayName = "JioSaavn",
-            answerAfterMs = 0,
-            format = StreamFormat("mp4", kbps = 320),
-            candidates = listOf(
-                song("Brown Rang", "Yo Yo Honey Singh", "2:59")
-                    .copy(videoId = "international-villager", albumName = "International Villager"),
-                song("Brown Rang", "Yo Yo Honey Singh", "2:54")
-                    .copy(videoId = "chaar-ikke", albumName = "Chaar Ikke"),
-            ),
-        )
-        val target = TrackMatcher.Target("Brown Rang", "Yo Yo Honey Singh", durationSec = 175)
-
-        assertNull(SourceResolver.bestAcross(listOf(source), target, StreamRequest.Best))
-    }
-
-    /**
-     * The '9:45' case itself, as a race rather than a queue.
-     *
-     * JioSaavn answered in ~0.4s and the module in ~13.5s. Walked in rank order
-     * the module's slowness was JioSaavn's too, so the whole lookup failed.
-     * Raced, the quick answer is the one that starts the track.
-     */
-    @Test
-    fun `takes the quick answer rather than waiting for a slow better one`() = runBlocking {
-        val slow = FakeSource("Ricky's Addon", answerAfterMs = 2_000, format = StreamFormat("flac"))
-        val quick = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
-        val elapsed = measureTimeMillis {
-            val (source, stream) = SourceResolver.bestAcross(
-                listOf(slow, quick), raceTarget(), StreamRequest.Lossless,
-            )!!
-            assertEquals("JioSaavn", source.displayName)
-            assertEquals(320, stream.format.kbps)
-        }
-        // Nowhere near the slow source's two seconds.
-        assertTrue("took ${elapsed}ms, so it waited for the slow source", elapsed < 1_000)
-        // Asked, though — being beaten is not the same as being skipped, and
-        // skipping is the bug this replaced.
-        assertTrue(slow.asked)
-    }
-
-    /**
-     * A slow source is cancelled once an answer is in hand rather than left
-     * running: nothing is waiting on it, and the second look re-asks it
-     * properly. Left running it would spend a listener's radio for nothing.
-     */
-    @Test
-    fun `abandons the sources still running once it has an answer`() = runBlocking {
-        val slow = FakeSource("Ricky's Addon", answerAfterMs = 2_000, format = StreamFormat("flac"))
-        val quick = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
-        SourceResolver.bestAcross(listOf(slow, quick), raceTarget(), StreamRequest.Lossless)
-        assertTrue("the slow source was left running", slow.cancelled)
-    }
-
-    /**
-     * Answers that arrive together are still ranked. Racing gives up ordering
-     * between a fast source and a slow one; it does not give up ordering
-     * between two that answered at the same moment.
-     */
-    @Test
-    fun `prefers the better of two answers that arrive together`() = runBlocking {
-        val worse = FakeSource("Ricky's Addon", answerAfterMs = 5, format = StreamFormat("mp3", kbps = 128))
-        val better = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
-        val (source, stream) = SourceResolver.bestAcross(
-            listOf(worse, better), raceTarget(), StreamRequest.Lossless,
-        )!!
-        assertEquals("JioSaavn", source.displayName)
-        assertEquals(320, stream.format.kbps)
-    }
-
-    /**
-     * A source that simply doesn't have the track must not end the race. This
-     * is the difference between "nobody has it" and "the first one to answer
-     * didn't have it", and returning null on the latter is how a catalogue that
-     * held the track went unheard.
-     */
-    @Test
-    fun `keeps waiting when the first source to answer has nothing`() = runBlocking {
-        val empty = FakeSource("Ricky's Addon", answerAfterMs = 5, format = null)
-        val holder = FakeSource("JioSaavn", answerAfterMs = 200, format = StreamFormat("mp4", kbps = 320))
-        val (source, _) = SourceResolver.bestAcross(
-            listOf(empty, holder), raceTarget(), StreamRequest.Lossless,
-        )!!
-        assertEquals("JioSaavn", source.displayName)
-    }
-
-    /** Nobody has it: the race ends when the last source has said so. */
-    @Test
-    fun `has nothing when no source holds the track`() = runBlocking {
-        val a = FakeSource("Ricky's Addon", answerAfterMs = 5, format = null)
-        val b = FakeSource("JioSaavn", answerAfterMs = 10, format = null)
-        assertNull(SourceResolver.bestAcross(listOf(a, b), raceTarget(), StreamRequest.Lossless))
-    }
-
-    /**
-     * A patient caller — one that passed [waitForAll] — is not cancelled out of
-     * its better answer by a quicker, thinner one: every source's result is
-     * collected before the best of them is chosen.
-     */
-    @Test
-    fun `patient race chooses the better later answer`() = runBlocking {
-        val slowLossless = FakeSource("Ricky's Addon", answerAfterMs = 200, format = StreamFormat("flac"))
-        val quickLossy = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
-        val (source, stream) = SourceResolver.bestAcross(
-            listOf(slowLossless, quickLossy),
-            raceTarget(),
-            StreamRequest.Lossless,
-            waitForAll = true,
-            strictLength = true,
-        )!!
-        assertEquals("Ricky's Addon", source.displayName)
-        assertEquals("flac", stream.format.codec)
-        assertFalse("the patient lookup cancelled the later source", slowLossless.cancelled)
+    fun `a server that is down is passed over for the next one`() = runBlocking {
+        val home = FakeServer("home", listOf(song("Paniyon Sa", "Atif Aslam", "4:00")))
+        val down = FakeServer("down", emptyList(), down = true)
+        assertEquals("home", SourceResolver.matched(listOf(down, home), fromElsewhere, StreamRequest.Lossless)?.sourceConfigId)
     }
 
     @Test
-    fun `upgrade refuses same title and runtime from a different artist`() = runBlocking {
-        val wrongMexico = FakeSource(
-            displayName = "Ricky's Addon",
-            answerAfterMs = 0,
-            format = StreamFormat("flac"),
-            candidates = listOf(song("Mexico", "CAKE", "3:26")),
-        )
-        val target = TrackMatcher.Target("Mexico", "Karan Aujla", durationSec = 207)
-
-        assertNull(
-            SourceResolver.bestAcross(
-                listOf(wrongMexico),
-                target,
-                StreamRequest.Lossless,
-                waitForAll = true,
-                strictLength = true,
-                requireSharedArtist = true,
-            ),
-        )
+    fun `another recording under the same name is not played in its place`() = runBlocking {
+        val home = FakeServer("home", listOf(song("Paniyon Sa", "Somebody Else", "2:10")))
+        assertNull(SourceResolver.matched(listOf(home), fromElsewhere, StreamRequest.Lossless))
+        assertNull(SourceResolver.matched(listOf(home), TrackMatcher.Target("", ""), StreamRequest.Lossless))
     }
 
-    /**
-     * A refused answer is not an answer. When the only quick source is one
-     * whose stream fails the caller's acceptance bar, the race has to keep
-     * running rather than report that nothing was found.
-     */
     @Test
-    fun `keeps waiting when the quick answer is refused`() = runBlocking {
-        val quickRefused = FakeSource("Ricky's Addon", answerAfterMs = 5, format = StreamFormat("mp3", kbps = 128))
-        val slowTaken = FakeSource("JioSaavn", answerAfterMs = 200, format = StreamFormat("mp4", kbps = 320))
-        val (source, _) = SourceResolver.bestAcross(
-            listOf(quickRefused, slowTaken),
-            raceTarget(),
-            StreamRequest.Lossless,
-        ) { _, candidate -> (candidate.format.kbps ?: 0) >= 320 }!!
-        assertEquals("JioSaavn", source.displayName)
-    }
-
-    /**
-     * A tie goes to the source ranked first, however late it answers. Arrival
-     * order used to decide it, which handed every 320-against-320 download to
-     * JioSaavn's four tenths of a second over the addon the user put first.
-     */
-    @Test
-    fun `a tie goes to the higher-ranked source rather than the quicker one`() = runBlocking {
-        val addon = FakeSource("Ricky's Addon", answerAfterMs = 150, format = StreamFormat("aac", kbps = 320))
-        val jioSaavn = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
-        val (source, _) = SourceResolver.bestAcross(
-            listOf(addon, jioSaavn),
-            raceTarget(),
-            StreamRequest.Best,
-            waitForAll = true,
-        )!!
-        assertEquals("Ricky's Addon", source.displayName)
-    }
-
-    /**
-     * Running out of time decides on what has answered rather than losing it.
-     * Bounded from outside, a slow addon used to take JioSaavn's answer down
-     * with it, and the download went to YouTube's Opus.
-     */
-    @Test
-    fun `a race that runs out of time keeps the answers already in hand`() = runBlocking {
-        val slow = FakeSource("Ricky's Addon", answerAfterMs = 5_000, format = StreamFormat("flac"))
-        val quick = FakeSource("JioSaavn", answerAfterMs = 5, format = StreamFormat("mp4", kbps = 320))
-        val elapsed = measureTimeMillis {
-            val (source, _) = SourceResolver.bestAcross(
-                listOf(slow, quick),
-                raceTarget(),
-                StreamRequest.Lossless,
-                waitForAll = true,
-                timeoutMs = 300,
-            )!!
-            assertEquals("JioSaavn", source.displayName)
-        }
-        assertTrue("took ${elapsed}ms, so it waited out the slow source", elapsed < 2_000)
-        assertTrue("the slow source was left running", slow.cancelled)
-    }
-
-    /** A candidate the caller can't keep never wins, so it can't push out one it can. */
-    @Test
-    fun `a refined-away candidate leaves the race to the next one`() = runBlocking {
-        val unkeepable = FakeSource("Ricky's Addon", answerAfterMs = 5, format = StreamFormat("flac"))
-        val keepable = FakeSource("JioSaavn", answerAfterMs = 50, format = StreamFormat("mp4", kbps = 320))
-        val (source, _) = SourceResolver.bestAcross(
-            listOf(unkeepable, keepable),
-            raceTarget(),
-            StreamRequest.Lossless,
-            waitForAll = true,
-            refine = { candidate, stream -> stream.takeIf { candidate !== unkeepable } },
-        )!!
-        assertEquals("JioSaavn", source.displayName)
+    fun `only the servers switched on are asked`() {
+        val on = SourceConfig(kind = SourceKind.SUBSONIC, baseUrl = "https://on.example", username = "me")
+        val off = SourceConfig(kind = SourceKind.SUBSONIC, baseUrl = "https://off.example", username = "me", enabled = false)
+        assertEquals(listOf(on.id), SourceRegistry.enabledConfigs(listOf(off, on)).map { it.id })
     }
 
     // ---- Asking ------------------------------------------------------------
@@ -1813,109 +1093,6 @@ class SourcesTest {
                 2,
             ),
         )
-    }
-
-    // ---- Stream URLs a module should not be trusted with --------------------
-
-    /**
-     * The August 2026 Tidal fault: the module pasted its own origin into the
-     * path of the URL it was building, and the server 404'd every one. Rejected
-     * on sight so the resolver walks on to the next source instead of spending
-     * a playback attempt discovering it.
-     */
-    @Test
-    fun `rejects a stream URL carrying a second copy of its own origin`() {
-        val blob = "eyJhbGciOiJIUzI1NiJ9"
-        assertTrue(
-            ModuleSource.malformed(
-                "https://sp-ad-fa.audio.tidal.com/mediatracks/$blob/" +
-                    "https://sp-ad-fa.audio.tidal.com/mediatracks/$blob/0.mp4?token=1756000000~c2ln",
-            ),
-        )
-        // The URL the module meant to send, which must still be played.
-        assertFalse(
-            ModuleSource.malformed(
-                "https://sp-ad-fa.audio.tidal.com/mediatracks/$blob/0.mp4?token=1756000000~c2ln",
-            ),
-        )
-    }
-
-    /**
-     * Two schemes in a URL is not the fault — handing a proxy its target is a
-     * legitimate thing for a module to do, in the query or in the path, and
-     * refusing those would take working catalogues offline.
-     */
-    @Test
-    fun `accepts a URL that passes another URL along to a proxy`() {
-        assertFalse(ModuleSource.malformed("https://cdn.example.com/get?url=https://real.host/f.flac"))
-        assertFalse(ModuleSource.malformed("https://cdn.example.com/https://real.host/f.flac"))
-    }
-
-    /**
-     * The Xiaomi report, which failed a step earlier than the doubled URL: the
-     * player threw `HttpDataSourceException: Malformed URL` out of OkHttp's
-     * parser without making a request. Anything that parser refuses has to be
-     * refused here too, or it becomes an unplayable track.
-     */
-    @Test
-    fun `rejects a stream URL the player's own parser would refuse`() {
-        assertTrue(ModuleSource.malformed("/mediatracks/blob/0.mp4"))
-        assertTrue(ModuleSource.malformed("sp-ad-fa.audio.tidal.com/mediatracks/blob/0.mp4"))
-        assertTrue(ModuleSource.malformed("spacemusic://watch?v=rpemDBaFK0c"))
-        assertTrue(ModuleSource.malformed(""))
-        // A module returning its error text, or nothing, in the URL field.
-        assertTrue(ModuleSource.malformed("undefined"))
-        assertTrue(ModuleSource.malformed("null"))
-    }
-
-    /**
-     * A module gets to name a server, not a file on this device. Anything but
-     * http(s) is refused, so a module cannot have the player read local storage
-     * on its behalf.
-     */
-    @Test
-    fun `refuses to let a module point the player at anything but http`() {
-        assertTrue(ModuleSource.malformed("file:///data/data/com.spacemusic/files/x.flac"))
-        assertTrue(ModuleSource.malformed("content://media/external/audio/media/42"))
-        assertTrue(ModuleSource.malformed("ftp://cdn.example.com/f.mp3"))
-    }
-
-    @Test
-    fun `accepts an origin with no path of its own`() {
-        // Nothing duplicated and the parser is happy; whether a server answers
-        // it is for the server to say.
-        assertFalse(ModuleSource.malformed("https://sp-ad-fa.audio.tidal.com"))
-    }
-
-    // ---- Quality tiers -----------------------------------------------------
-
-    /**
-     * Every module spells its quality differently, and the spelling is all
-     * there is to go on when choosing which catalogue to open a track from.
-     */
-    @Test
-    fun `reads a tier out of whatever a module calls it`() {
-        assertEquals("LOSSLESS", ModuleSource.qualityTier("LOSSLESS"))
-        assertEquals("LOSSLESS", ModuleSource.qualityTier("FLAC 16-bit / 44.1kHz"))
-        assertEquals("LOSSLESS", ModuleSource.qualityTier("hires-96"))
-        assertEquals("HIGH", ModuleSource.qualityTier("HIGH"))
-        assertEquals("HIGH", ModuleSource.qualityTier("320kbps"))
-        assertEquals("LOW", ModuleSource.qualityTier("128kbps"))
-        assertEquals("LOW", ModuleSource.qualityTier("LOW"))
-        assertNull(ModuleSource.qualityTier(""))
-        assertNull(ModuleSource.qualityTier("Deadbeat"))
-    }
-
-    /** The codec wins the tie: a bit depth alongside FLAC is still FLAC. */
-    @Test
-    fun `does not mistake a bit depth for a bitrate tier`() {
-        assertEquals("LOSSLESS", ModuleSource.qualityTier("24-bit / 192 kHz"))
-        assertEquals("LOSSLESS", ModuleSource.qualityTier("FLAC 128"))
-    }
-
-    @Test
-    fun `orders tiers worst to best`() {
-        assertEquals(listOf("LOW", "HIGH", "LOSSLESS"), ModuleSource.TIERS)
     }
 
     // ---- Runtime parsing ---------------------------------------------------

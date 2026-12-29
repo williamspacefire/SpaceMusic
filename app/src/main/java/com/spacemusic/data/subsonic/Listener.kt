@@ -31,15 +31,15 @@ internal class Listener(
      * weighs 1. The played and the new are each held against their own kind,
      * so that a list has as much of either as it came with: a mood is not to
      * fill up with old favourites, nor to lose them. What was turned down when
-     * it was offered comes last.
+     * it was offered comes last. Without [ai] the new ones keep their places.
      */
-    fun order(ranked: List<String>, say: Double = 1.0): Order {
+    fun order(ranked: List<String>, say: Double = 1.0, ai: Boolean = true): Order {
         val all = ranked.distinct()
         val (refused, open) = all.partition { it !in played && habits.turnedDown(it, 0L) }
         if (open.size < 2) return Order(open + refused, emptySet())
         val (known, new) = open.partition { it in played }
         val known01 = places(known.sortedByDescending(::standing)).mapValues { MIDDLE + (it.value - MIDDLE) * KNOWN_SAY }
-        val new01 = reading?.places(new).orEmpty()
+        val new01 = reading?.takeIf { ai }?.places(new).orEmpty()
         fun by(places: Map<String, Double>) = open.withIndex()
             .sortedBy { (at, id) -> at / (open.size - 1.0) + say * (places[id] ?: MIDDLE) }
             .map { it.value }

@@ -16,12 +16,10 @@ private val TRANSCODED_CODEC get() = com.spacemusic.data.subsonic.TRANSCODE_FORM
 /**
  * The user's own Subsonic-compatible server, as the source system sees it.
  *
- * This is the one source that is a *library* rather than a catalogue: the
- * rows it returns are the user's own files, and [search] therefore means
- * "what does my library hold", not "find me anything with this title". That
- * is why the source consults the server's [SubsonicClient.search], which
- * matches title, artist and album — the closest thing the API has to the
- * catalogue match every other source does.
+ * The rows it returns are the user's own files, and [search] therefore means
+ * "what does my library hold", not "find me anything with this title". It
+ * consults the server's [SubsonicClient.search], which matches title, artist
+ * and album.
  *
  * Credentials: the URL and username ride on the [SourceConfig], which is
  * persisted in the encrypted sources store; the password is read from
@@ -39,11 +37,7 @@ private val TRANSCODED_CODEC get() = com.spacemusic.data.subsonic.TRANSCODE_FORM
  */
 class SubsonicSource(
     override val config: SourceConfig,
-) : MusicSource, SourceRegistry.ConfigBacked {
-
-    override val configId: String get() = config.id
-    override val kind: SourceKind get() = SourceKind.SUBSONIC
-    override val displayName: String get() = config.displayName
+) : MusicSource {
 
     /**
      * The client for this server. Rebuilt on demand, and only after the
@@ -104,24 +98,15 @@ class SubsonicSource(
     }
 
     /**
-     * The library's own search, as rows the player can queue.
-     *
-     * [target] is honoured when given: the API has no title/artist split, so
-     * the target's query form is searched the same way the plain query is,
-     * and rows that don't match are dropped by the resolver's own ranking.
+     * The library's own search, as rows the player can queue. The API has no
+     * title/artist split, so both are asked for as one text, and rows that
+     * don't match are dropped by the resolver's own ranking.
      */
-    override suspend fun search(
-        query: String,
-        limit: Int,
-        waitForAll: Boolean,
-        request: StreamRequest?,
-        target: TrackMatcher.Target?,
-    ): List<Song> {
-        if (query.isBlank()) return emptyList()
+    override suspend fun search(target: TrackMatcher.Target, limit: Int): List<Song> {
+        val asked = TrackMatcher.queries(target).firstOrNull()?.ifBlank { null } ?: return emptyList()
         val client = client() ?: return emptyList()
         return try {
-            val asked = target?.let { TrackMatcher.queries(it).firstOrNull() } ?: query
-            val results = client.search(asked.ifBlank { query }, songCount = limit)
+            val results = client.search(asked, songCount = limit)
             results.song.map { row -> SubsonicSongs.songOf(row, config.id, client) }
         } catch (failure: Exception) {
             TrackLog.w(TAG, "Subsonic search failed on ${config.displayName}: ${failure.message}")

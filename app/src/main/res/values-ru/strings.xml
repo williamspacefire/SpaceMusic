@@ -297,11 +297,6 @@
     <string name="hide_song_status">Скрыть статус песни</string>
     <string name="hide_song_status_subtitle">Скрывает текст «Играет из» или «Воспроизводит» в основном плеере</string>
     <string name="off">Выкл</string>
-    <string name="low">Низкое</string>
-    <string name="medium">Среднее</string>
-    <string name="high">Высокое</string>
-    <string name="standard">Стандартное</string>
-    <string name="lossless">Без потерь</string>
     <string name="system">Системная</string>
     <string name="light">Светлая</string>
     <string name="dark">Тёмная</string>
@@ -310,7 +305,6 @@
     <string name="full_screen_detail_cover_subtitle">Растягивает обложки альбомов и плейлистов до краёв страницы вместо рамки</string>
     <string name="animated_cover_art_subtitle">Воспроизводит зацикленное видео, которое есть у некоторых релизов вместо неподвижной обложки</string>
     <string name="dont_repeat_songs_subtitle">Автовоспроизведение не будет предлагать уже сыгранную или предложенную в этой сессии песню</string>
-    <string name="download_quality_subtitle">%1$s за трек, независимо от соединения</string>
     <string name="filter_non_music_audio">Фильтровать немузыкальное аудио</string>
     <string name="filter_non_music_audio_subtitle">Скрывает клипы короче 30 секунд, файлы WAV, голосовые заметки, записи и системные звуки</string>
     <string name="performance">Производительность</string>
@@ -335,9 +329,7 @@
     <string name="activity_watching">Смотрит</string>
     <string name="add_to_queue">Добавить в очередь</string>
     <string name="after_this_song">После этой песни</string>
-    <string name="always_on">Всегда включено</string>
     <string name="api_token">API-токен</string>
-    <string name="audio_quality_connection">Через %1$s</string>
     <string name="back_in_future_version">Вернётся в будущей версии</string>
     <string name="buttons">Кнопки</string>
     <string name="clear_name">Очистить имя</string>
@@ -364,7 +356,6 @@
     <string name="discord_token_warning">Discord не предоставляет API, позволяющий приложениям задавать ваш статус, поэтому эта функция выполняет вход в ваш аккаунт и использует протокол Discord. Ваш токен хранится в зашифрованном виде на этом устройстве и отправляется только в Discord. Он даёт доступ ко всему вашему аккаунту, а автоматизация аккаунта нарушает условия использования Discord. Используйте эту функцию, только если принимаете этот риск.</string>
     <string name="done">Готово</string>
     <string name="download">Загрузить</string>
-    <string name="download_quality_dialog_subtitle">Для файлов, хранящихся на этом устройстве</string>
     <string name="downloaded">Загружено</string>
     <string name="drag_to_reorder">Перетащите, чтобы изменить порядок</string>
     <string name="enabled">Включено</string>
@@ -380,8 +371,6 @@
     <string name="stereo">Стерео</string>
     <string name="history">История</string>
     <string name="sources">Источники</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">Мобильные данные</string>
     <string name="couldnt_load_tracks">Не удалось загрузить эти треки</string>
     <string name="wifi_only_download_refusal">Загрузки ограничены сетью Wi-Fi. Отключите это в настройках, чтобы использовать мобильные данные.</string>
     <string name="pinned_playlist_limit">Можно закрепить не более %1$d плейлистов</string>
@@ -488,8 +477,6 @@
     <string name="preview">Предпросмотр</string>
     <string name="prioritize_syllable_lyrics">Приоритизировать текст по слогам</string>
     <string name="prioritize_syllable_lyrics_subtitle">Продолжать поиск после нахождения совпадения по строкам, чтобы найти текст по словам</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s за трек</string>
     <string name="queued">В очереди</string>
     <string name="remove">Удалить</string>
     <string name="remove_from_liked">Удалить из понравившейся музыки</string>
@@ -520,19 +507,7 @@
     <string name="sleep_timer">Таймер сна</string>
     <string name="sleep_timer_custom">Свой</string>
     <string name="start_sleep_timer">Запустить таймер</string>
-    <string name="sources_no_lossless">Ни один включённый источник не может предоставить аудио без потерь. Добавьте пользовательский модуль, чтобы воспроизводить доступные файлы без потерь без перекодирования.</string>
-    <string name="sources_order_footer">Если у источника нет трека или он недоступен, SpaceMusic пробует следующий. Источники выше YouTube могут заменить его запись, если предоставляют более качественную версию.</string>
-    <string name="sources_order_header">Источники, пробуются в этом порядке</string>
-    <string name="sources_quality_capped">Это соединение установлено ниже высокого качества, поэтому потоки перекодируются под это ограничение. На загрузки это не влияет.</string>
-    <string name="jiosaavn_mismatch_warning">Может подобрать не ту версию песни. Включайте на свой страх и риск.</string>
-    <string name="enable_jiosaavn">Включить JioSaavn?</string>
-    <string name="enable_anyway">Всё равно включить</string>
-    <string name="sources_subtitle">Откуда поступает аудио и в каком порядке</string>
-    <string name="source_matching">Сопоставление источников</string>
-    <string name="upgrade_length_slack">Допуск по длительности</string>
-    <string name="upgrade_length_slack_subtitle">Максимальная разница в длительности для замещающего потока</string>
-    <string name="upgrade_length_slack_footer">Больший допуск принимает больше совпадений из источников; меньший — строже. По умолчанию 5 секунды.</string>
-    <string name="seconds_short">%1$d с</string>
+    <string name="sources_subtitle">Ваши музыкальные серверы и сетевые папки</string>
     <string name="spdc_token">Токен sp_dc</string>
     <string name="spotify_canvas_setup">Настроить Spotify</string>
     <string name="spotify_canvas_setup_description">Чтобы использовать Spotify Canvas, укажите свой cookie sp_dc от Spotify.</string>
@@ -870,7 +845,6 @@
 
 
 
-    <string name="add_addon">Добавить плагин</string>
     <string name="add_subsonic">Добавить Navidrome / Subsonic</string>
     <string name="add_subsonic_detail">Ваш собственный музыкальный сервер: исполнители, альбомы, плейлисты и радио из вашей библиотеки</string>
     <string name="audiomuse">AudioMuse-AI</string>
@@ -882,9 +856,7 @@
     <string name="subsonic_catalogue_detail">Главная, поиск, обзоры и библиотека берутся с вашего сервера; YouTube дополняет недостающее</string>
     <string name="subsonic_url_description">Адрес сервера в том виде, в котором его открыл бы браузер, напр. https://music.example.com</string>
 
-    <string name="add_addon_detail">Подключите SpaceMusic к серверу плагина</string>
 
-    <string name="addon_url_description">Вставьте URL плагина — корень или manifest.json. SpaceMusic считает доступные треки.</string>
 
 
     <string name="automix_mode_balanced">Сбалансированный</string>
@@ -934,11 +906,8 @@
     <string name="current_profile">Текущий профиль</string>
 
 
-    <string name="dolby_atmos">Dolby Atmos</string>
 
-    <string name="dolby_atmos_subtitle">Воспроизводит более объемный объемный звук, если доступно.</string>
 
-    <string name="dolby_atmos_unavailable">Это устройство не поддерживает Atmos, треки будут играть в обычном формате</string>
 
     <string name="export_compatible_downloads">Экспорт совместимых загрузок</string>
     <string name="sync_downloaded_playlists">Обновлять плейлисты</string>
@@ -1094,9 +1063,7 @@
 
     <string name="source_already_added">Уже добавлено как %1$s</string>
 
-    <string name="source_skipped_by_quality">Не используется на %1$s · качество установлено на %2$s</string>
 
-    <string name="source_unrecognised">SpaceMusic не удалось распознать ссылку</string>
 
     <string name="start_radio">Запустить радио</string>
 
@@ -1161,12 +1128,8 @@
 
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
-    <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
-    <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="smart_version_alignment">Умное выравнивание аудио</string>
     <string name="smart_version_alignment_subtitle">Анализирует звуковые волны, чтобы найти точно соответствующий момент воспроизведения</string>
 
@@ -1351,32 +1314,22 @@
 
 
 
-    <string name="source_needs_lossless_output">Нужен выход без потерь · используйте устройство с поддержкой звука без потерь</string>
-    <string name="source_needs_lossless_bt_codec">Нужен выход без потерь · Bluetooth работает на %1$s; используйте устройство с поддержкой звука без потерь</string>
     <string name="bt_codec_upgrade_title">Переключить на %1$s</string>
     <string name="bt_codec_upgrade_detail">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «Для разработчиков», и выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
     <string name="bt_codec_upgrade_detail_enable">Ваши наушники поддерживают %1$s, но телефон использует %2$s. Нажмите, чтобы открыть «О телефоне», 7 раз нажмите «Номер сборки», чтобы включить режим разработчика, затем выберите %1$s в пункте «Аудиокодек для передачи через Bluetooth».</string>
-    <string name="source_needs_lossless_bt_upgrade">Нужен вывод без потерь · Bluetooth работает на %1$s, но ваши наушники поддерживают %2$s</string>
-    <string name="source_needs_lossless_bt_unknown">Нужен выход без потерь · не удаётся определить используемый Bluetooth-кодек</string>
-    <string name="source_downloads_on">Загрузки разрешены</string>
-    <string name="source_downloads_off">Только стриминг</string>
-    <string name="lossless_output_permission">Проверить Bluetooth-кодек</string>
-    <string name="lossless_output_permission_detail">Разрешите доступ к устройствам поблизости, чтобы наушники LDAC или LHDC открыли аддоны без потерь</string>
     <string name="cached_songs">Кэшированные треки</string>
-    <string name="cached_songs_subtitle">Треки из YouTube и JioSaavn в кэше треков</string>
-    <string name="cached_songs_empty">Кэшированных треков пока нет. Здесь появятся треки, которые вы слушаете из YouTube или JioSaavn.</string>
+    <string name="cached_songs_subtitle">Треки из кэша</string>
+    <string name="cached_songs_empty">В кэше пока нет треков. Здесь появятся те, что вы слушаете.</string>
     <string name="cached_song_partial">Частично</string>
     <string name="remove_from_cache">Удалить из кеша</string>
     <string name="cached_song_remove">Удалить</string>
     <string name="removed_from_cache">Удалено из кеша треков</string>
     <string name="show_cache_folder">Показывать папку кэшированных треков</string>
-    <string name="show_cache_folder_subtitle">Добавляет в Библиотеку папку с треками из YouTube и JioSaavn, сохранёнными в кэше</string>
+    <string name="show_cache_folder_subtitle">Добавляет в медиатеку папку с треками из кэша</string>
     <string name="song_cache_unlimited">Без ограничений</string>
     <string name="song_cache_unlimited_subtitle">Без ограничений. Кэшированное аудио может расти, пока не заполнится память.</string>
     <string name="clear_song_cache_title">Очистить кэш треков?</string>
     <string name="clear_song_cache_warning">Все кэшированные треки будут удалены, а папка кэшированных треков опустеет. При следующем воспроизведении они снова будут загружаться потоком.</string>
-    <string name="lossless_output_permission_denied">Разрешение «Устройства поблизости» выключено</string>
-    <string name="lossless_output_permission_denied_detail">Нажмите, чтобы открыть настройки и разрешить «Устройства поблизости» — без него мы не сможем определить ваш кодек Bluetooth</string>
     <string name="recent_album">Недавний альбом</string>
     <string name="recent_ep">Недавний EP</string>
     <string name="recent_single">Недавний сингл</string>
@@ -1391,8 +1344,6 @@
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">Не настроено — нажмите, чтобы задать URL API</string>
     <string name="artist_signatures_test_failed">Не удалось связаться с API по этому URL</string>
-    <string name="search_source_addons">Аддоны</string>
-    <string name="search_addons_none">Нет включённых аддонов. Добавьте аддон в Настройки → Источники.</string>
     <string name="app_icon">Значок приложения</string>
     <string name="app_icon_default">По умолчанию</string>
     <string name="show_queue_history">Показывать историю очереди</string>
@@ -1422,18 +1373,10 @@
     <string name="offline_playlist_empty">Этот плейлист пока пуст. Добавляйте треки из их меню.</string>
     <string name="offline_liked_empty">Треки, которые вам понравились на этом устройстве, появятся здесь</string>
     <string name="saved_on_this_device">Сохранено на этом устройстве</string>
-    <string name="direct_source_stream_in_party">Отключено во время вечеринки Listen Together</string>
-    <string name="direct_source_stream">Прямой поток из источника</string>
     <string name="find_your_mood">Найдите своё настроение</string>
     <string name="progressive_blur">Плавное размытие</string>
     <string name="glass_performance">Производительность стекла</string>
     <string name="remove_from_history">Удалить из истории</string>
-    <string name="addon_blocked_title">Не удаётся воспроизвести этот трек</string>
-    <string name="addon_blocked_quality">Качество звука через %1$s установлено на «%2$s». Треки из %3$s воспроизводятся только без потерь — измените это в Настройки → Качество звука, чтобы воспроизвести этот трек.</string>
-    <string name="addon_blocked_watch">Музыка играет через часы, которые ограничивают звук ниже качества без потерь. Треки из %1$s снова заиграют, когда телефон вернёт себе воспроизведение.</string>
-    <string name="download_addon_left_out_title">Загрузка без %1$s</string>
-    <string name="download_addon_not_allowed">%1$s не разрешает загрузки, поэтому треки сохраняются из других ваших источников.</string>
-    <string name="download_addon_needs_lossless_output">%1$s отдаёт музыку, только когда подключены проводные, USB или LDAC-наушники. Пока их нет, загрузки его пропускают, поэтому треки сохраняются из других ваших источников.</string>
     <string name="show_listen_together_button">Показывать кнопку «Слушать вместе»</string>
     <string name="show_listen_together_button_subtitle">Если выключено, плеер показывает между текстом песни и очередью только кнопку аудиовыхода</string>
     <string name="font">Шрифт</string>
@@ -1854,4 +1797,38 @@
     <string name="retry_failed">Повторить неудачные</string>
     <string name="clear_finished">Убрать завершённые</string>
     <string name="download_first">Загрузить первой</string>
+    <string name="sources_servers">Серверы</string>
+    <string name="quality_original">Исходный файл</string>
+    <string name="quality_original_detail">Файл в том виде, в каком он лежит на сервере</string>
+    <string name="quality_per_hour">Около %1$d МБ в час</string>
+    <string name="quality_per_song">Около %1$d МБ на трек</string>
+    <string name="quality_footer">Сервер преобразует в AAC треки выше этого битрейта. Те, что уже ниже, отправляются как есть.</string>
+    <string name="library_sync_auto">Автосинхронизация</string>
+    <string name="library_sync_auto_footer">При синхронизации заново читается только то, что изменилось на сервере. Потяните главную вниз, чтобы синхронизировать сразу.</string>
+    <string name="sync_hourly">Каждый час</string>
+    <string name="sync_every_3_hours">Каждые 3 часа</string>
+    <string name="sync_every_6_hours">Каждые 6 часов</string>
+    <string name="sync_every_12_hours">Каждые 12 часов</string>
+    <string name="sync_daily">Каждый день</string>
+    <string name="sync_every_3_days">Каждые 3 дня</string>
+    <string name="sync_weekly">Каждую неделю</string>
+    <string name="sync_monthly">Каждый месяц</string>
+    <string name="ai_places">Где помогает ИИ</string>
+    <string name="ai_places_footer">Без ИИ раздел остаётся и заполняется тем, что вы слушаете, и вашим сервером. Сами ИИ настраиваются в разделе с рекомендациями и ИИ.</string>
+    <string name="ai_place_queue">Очередь плеера</string>
+    <string name="ai_place_queue_subtitle">Треки, которые идут после конца очереди</string>
+    <string name="ai_place_recently_added_subtitle">Ставит вперёд новые альбомы, близкие к тому, что вы слушаете</string>
+    <string name="ai_place_new_to_you_subtitle">Упорядочивает треки, которые вы ещё не слушали</string>
+    <string name="ai_place_made_for_you_subtitle">Миксы дня и Потому что вы слушали</string>
+    <string name="ai_place_moment_subtitle">Плейлист для этого времени дня и для выходных</string>
+    <string name="ai_place_moods">Настроения и станции</string>
+    <string name="ai_place_moods_subtitle">Find Your Mood, станции и миксы исполнителей</string>
+    <string name="ai_place_written">Плейлисты от ИИ</string>
+    <string name="ai_place_written_subtitle">ИИ AudioMuse каждый день называет и наполняет их. Если выключить, они исчезнут с главной</string>
+    <string name="local_music_show">Показывать локальную музыку</string>
+    <string name="local_music_show_subtitle">Показывает аудиофайлы этого телефона в медиатеке и в машине. У загрузок в любом случае своя папка.</string>
+    <string name="ai_place_recently_added">Недавно добавленные</string>
+    <string name="ai_place_new_to_you">Новое для вас</string>
+    <string name="ai_place_made_for_you">Создано для вас</string>
+    <string name="ai_place_moment">Прямо сейчас</string>
 </resources>

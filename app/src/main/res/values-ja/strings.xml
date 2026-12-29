@@ -282,11 +282,6 @@
     <string name="hide_song_status">曲のステータスを隠す</string>
     <string name="hide_song_status_subtitle">メインプレーヤーの「再生元」や「再生者」の表示を隠します</string>
     <string name="off">オフ</string>
-    <string name="low">低</string>
-    <string name="medium">中</string>
-    <string name="high">高</string>
-    <string name="standard">標準</string>
-    <string name="lossless">ロスレス</string>
     <string name="system">システム</string>
     <string name="light">ライト</string>
     <string name="dark">ダーク</string>
@@ -295,7 +290,6 @@
     <string name="full_screen_detail_cover_subtitle">アルバムとプレイリストのカバーを枠に収めず、ページの端まで広げます</string>
     <string name="animated_cover_art_subtitle">静止画のジャケットの代わりに一部のリリースが持つループ動画を再生します</string>
     <string name="dont_repeat_songs_subtitle">オートプレイは、このセッションで既に再生または提案された曲を再度提案しません</string>
-    <string name="download_quality_subtitle">接続にかかわらず、1トラックあたり%1$s</string>
     <string name="filter_non_music_audio">音楽以外の音声を除外</string>
     <string name="filter_non_music_audio_subtitle">30秒未満のクリップ、WAVファイル、ボイスメモ、録音、システム音を非表示にします</string>
     <string name="performance">パフォーマンス</string>
@@ -320,9 +314,7 @@
     <string name="activity_watching">視聴中</string>
     <string name="add_to_queue">再生キューに追加</string>
     <string name="after_this_song">この曲の後に</string>
-    <string name="always_on">常にオン</string>
     <string name="api_token">APIトークン</string>
-    <string name="audio_quality_connection">%1$s接続時</string>
     <string name="back_in_future_version">今後のバージョンで復活予定</string>
     <string name="buttons">ボタン</string>
     <string name="clear_name">名前を消去</string>
@@ -349,7 +341,6 @@
     <string name="discord_token_warning">Discordはアプリがプレゼンスを設定できるAPIを提供していないため、この機能はあなたのアカウントとしてログインし、Discordのプロトコルを使用します。トークンはこのデバイス内で暗号化され、Discordにのみ送信されます。アカウント全体へのアクセス権を与えることになり、アカウントの自動化はDiscordの利用規約に違反します。このリスクを受け入れられる場合のみ使用してください。</string>
     <string name="done">完了</string>
     <string name="download">ダウンロード</string>
-    <string name="download_quality_dialog_subtitle">このデバイスに保存するファイル向け</string>
     <string name="downloaded">ダウンロード済み</string>
     <string name="drag_to_reorder">ドラッグして並べ替え</string>
     <string name="enabled">有効</string>
@@ -365,8 +356,6 @@
     <string name="stereo">ステレオ</string>
     <string name="history">履歴</string>
     <string name="sources">ソース</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">モバイルデータ</string>
     <string name="couldnt_load_tracks">これらのトラックを読み込めませんでした</string>
     <string name="wifi_only_download_refusal">ダウンロードはWi-Fiのみに制限されています。モバイルデータを使うには設定でオフにしてください。</string>
     <string name="pinned_playlist_limit">ピン留めできるプレイリストは%1$d件までです</string>
@@ -455,8 +444,6 @@
     <string name="preview">プレビュー</string>
     <string name="prioritize_syllable_lyrics">音節単位の歌詞を優先</string>
     <string name="prioritize_syllable_lyrics_subtitle">行単位で一致しても、単語ごとの歌詞を求めて検索を続けます</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · 1トラックあたり%2$s</string>
     <string name="queued">待機中</string>
     <string name="remove">削除</string>
     <string name="remove_from_liked">高く評価した音楽から削除</string>
@@ -487,19 +474,7 @@
     <string name="sleep_timer">スリープタイマー</string>
     <string name="sleep_timer_custom">カスタム</string>
     <string name="start_sleep_timer">タイマーを開始</string>
-    <string name="sources_no_lossless">有効なソースの中にロスレスオーディオを提供できるものがありません。トランスコードなしでロスレスファイルを再生するにはカスタムモジュールを追加してください。</string>
-    <string name="sources_order_footer">ソースにトラックがない、またはアクセスできない場合、SpaceMusicは次のソースを試します。YouTubeより上のソースは、より良いバージョンが見つかった場合にその録音を置き換えられます。</string>
-    <string name="sources_order_header">ソース（この順番で試行）</string>
-    <string name="sources_quality_capped">この接続は「高音質」より低く設定されているため、ストリームはその上限に合わせてトランスコードされます。ダウンロードには影響しません。</string>
-    <string name="jiosaavn_mismatch_warning">曲の別バージョンに一致してしまうことがあります。自己責任で有効にしてください。</string>
-    <string name="enable_jiosaavn">JioSaavnを有効にしますか？</string>
-    <string name="enable_anyway">有効にする</string>
-    <string name="sources_subtitle">音声の取得元と使用する順序</string>
-    <string name="source_matching">ソースの照合</string>
-    <string name="upgrade_length_slack">曲の長さの許容差</string>
-    <string name="upgrade_length_slack_subtitle">差し替えストリームで許容する長さの最大差</string>
-    <string name="upgrade_length_slack_footer">許容差を大きくするとソースの一致が増え、小さくすると厳しくなります。既定値は5秒です。</string>
-    <string name="seconds_short">%1$d秒</string>
+    <string name="sources_subtitle">音楽サーバーとネットワークフォルダー</string>
     <string name="spdc_token">sp_dcトークン</string>
     <string name="spotify_canvas_setup">Spotify を設定</string>
     <string name="spotify_canvas_setup_description">Spotify Canvasを使うには、Spotifyのsp_dc cookieを入力してください。</string>
@@ -958,7 +933,6 @@
         <item quantity="other">%1$d 曲</item>
     </plurals>
 
-    <string name="add_addon">アドオンを追加</string>
     <string name="add_subsonic">Navidrome / Subsonic を追加</string>
     <string name="add_subsonic_detail">自分のミュージックサーバー：ライブラリのアーティスト、アルバム、プレイリスト、ラジオ</string>
     <string name="audiomuse">AudioMuse-AI</string>
@@ -970,9 +944,7 @@
     <string name="subsonic_catalogue_detail">ホーム、検索、探索、ライブラリはサーバーから取得。YouTube が足りない部分を補います</string>
     <string name="subsonic_url_description">ブラウザで開くのと同じ形式のサーバーアドレス（例：https://music.example.com）</string>
 
-    <string name="add_addon_detail">ホストしているかリンクを受け取ったアドオン サーバーを SpaceMusic に指定します</string>
 
-    <string name="addon_url_description">アドオンの URL（ルートまたは manifest.json）を貼り付けます。SpaceMusic が検索および再生できる曲を読み取ります。</string>
 
     <string name="automix_mode_balanced">バランス</string>
 
@@ -1004,11 +976,8 @@
 
     <string name="converting_to_audio">音声に変換中…</string>
 
-    <string name="dolby_atmos">Dolby Atmos</string>
 
-    <string name="dolby_atmos_subtitle">利用可能な場合は、より臨場感のあるサラウンド バージョンの曲を再生します。</string>
 
-    <string name="dolby_atmos_unavailable">このデバイスは Atmos を再生できないため、通常バージョンで再生されます</string>
 
     <string name="player_theme">プレーヤーのテーマ</string>
     <string name="player_theme_default">デフォルト</string>
@@ -1051,9 +1020,7 @@
 
     <string name="source_already_added">%1$s として追加済み</string>
 
-    <string name="source_skipped_by_quality">%1$s では使用されていません · 音質は %2$s に設定されています</string>
 
-    <string name="source_unrecognised">SpaceMusic はそのリンクを認識できませんでした</string>
 
     <string name="start_radio">ラジオを開始</string>
 
@@ -1113,12 +1080,8 @@
 
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
-    <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
-    <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="smart_version_alignment">スマート音声同期</string>
     <string name="smart_version_alignment_subtitle">波形を解析して、対応する再生位置を正確に合わせます</string>
 
@@ -1297,32 +1260,22 @@
 
 
 
-    <string name="source_needs_lossless_output">ロスレス出力が必要 · ロスレス対応のデバイスを使用してください</string>
-    <string name="source_needs_lossless_bt_codec">ロスレス出力が必要 · Bluetoothは%1$sです。ロスレス対応のデバイスを使用してください</string>
     <string name="bt_codec_upgrade_title">%1$s に切り替え</string>
     <string name="bt_codec_upgrade_detail">ヘッドホンは %1$s に対応していますが、スマートフォンは %2$s を使用しています。タップして開発者向けオプションを開き、Bluetooth オーディオ コーデックを %1$s に設定してください。</string>
     <string name="bt_codec_upgrade_detail_enable">ヘッドホンは %1$s に対応していますが、スマートフォンは %2$s を使用しています。タップして「端末情報」を開き、ビルド番号を 7 回タップして開発者向けオプションを有効にしてから、Bluetooth オーディオ コーデックを %1$s に設定してください。</string>
-    <string name="source_needs_lossless_bt_upgrade">ロスレス出力が必要 · Bluetoothは%1$sですが、ヘッドホンは%2$sに対応しています</string>
-    <string name="source_needs_lossless_bt_unknown">ロスレス出力が必要 · 使用中のBluetoothコーデックを判別できません</string>
-    <string name="source_downloads_on">ダウンロード可</string>
-    <string name="source_downloads_off">ストリーミングのみ</string>
-    <string name="lossless_output_permission">Bluetoothコーデックを確認</string>
-    <string name="lossless_output_permission_detail">付近のデバイスを許可すると、LDACまたはLHDCのヘッドホンでロスレス専用アドオンを使えます</string>
     <string name="cached_songs">キャッシュ済みの曲</string>
-    <string name="cached_songs_subtitle">曲キャッシュ内のYouTubeとJioSaavnの曲</string>
-    <string name="cached_songs_empty">キャッシュ済みの曲はまだありません。YouTubeやJioSaavnで再生した曲がここに表示されます。</string>
+    <string name="cached_songs_subtitle">キャッシュに保存された曲</string>
+    <string name="cached_songs_empty">キャッシュされた曲はまだありません。再生した曲がここに表示されます。</string>
     <string name="cached_song_partial">一部のみ</string>
     <string name="remove_from_cache">キャッシュから削除</string>
     <string name="cached_song_remove">削除</string>
     <string name="removed_from_cache">曲のキャッシュから削除しました</string>
     <string name="show_cache_folder">キャッシュ済みの曲フォルダを表示</string>
-    <string name="show_cache_folder_subtitle">曲キャッシュに保存されたYouTubeとJioSaavnの曲のフォルダをライブラリに追加します</string>
+    <string name="show_cache_folder_subtitle">キャッシュに保存された曲のフォルダーをライブラリに追加します</string>
     <string name="song_cache_unlimited">無制限</string>
     <string name="song_cache_unlimited_subtitle">上限なし。キャッシュされた音声はストレージがいっぱいになるまで増え続けます。</string>
     <string name="clear_song_cache_title">曲キャッシュを消去しますか？</string>
     <string name="clear_song_cache_warning">キャッシュ済みの曲はすべて削除され、キャッシュ済みの曲フォルダは空になります。次回再生時に再びストリーミングされます。</string>
-    <string name="lossless_output_permission_denied">近くのデバイスの権限がオフです</string>
-    <string name="lossless_output_permission_denied_detail">タップして設定を開き、「近くのデバイス」を許可してください — 許可しないと Bluetooth コーデックを読み取れません</string>
     <string name="recent_album">最近のアルバム</string>
     <string name="recent_ep">最近の EP</string>
     <string name="recent_single">最近のシングル</string>
@@ -1337,8 +1290,6 @@
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">未設定 — APIのURLを設定するにはタップしてください</string>
     <string name="artist_signatures_test_failed">そのURLでAPIに到達できませんでした</string>
-    <string name="search_source_addons">アドオン</string>
-    <string name="search_addons_none">有効なアドオンがありません。設定 → ソースで追加してください。</string>
     <string name="app_icon">アプリアイコン</string>
     <string name="app_icon_default">デフォルト</string>
     <string name="show_queue_history">キューの履歴を表示</string>
@@ -1368,18 +1319,10 @@
     <string name="offline_playlist_empty">このプレイリストはまだ空です。曲のメニューから追加できます。</string>
     <string name="offline_liked_empty">このデバイスで高く評価した曲がここに表示されます</string>
     <string name="saved_on_this_device">このデバイスに保存</string>
-    <string name="direct_source_stream_in_party">Listen Together パーティー中はオフ</string>
-    <string name="direct_source_stream">ソースから直接ストリーミング</string>
     <string name="find_your_mood">気分で探す</string>
     <string name="progressive_blur">段階的なぼかし</string>
     <string name="glass_performance">ガラスのパフォーマンス向上</string>
     <string name="remove_from_history">履歴から削除</string>
-    <string name="addon_blocked_title">この曲は再生できません</string>
-    <string name="addon_blocked_quality">%1$sの音質は%2$sに設定されています。%3$sの曲はロスレスでのみ再生されます。この曲を再生するには、設定 → 音質で変更してください。</string>
-    <string name="addon_blocked_watch">音楽はウォッチ経由で再生中で、音質がロスレス未満に制限されています。スマートフォンに再生が戻ると、%1$sの曲を再び再生できます。</string>
-    <string name="download_addon_left_out_title">%1$sを使わずにダウンロード中</string>
-    <string name="download_addon_not_allowed">%1$sはダウンロードを許可していないため、曲は他のソースから保存されます。</string>
-    <string name="download_addon_needs_lossless_output">%1$sは有線、USB、またはLDACクラスのヘッドホンが接続されているときのみ音楽を提供します。接続されるまでダウンロードでは使用されないため、曲は他のソースから保存されます。</string>
     <string name="show_listen_together_button">「一緒に聴く」ボタンを表示</string>
     <string name="show_listen_together_button_subtitle">オフにすると、プレーヤーの歌詞と再生キューの間にはオーディオ出力ボタンだけが表示されます</string>
     <string name="font">フォント</string>
@@ -1780,4 +1723,38 @@
     <string name="retry_failed">失敗した曲を再試行</string>
     <string name="clear_finished">完了した曲を消去</string>
     <string name="download_first">先にダウンロード</string>
+    <string name="sources_servers">サーバー</string>
+    <string name="quality_original">オリジナルファイル</string>
+    <string name="quality_original_detail">サーバーにあるそのままのファイル</string>
+    <string name="quality_per_hour">1時間あたり約%1$d MB</string>
+    <string name="quality_per_song">1曲あたり約%1$d MB</string>
+    <string name="quality_footer">このレートを超える曲はサーバーがAACに変換します。すでに下回っている曲はそのまま送られます。</string>
+    <string name="library_sync_auto">自動同期</string>
+    <string name="library_sync_auto_footer">同期で読み直すのはサーバーで変わった分だけです。ホームを下に引くとすぐに同期します。</string>
+    <string name="sync_hourly">1時間ごと</string>
+    <string name="sync_every_3_hours">3時間ごと</string>
+    <string name="sync_every_6_hours">6時間ごと</string>
+    <string name="sync_every_12_hours">12時間ごと</string>
+    <string name="sync_daily">毎日</string>
+    <string name="sync_every_3_days">3日ごと</string>
+    <string name="sync_weekly">毎週</string>
+    <string name="sync_monthly">毎月</string>
+    <string name="ai_places">AIを使う場所</string>
+    <string name="ai_places_footer">AIをオフにしても場所は残り、再生履歴とサーバーの情報で埋まります。AI自体の設定は「おすすめとAI」にあります。</string>
+    <string name="ai_place_queue">プレーヤーのキュー</string>
+    <string name="ai_place_queue_subtitle">キューが終わったあとに続く曲</string>
+    <string name="ai_place_recently_added_subtitle">よく聴く音楽に近い新しいアルバムを先頭に並べます</string>
+    <string name="ai_place_new_to_you_subtitle">まだ聴いていない曲を並べ替えます</string>
+    <string name="ai_place_made_for_you_subtitle">今日のミックスと「再生した曲に基づくおすすめ」</string>
+    <string name="ai_place_moment_subtitle">今の時間帯と週末のプレイリスト</string>
+    <string name="ai_place_moods">ムードとステーション</string>
+    <string name="ai_place_moods_subtitle">Find Your Mood、ステーション、アーティストのミックス</string>
+    <string name="ai_place_written">AIが作るプレイリスト</string>
+    <string name="ai_place_written_subtitle">AudioMuseのAIが毎日名前を付けて曲を選びます。オフにするとホームから消えます</string>
+    <string name="local_music_show">ローカル音楽を表示</string>
+    <string name="local_music_show_subtitle">この端末の音声ファイルをライブラリと車で表示します。ダウンロードには専用のフォルダーがあります。</string>
+    <string name="ai_place_recently_added">最近追加した項目</string>
+    <string name="ai_place_new_to_you">初めての曲</string>
+    <string name="ai_place_made_for_you">あなたのために</string>
+    <string name="ai_place_moment">今のあなたに</string>
 </resources>

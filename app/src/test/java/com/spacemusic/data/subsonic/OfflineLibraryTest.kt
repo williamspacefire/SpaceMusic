@@ -20,6 +20,7 @@ import com.spacemusic.data.model.SearchResult
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.TopPickMood
 import com.spacemusic.data.model.UiState
+import com.spacemusic.data.settings.AiPlace
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.SourceConfig
 import com.spacemusic.data.sources.SourceKind
@@ -901,9 +902,19 @@ class OfflineLibraryTest {
             val client = com.spacemusic.data.audiomuse.AudioMuseClient(muse.url("/").toString(), "")
             val set = Suggestions.current(client, "home", library, listOf("rap-0"), renew = false)!!
             assertTrue("never played, and like what is", set.unheard.isNotEmpty() && set.unheard.none { it == "rap-0" })
+            // Switching the AI off somewhere is a reason to work it out again, there and then.
+            AppSettings.aiOff.value = setOf(AiPlace.NEW_TO_YOU)
+            val plain = Suggestions.current(client, "home", library, listOf("rap-0"), renew = false)!!
+            assertEquals(listOf(AiPlace.NEW_TO_YOU), plain.without)
+            assertEquals("the day's mixes stay the day's", set.mixes, plain.mixes)
+            AppSettings.aiOff.value = setOf(AiPlace.MOODS)
+            assertEquals("a switch elsewhere is not", emptyList<AiPlace>(), Suggestions.current(client, "home", library, listOf("rap-0"), renew = false)!!.without)
+            AppSettings.aiOff.value = emptySet()
+            val kept = Suggestions.latest("home")
             muse.shutdown()
-            assertEquals("the kept one answers", set, Suggestions.current(client, "home", library, listOf("rap-0"), renew = false))
+            assertEquals("the kept one answers", kept, Suggestions.current(client, "home", library, listOf("rap-0"), renew = false))
         }
+        AppSettings.aiOff.value = emptySet()
         ServerPlays.open(temporary.newFolder())
     }
 

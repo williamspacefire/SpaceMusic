@@ -332,9 +332,7 @@ internal fun songPieces(song: File, segments: List<Pair<Long, Long>>): List<Song
  * The song's audio for the share to cut: the listener's own server's file for
  * a library track, read whole to a file first.
  *
- * A share with sound is a library share. Everything else — an addon row, a
- * file on the device — exports silent: cutting another service's copy of the
- * song into a video made from the listener's card was never the trade.
+ * A share with sound is a library share. A file on the device exports silent.
  */
 private suspend fun shareAudioFile(context: Context, song: Song): File? {
     if (!SubsonicRepository.owns(song.videoId)) return null

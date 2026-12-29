@@ -282,11 +282,6 @@
     <string name="hide_song_status">Sembunyikan status lagu</string>
     <string name="hide_song_status_subtitle">Menyembunyikan teks “Diputar dari” atau “Diputar oleh” di pemutar utama</string>
     <string name="off">Nonaktif</string>
-    <string name="low">Rendah</string>
-    <string name="medium">Sedang</string>
-    <string name="high">Tinggi</string>
-    <string name="standard">Standar</string>
-    <string name="lossless">Lossless</string>
     <string name="system">Sistem</string>
     <string name="light">Terang</string>
     <string name="dark">Gelap</string>
@@ -295,7 +290,6 @@
     <string name="full_screen_detail_cover_subtitle">Membuat sampul album dan playlist memenuhi tepi halaman alih-alih berbingkai</string>
     <string name="animated_cover_art_subtitle">Memutar video berulang yang disertakan beberapa rilisan alih-alih sampul diam</string>
     <string name="dont_repeat_songs_subtitle">Putar Otomatis tidak akan menyarankan lagu yang sudah diputar atau disarankan dalam sesi ini</string>
-    <string name="download_quality_subtitle">%1$s per trek, apa pun koneksinya</string>
     <string name="filter_non_music_audio">Filter audio non-musik</string>
     <string name="filter_non_music_audio_subtitle">Menyembunyikan klip di bawah 30 detik, file WAV, catatan suara, rekaman, dan suara sistem</string>
     <string name="performance">Performa</string>
@@ -320,9 +314,7 @@
     <string name="activity_watching">Menonton</string>
     <string name="add_to_queue">Tambahkan ke antrean</string>
     <string name="after_this_song">Setelah lagu ini</string>
-    <string name="always_on">Selalu aktif</string>
     <string name="api_token">Token API</string>
-    <string name="audio_quality_connection">Saat %1$s</string>
     <string name="back_in_future_version">Akan kembali di versi mendatang</string>
     <string name="buttons">Tombol</string>
     <string name="clear_name">Hapus nama</string>
@@ -349,7 +341,6 @@
     <string name="discord_token_warning">Discord tidak menyediakan API yang memungkinkan aplikasi mengatur presence Anda, sehingga fitur ini masuk sebagai akun Anda dan menggunakan protokol Discord. Token Anda tetap terenkripsi di perangkat ini dan hanya dikirim ke Discord. Token ini memberikan akses ke seluruh akun Anda, dan otomatisasi akun melanggar ketentuan layanan Discord. Gunakan hanya jika Anda menerima risiko ini.</string>
     <string name="done">Selesai</string>
     <string name="download">Unduh</string>
-    <string name="download_quality_dialog_subtitle">Untuk file yang disimpan di perangkat ini</string>
     <string name="downloaded">Diunduh</string>
     <string name="drag_to_reorder">Seret untuk mengatur ulang urutan</string>
     <string name="enabled">Aktif</string>
@@ -365,8 +356,6 @@
     <string name="stereo">Stereo</string>
     <string name="history">Riwayat</string>
     <string name="sources">Sumber</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">Data seluler</string>
     <string name="couldnt_load_tracks">Tidak dapat memuat trek ini</string>
     <string name="wifi_only_download_refusal">Unduhan dibatasi hanya lewat Wi-Fi. Nonaktifkan itu di Pengaturan untuk menggunakan data seluler.</string>
     <string name="pinned_playlist_limit">Hanya %1$d playlist yang dapat disematkan</string>
@@ -455,8 +444,6 @@
     <string name="preview">Pratinjau</string>
     <string name="prioritize_syllable_lyrics">Prioritaskan lirik per suku kata</string>
     <string name="prioritize_syllable_lyrics_subtitle">Terus mencari melebihi kecocokan tersinkron per baris untuk mendapatkan lirik kata demi kata</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s per trek</string>
     <string name="queued">Dalam antrean</string>
     <string name="remove">Hapus</string>
     <string name="remove_from_liked">Hapus dari Musik yang Disukai</string>
@@ -487,19 +474,7 @@
     <string name="sleep_timer">Timer tidur</string>
     <string name="sleep_timer_custom">Kustom</string>
     <string name="start_sleep_timer">Mulai timer</string>
-    <string name="sources_no_lossless">Tidak ada sumber aktif yang dapat menyediakan audio lossless. Tambahkan modul kustom untuk memutar file lossless yang tersedia tanpa transcoding.</string>
-    <string name="sources_order_footer">Jika suatu sumber tidak memiliki trek atau tidak dapat dijangkau, SpaceMusic mencoba sumber berikutnya. Sumber di atas YouTube dapat menggantikan rekamannya saat menghasilkan versi yang lebih baik.</string>
-    <string name="sources_order_header">Sumber, dicoba dalam urutan ini</string>
-    <string name="sources_quality_capped">Koneksi ini diatur di bawah Kualitas tinggi, sehingga stream ditranskode agar sesuai dengan batas tersebut. Unduhan tidak terpengaruh.</string>
-    <string name="jiosaavn_mismatch_warning">Bisa mencocokkan versi lagu yang salah. Aktifkan dengan risiko sendiri.</string>
-    <string name="enable_jiosaavn">Aktifkan JioSaavn?</string>
-    <string name="enable_anyway">Tetap aktifkan</string>
-    <string name="sources_subtitle">Dari mana audio berasal dan urutan yang digunakan</string>
-    <string name="source_matching">Pencocokan sumber</string>
-    <string name="upgrade_length_slack">Toleransi durasi lagu</string>
-    <string name="upgrade_length_slack_subtitle">Selisih durasi maksimum yang diizinkan untuk stream pengganti</string>
-    <string name="upgrade_length_slack_footer">Toleransi lebih besar menerima lebih banyak kecocokan sumber; toleransi lebih kecil lebih ketat. Bawaannya 5 detik.</string>
-    <string name="seconds_short">%1$d dtk</string>
+    <string name="sources_subtitle">Server musik dan folder jaringan Anda</string>
     <string name="spdc_token">Token sp_dc</string>
     <string name="spotify_canvas_setup">Siapkan Spotify</string>
     <string name="spotify_canvas_setup_description">Untuk menggunakan Spotify Canvas, berikan cookie sp_dc Spotify Anda.</string>
@@ -821,7 +796,6 @@
 
 
 
-    <string name="add_addon">Tambah addon</string>
     <string name="add_subsonic">Tambahkan Navidrome / Subsonic</string>
     <string name="add_subsonic_detail">Server musik Anda sendiri: artis, album, daftar putar, dan radio dari pustaka Anda</string>
     <string name="audiomuse">AudioMuse-AI</string>
@@ -833,9 +807,7 @@
     <string name="subsonic_catalogue_detail">Beranda, pencarian, jelajahi, dan pustaka diambil dari server Anda; YouTube melengkapi yang tidak tersedia</string>
     <string name="subsonic_url_description">Alamat server seperti yang akan dibuka peramban, mis. https://music.example.com</string>
 
-    <string name="add_addon_detail">Arahkan SpaceMusic ke server addon yang Anda miliki atau bagikan tautan</string>
 
-    <string name="addon_url_description">Tempel URL addon — direktori utama atau manifest.json.</string>
 
 
     <string name="automix_mode_balanced">Seimbang</string>
@@ -885,11 +857,8 @@
     <string name="current_profile">Profil saat ini</string>
 
 
-    <string name="dolby_atmos">Dolby Atmos</string>
 
-    <string name="dolby_atmos_subtitle">Putar versi suara surround yang lebih imersif jika tersedia.</string>
 
-    <string name="dolby_atmos_unavailable">Perangkat ini tidak mendukung Atmos, lagu diputar dalam versi standar</string>
 
     <string name="export_compatible_downloads">Ekspor unduhan yang kompatibel</string>
     <string name="sync_downloaded_playlists">Selalu perbarui playlist</string>
@@ -1045,9 +1014,7 @@
 
     <string name="source_already_added">Sudah ditambahkan sebagai %1$s</string>
 
-    <string name="source_skipped_by_quality">Tidak digunakan pada %1$s · kualitas diatur ke %2$s</string>
 
-    <string name="source_unrecognised">SpaceMusic tidak mengenali tautan tersebut</string>
 
     <string name="start_radio">Mulai radio</string>
 
@@ -1112,12 +1079,8 @@
 
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
-    <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
-    <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="smart_version_alignment">Penyelarasan audio cerdas</string>
     <string name="smart_version_alignment_subtitle">Menganalisis gelombang audio untuk mencocokkan momen pemutaran yang tepat</string>
 
@@ -1296,32 +1259,22 @@
 
 
 
-    <string name="source_needs_lossless_output">Perlu output lossless · gunakan perangkat yang mendukung lossless</string>
-    <string name="source_needs_lossless_bt_codec">Perlu output lossless · Bluetooth memakai %1$s; gunakan perangkat yang mendukung lossless</string>
     <string name="bt_codec_upgrade_title">Beralih ke %1$s</string>
     <string name="bt_codec_upgrade_detail">Headphone Anda mendukung %1$s, tetapi ponsel memakai %2$s. Ketuk untuk membuka Opsi pengembang, lalu atur Codec Audio Bluetooth ke %1$s.</string>
     <string name="bt_codec_upgrade_detail_enable">Headphone Anda mendukung %1$s, tetapi ponsel memakai %2$s. Ketuk untuk membuka Tentang ponsel, ketuk Nomor versi 7 kali untuk mengaktifkan Opsi pengembang, lalu atur Codec Audio Bluetooth ke %1$s.</string>
-    <string name="source_needs_lossless_bt_upgrade">Perlu output lossless · Bluetooth memakai %1$s, tetapi headphone Anda mendukung %2$s</string>
-    <string name="source_needs_lossless_bt_unknown">Perlu output lossless · codec Bluetooth yang dipakai tidak bisa diketahui</string>
-    <string name="source_downloads_on">Unduhan diizinkan</string>
-    <string name="source_downloads_off">Hanya streaming</string>
-    <string name="lossless_output_permission">Periksa codec Bluetooth</string>
-    <string name="lossless_output_permission_detail">Izinkan Perangkat di sekitar agar headphone LDAC atau LHDC bisa membuka addon lossless</string>
     <string name="cached_songs">Lagu dalam cache</string>
-    <string name="cached_songs_subtitle">Lagu dari YouTube dan JioSaavn di cache lagu</string>
-    <string name="cached_songs_empty">Belum ada lagu dalam cache. Lagu yang kamu putar dari YouTube atau JioSaavn akan muncul di sini.</string>
+    <string name="cached_songs_subtitle">Lagu yang tersimpan di cache</string>
+    <string name="cached_songs_empty">Belum ada lagu di cache. Lagu yang Anda putar akan muncul di sini.</string>
     <string name="cached_song_partial">Sebagian</string>
     <string name="remove_from_cache">Hapus dari cache</string>
     <string name="cached_song_remove">Hapus</string>
     <string name="removed_from_cache">Dihapus dari cache lagu</string>
     <string name="show_cache_folder">Tampilkan folder lagu dalam cache</string>
-    <string name="show_cache_folder_subtitle">Menambahkan folder di Pustaka berisi lagu YouTube dan JioSaavn yang disimpan di cache lagu</string>
+    <string name="show_cache_folder_subtitle">Menambahkan folder berisi lagu yang tersimpan di cache ke Koleksi</string>
     <string name="song_cache_unlimited">Tanpa batas</string>
     <string name="song_cache_unlimited_subtitle">Tanpa batas. Audio dalam cache bisa terus bertambah hingga penyimpanan penuh.</string>
     <string name="clear_song_cache_title">Hapus cache lagu?</string>
     <string name="clear_song_cache_warning">Semua lagu dalam cache akan dihapus dan folder lagu dalam cache akan dikosongkan. Lagu akan di-streaming lagi saat diputar berikutnya.</string>
-    <string name="lossless_output_permission_denied">Izin perangkat terdekat nonaktif</string>
-    <string name="lossless_output_permission_denied_detail">Ketuk untuk membuka Pengaturan dan mengizinkan perangkat terdekat — tanpa itu codec Bluetooth Anda tidak bisa dibaca</string>
     <string name="recent_album">Album Terbaru</string>
     <string name="recent_ep">EP Terbaru</string>
     <string name="recent_single">Single Terbaru</string>
@@ -1336,8 +1289,6 @@
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">Belum dikonfigurasi — ketuk untuk mengatur URL API</string>
     <string name="artist_signatures_test_failed">Tidak dapat menjangkau API di URL tersebut</string>
-    <string name="search_source_addons">Addon</string>
-    <string name="search_addons_none">Tidak ada addon yang aktif. Tambahkan satu di Pengaturan → Sumber.</string>
     <string name="app_icon">Ikon aplikasi</string>
     <string name="app_icon_default">Default</string>
     <string name="show_queue_history">Tampilkan riwayat antrean</string>
@@ -1367,18 +1318,10 @@
     <string name="offline_playlist_empty">Playlist ini masih kosong. Tambahkan lagu dari menunya.</string>
     <string name="offline_liked_empty">Lagu yang kamu sukai di perangkat ini muncul di sini</string>
     <string name="saved_on_this_device">Disimpan di perangkat ini</string>
-    <string name="direct_source_stream_in_party">Nonaktif selama kamu dalam pesta Listen Together</string>
-    <string name="direct_source_stream">Streaming langsung dari sumber</string>
     <string name="find_your_mood">Temukan Mood Anda</string>
     <string name="progressive_blur">Blur progresif</string>
     <string name="glass_performance">Performa kaca lebih baik</string>
     <string name="remove_from_history">Hapus dari riwayat</string>
-    <string name="addon_blocked_title">Tidak dapat memutar lagu ini</string>
-    <string name="addon_blocked_quality">Kualitas audio di %1$s diatur ke %2$s. Lagu dari %3$s hanya diputar dalam Lossless — ubah di Pengaturan → Kualitas audio untuk memutar lagu ini.</string>
-    <string name="addon_blocked_watch">Musik diputar melalui jam tangan Anda, yang membatasi audio di bawah Lossless. Lagu dari %1$s akan diputar lagi setelah ponsel Anda mengambil alih musik.</string>
-    <string name="download_addon_left_out_title">Mengunduh tanpa %1$s</string>
-    <string name="download_addon_not_allowed">%1$s tidak mengizinkan unduhan, jadi lagu Anda disimpan dari sumber Anda yang lain.</string>
-    <string name="download_addon_needs_lossless_output">%1$s hanya menyajikan musik saat headphone kabel, USB, atau kelas LDAC terhubung. Unduhan melewatinya sampai ada yang terhubung, jadi lagu Anda disimpan dari sumber Anda yang lain.</string>
     <string name="show_listen_together_button">Tampilkan tombol Dengar bersama</string>
     <string name="show_listen_together_button_subtitle">Jika nonaktif, pemutar hanya menampilkan tombol output audio di antara lirik dan antrean</string>
     <string name="font">Font</string>
@@ -1778,4 +1721,38 @@
     <string name="retry_failed">Coba lagi yang gagal</string>
     <string name="clear_finished">Hapus yang selesai</string>
     <string name="download_first">Unduh lebih dulu</string>
+    <string name="sources_servers">Server</string>
+    <string name="quality_original">File asli</string>
+    <string name="quality_original_detail">File seperti yang ada di server Anda</string>
+    <string name="quality_per_hour">Sekitar %1$d MB per jam</string>
+    <string name="quality_per_song">Sekitar %1$d MB per lagu</string>
+    <string name="quality_footer">Server Anda mengubah lagu di atas laju ini menjadi AAC. Lagu yang sudah di bawahnya dikirim apa adanya.</string>
+    <string name="library_sync_auto">Sinkronisasi otomatis</string>
+    <string name="library_sync_auto_footer">Sinkronisasi hanya membaca ulang yang berubah di server Anda. Menarik Beranda ke bawah langsung menyinkronkan.</string>
+    <string name="sync_hourly">Setiap jam</string>
+    <string name="sync_every_3_hours">Setiap 3 jam</string>
+    <string name="sync_every_6_hours">Setiap 6 jam</string>
+    <string name="sync_every_12_hours">Setiap 12 jam</string>
+    <string name="sync_daily">Setiap hari</string>
+    <string name="sync_every_3_days">Setiap 3 hari</string>
+    <string name="sync_weekly">Setiap minggu</string>
+    <string name="sync_monthly">Setiap bulan</string>
+    <string name="ai_places">Tempat AI membantu</string>
+    <string name="ai_places_footer">Tanpa AI, bagian itu tetap ada dan diisi oleh yang Anda dengarkan serta server Anda. AI-nya sendiri diatur di Saran dan AI.</string>
+    <string name="ai_place_queue">Antrean pemutar</string>
+    <string name="ai_place_queue_subtitle">Lagu yang menyusul saat antrean habis</string>
+    <string name="ai_place_recently_added_subtitle">Mendahulukan album baru yang paling dekat dengan yang Anda dengarkan</string>
+    <string name="ai_place_new_to_you_subtitle">Mengurutkan lagu yang belum pernah Anda putar</string>
+    <string name="ai_place_made_for_you_subtitle">Mix hari ini dan Karena Anda memutar</string>
+    <string name="ai_place_moment_subtitle">Playlist untuk waktu ini dan untuk akhir pekan</string>
+    <string name="ai_place_moods">Suasana hati dan stasiun</string>
+    <string name="ai_place_moods_subtitle">Find Your Mood, stasiun, dan mix artis</string>
+    <string name="ai_place_written">Playlist buatan AI</string>
+    <string name="ai_place_written_subtitle">AI AudioMuse memberi nama dan mengisinya setiap hari. Jika mati, playlist hilang dari Beranda</string>
+    <string name="local_music_show">Tampilkan Musik Lokal</string>
+    <string name="local_music_show_subtitle">Menampilkan file audio di ponsel ini di Koleksi dan di mobil. Unduhan Anda tetap punya folder sendiri.</string>
+    <string name="ai_place_recently_added">Baru ditambahkan</string>
+    <string name="ai_place_new_to_you">Baru untuk Anda</string>
+    <string name="ai_place_made_for_you">Dibuat untuk Anda</string>
+    <string name="ai_place_moment">Untuk saat ini</string>
 </resources>

@@ -1,30 +1,29 @@
 package com.spacemusic.data.settings
 
 /**
- * Stream bitrate ceiling on the YouTube fallback path — MEDIUM, HIGH and
- * LOSSLESS all mean "whatever the best available Opus format is" there; what
- * actually tells them apart is which other sources are allowed to answer
- * *before* YouTube gets asked. That part is [permits], and the rungs read:
+ * How much of a server's file to ask for: a ceiling it transcodes down to, or
+ * the file as it is kept. The rates are the ones a Subsonic server takes as
+ * `maxBitRate`, thinnest first, and are compared by their order.
  *
- * - [LOSSLESS] — the user's own addons and JioSaavn both asked.
- * - [HIGH] — the addons skipped, JioSaavn asked.
- * - [MEDIUM] and [LOW] — both skipped; YouTube's own Opus ladder is all there
- *   is, capped at [maxKbps].
- *
- * [hourly] is what the ceiling costs in data over an hour of listening, which
- * is the only part of this a user actually cares about on a metered plan.
+ * [LOW], [MEDIUM], [HIGH] and [LOSSLESS] keep the names they were stored under
+ * when they were the only ones.
  */
-enum class AudioQuality(
-    val maxKbps: Int,
-    val label: String,
-    val detail: String,
-    val hourly: String,
-) {
-    LOW(64, "Low", "~64 kbps · smallest download", "29 MB/hr"),
-    MEDIUM(Int.MAX_VALUE, "Medium", "Best available · ~171 kbps Opus", "77 MB/hr"),
-    HIGH(Int.MAX_VALUE, "High", "JioSaavn up to 320kbps, YouTube fallback", "144 MB/hr"),
-    LOSSLESS(Int.MAX_VALUE, "Lossless", "Your addons + JioSaavn, bit-exact where available", "300+ MB/hr"),
+enum class AudioQuality(val maxKbps: Int) {
+    LOW(64),
+    KBPS_96(96),
+    KBPS_128(128),
+    KBPS_160(160),
+    MEDIUM(192),
+    KBPS_256(256),
+    HIGH(320),
+    LOSSLESS(Int.MAX_VALUE),
     ;
+
+    /** What an hour of listening costs in data, in MB, or null for a file of whatever size it is. */
+    val megabytesPerHour: Int? get() = if (this == LOSSLESS) null else (maxKbps * 0.45).toInt()
+
+    /** What a song of four minutes takes up, in MB, or null for a file of whatever size it is. */
+    val megabytesPerSong: Int? get() = if (this == LOSSLESS) null else maxOf(1, (maxKbps * 0.03 + 0.5).toInt())
 }
 
 /** What the phone's main player stands on, below the artwork. */

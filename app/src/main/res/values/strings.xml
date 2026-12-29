@@ -69,14 +69,6 @@
     <string name="import_listen_history_failed">Couldn\'t import: %1$s</string>
     <string name="import_listen_history_needs_pro">Last.fm now only shares listening history with apps whose API key has a Last.fm Pro subscription. Scrobbling still works.</string>
     <string name="prefer_server_wifi_detail">On Wi-Fi the server\'s version always plays; elsewhere this device\'s copy leads</string>
-    <string name="search_source_addons">Addons</string>
-    <string name="search_addons_none">No addons are enabled. Add one in Settings → Sources.</string>
-    <string name="addon_blocked_title">Can\'t play this song</string>
-    <string name="addon_blocked_quality">Audio quality on %1$s is set to %2$s. Songs from %3$s only play at Lossless — change it in Settings → Audio quality to play this one.</string>
-    <string name="addon_blocked_watch">Music is playing through your watch, which limits audio below Lossless. Songs from %1$s play again once your phone takes the music back.</string>
-    <string name="download_addon_left_out_title">Downloading without %1$s</string>
-    <string name="download_addon_not_allowed">%1$s doesn\'t allow downloads, so your songs are being saved from your other sources instead.</string>
-    <string name="download_addon_needs_lossless_output">%1$s only serves music while wired, USB or LDAC-class headphones are connected. Downloads skip it until one is, so your songs are being saved from your other sources instead.</string>
     <string name="audio_files_on_device">Audio files on device</string>
     <string name="on_device">On Device</string>
     <string name="playlists">Playlists</string>
@@ -148,8 +140,6 @@
         <item quantity="other">Downloading %1$d songs</item>
     </plurals>
     <string name="source">Sources</string>
-    <string name="direct_source_stream">Direct Source Stream</string>
-    <string name="direct_source_stream_in_party">Off while you\'re in a Listen Together party</string>
     <string name="lossless_audio">Lossless audio</string>
     <string name="prefer_lossless">Prefer lossless</string>
     <string name="lossless_source_subtitle">FLAC and ALAC straight from the source</string>
@@ -195,10 +185,8 @@
     <string name="personalized_recommendations">Get personalized recommendations for you</string>
     <string name="play_next">Play next</string>
     <string name="queue">Queue</string>
-    <string name="source_unrecognised">SpaceMusic could not tell what that link is</string>
     <string name="source_already_added">Already added as %1$s</string>
     <string name="source_setup_required">Tap to finish setting up</string>
-    <string name="source_skipped_by_quality">Not used on %1$s · quality is set to %2$s</string>
     <string name="source_unreachable">Can’t reach it right now · %1$s</string>
     <string name="checking">Checking…</string>
     <string name="failed">Failed</string>
@@ -221,9 +209,6 @@
     <string name="download_quality">Download quality</string>
     <string name="download_wifi_only">Download over Wi-Fi only</string>
     <string name="converting_to_audio">Converting to audio…</string>
-    <string name="dolby_atmos">Dolby Atmos</string>
-    <string name="dolby_atmos_subtitle">Play the more immersive, surround version of a song when there is one.</string>
-    <string name="dolby_atmos_unavailable">This device can\'t play Atmos, so these songs play in their usual version</string>
     <string name="spatial_audio">Spatial audio</string>
     <string name="spatial_audio_subtitle">Widens stereo tracks for a more immersive feel</string>
     <string name="spatial_audio_atmos_subtitle">Paused for this track — Dolby Atmos is already spatial</string>
@@ -282,13 +267,6 @@
     <string name="language">Language</string>
     <string name="app_language">App language</string>
     <string name="app_language_description">Choose the language used by SpaceMusic.</string>
-    <!-- Hidden tester-code field: tap the App language title 10 times. Not translated: testers only. -->
-    <string name="tester_code_title" translatable="false">Tester code</string>
-    <string name="tester_code_message" translatable="false">For SpaceMusic testers. Lets addon verification work on this phone with an unlocked bootloader.</string>
-    <string name="tester_code_message_saved" translatable="false">A tester code is saved on this phone. Enter a new one to replace it, or remove it.</string>
-    <string name="tester_code_placeholder" translatable="false">XXXXX-XXXXX-XXXXX-XXXXX-XXXXX</string>
-    <string name="tester_code_saved" translatable="false">Tester code saved</string>
-    <string name="tester_code_removed" translatable="false">Tester code removed</string>
     <string name="english">English</string>
     <string name="spanish">Spanish</string>
     <string name="french">French</string>
@@ -346,12 +324,8 @@
     <string name="skip_silence_float_subtitle">Unavailable on 32-bit float output</string>
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
-    <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
-    <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
     <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
     <string name="equalizer">Equalizer</string>
@@ -513,11 +487,6 @@
     <string name="show_queue_history_subtitle">Show up to 25 previously played songs above Now playing in the queue</string>
     <string name="hide_song_status_subtitle">Hides the “Playing from” or “Played by” text in the main player</string>
     <string name="off">Off</string>
-    <string name="low">Low</string>
-    <string name="medium">Medium</string>
-    <string name="high">High</string>
-    <string name="standard">Standard</string>
-    <string name="lossless">Lossless</string>
     <string name="system">System</string>
     <string name="light">Light</string>
     <string name="dark">Dark</string>
@@ -528,7 +497,6 @@
     <string name="show_total_duration_subtitle">Shows the song\'s full length instead of the time remaining</string>
     <string name="animated_cover_art_subtitle">Plays the looping video some releases ship instead of a still sleeve</string>
     <string name="dont_repeat_songs_subtitle">AutoPlay won’t suggest a song already played or suggested this session</string>
-    <string name="download_quality_subtitle">%1$s per track, whatever the connection</string>
     <string name="filter_non_music_audio">Filter non-music audio</string>
     <string name="filter_non_music_audio_subtitle">Hides clips under 30 seconds, WAV files, voice notes, recordings and system sounds</string>
     <string name="performance">Performance</string>
@@ -551,8 +519,6 @@
     <string name="activity_name_message">What follows the verb on the profile. Leave it empty to use %1$s.</string>
     <string name="activity_playing">Playing</string>
     <string name="activity_watching">Watching</string>
-    <string name="add_addon">Add an addon</string>
-    <string name="add_addon_detail">Point SpaceMusic at an addon server you host or were given a link to</string>
     <string name="add_subsonic">Add Navidrome / Subsonic</string>
     <string name="add_subsonic_detail">Your own music server: artists, albums, playlists and radio from your library</string>
     <string name="subsonic_url_description">The server\'s address as a browser would open it, e.g. https://music.example.com</string>
@@ -565,9 +531,7 @@
     <string name="audiomuse_disconnect">Disconnect AudioMuse-AI</string>
     <string name="add_to_queue">Add to queue</string>
     <string name="after_this_song">After this song</string>
-    <string name="always_on">Always on</string>
     <string name="api_token">API token</string>
-    <string name="audio_quality_connection">While on %1$s</string>
     <string name="back_in_future_version">Back in a future version</string>
     <string name="buttons">Buttons</string>
     <string name="clear_name">Clear name</string>
@@ -600,7 +564,6 @@
     <string name="discord_token_warning">Discord does not offer an API that lets apps set your presence, so this feature signs in as your account and uses Discord\'s protocol. Your token stays encrypted on this device and is sent only to Discord. It grants access to your full account, and account automation violates Discord\'s terms. Use it only if you accept that risk.</string>
     <string name="done">Done</string>
     <string name="download">Download</string>
-    <string name="download_quality_dialog_subtitle">For files kept on this device</string>
     <string name="downloaded">Downloaded</string>
     <string name="drag_to_reorder">Drag to reorder</string>
     <string name="enabled">Enabled</string>
@@ -650,8 +613,6 @@
     <string name="stereo">Stereo</string>
     <string name="history">History</string>
     <string name="sources">Sources</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">Mobile data</string>
     <string name="couldnt_load_tracks">Could not load these tracks</string>
     <string name="wifi_only_download_refusal">Downloads are limited to Wi-Fi. Turn that off in Settings to use mobile data.</string>
     <string name="pinned_playlist_limit">Only %1$d playlists can be pinned</string>
@@ -761,7 +722,6 @@
     <string name="max_delay_subtitle">Maximum scrobble delay in seconds</string>
     <string name="min_song_duration">Minimum song duration</string>
     <string name="min_song_duration_subtitle">Shorter songs will not scrobble</string>
-    <string name="addon_url_description">Paste the addon’s URL — either its root or its manifest.json. SpaceMusic reads what it can search and stream, then asks it for tracks over plain HTTP.</string>
     <string name="monthly_listeners">%1$s monthly listeners</string>
     <string name="name">Name</string>
     <string name="no_playlists_yet">No playlists yet. Use the row above to create one.</string>
@@ -779,8 +739,6 @@
     <string name="preview">Preview</string>
     <string name="prioritize_syllable_lyrics">Prioritize syllable lyrics</string>
     <string name="prioritize_syllable_lyrics_subtitle">Keep searching past a line-synced match for word-by-word lyrics</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s per track</string>
     <string name="queued">Queued</string>
     <string name="remove">Remove</string>
     <string name="remove_from_liked">Remove from Liked Music</string>
@@ -813,19 +771,7 @@
     <string name="start_sleep_timer">Start timer</string>
     <string name="sleep_timer_fade_out">Fade out before pausing</string>
     <string name="sleep_timer_fade_out_subtitle">Gradually lowers volume over the last 30 seconds</string>
-    <string name="sources_no_lossless">No enabled source can provide lossless audio. Add an addon to play lossless files without transcoding.</string>
-    <string name="sources_order_footer">If a source does not have a track or cannot be reached, SpaceMusic tries the next one. Sources above YouTube can replace its recording when they return a better version.</string>
-    <string name="sources_order_header">Sources, tried in this order</string>
-    <string name="sources_quality_capped">This connection is set below High quality, so streams are transcoded to fit that limit. Downloads are unaffected.</string>
-    <string name="jiosaavn_mismatch_warning">May match the wrong version of a song. Enable at your own risk.</string>
-    <string name="enable_jiosaavn">Enable JioSaavn?</string>
-    <string name="enable_anyway">Enable anyway</string>
-    <string name="sources_subtitle">Where audio comes from and the order used</string>
-    <string name="source_matching">Source matching</string>
-    <string name="upgrade_length_slack">Track length tolerance</string>
-    <string name="upgrade_length_slack_subtitle">Maximum duration difference allowed for a replacement stream</string>
-    <string name="upgrade_length_slack_footer">A larger tolerance accepts more source matches; a smaller tolerance is stricter. The default is 5 seconds.</string>
-    <string name="seconds_short">%1$d s</string>
+    <string name="sources_subtitle">Your music servers and network folders</string>
     <string name="spdc_token">sp_dc token</string>
     <string name="spotify_canvas_setup">Set up Spotify</string>
     <string name="spotify_canvas_setup_description">To use Spotify Canvas, provide your Spotify sp_dc cookie.</string>
@@ -1330,29 +1276,19 @@
 
     <string name="card_songs_format">%1$s songs</string>
 
-    <string name="source_needs_lossless_output">Needs a lossless output · use a lossless supported device</string>
-    <string name="source_needs_lossless_bt_codec">Needs a lossless output · Bluetooth is on %1$s; use a lossless supported device</string>
     <string name="bt_codec_upgrade_title">Switch to %1$s</string>
     <string name="bt_codec_upgrade_detail">Your headphones support %1$s, but the phone is using %2$s. Tap to open Developer options, then set Bluetooth audio codec to %1$s.</string>
     <string name="bt_codec_upgrade_detail_enable">Your headphones support %1$s, but the phone is using %2$s. Tap to open About phone, tap Build number 7 times to turn on Developer options, then set Bluetooth audio codec to %1$s there.</string>
-    <string name="source_needs_lossless_bt_upgrade">Needs a lossless output · Bluetooth is on %1$s, but your headphones support %2$s</string>
-    <string name="source_needs_lossless_bt_unknown">Needs a lossless output · can’t tell which Bluetooth codec is in use</string>
-    <string name="source_downloads_on">Downloads allowed</string>
-    <string name="source_downloads_off">Streaming only</string>
-    <string name="lossless_output_permission">Check Bluetooth codec</string>
-    <string name="lossless_output_permission_denied">Nearby devices permission is off</string>
-    <string name="lossless_output_permission_denied_detail">Tap to open Settings and allow Nearby devices — without it we can’t read your Bluetooth codec</string>
-    <string name="lossless_output_permission_detail">Allow Nearby devices so LDAC, LHDC or Samsung UHQ headphones can unlock lossless-only addons</string>
     <string name="cached_songs">Cached songs</string>
-    <string name="cached_songs_subtitle">Songs from YouTube and JioSaavn in the song cache</string>
-    <string name="cached_songs_empty">No cached songs yet. Songs you play from YouTube or JioSaavn will show up here.</string>
+    <string name="cached_songs_subtitle">Songs kept in the song cache</string>
+    <string name="cached_songs_empty">No cached songs yet. Songs you play will show up here.</string>
     <string name="cached_song_partial">Partial</string>
     <string name="remove_from_cache">Remove from cache</string>
     <string name="remove_from_history">Remove from history</string>
     <string name="cached_song_remove">Remove</string>
     <string name="removed_from_cache">Removed from the song cache</string>
     <string name="show_cache_folder">Show cached songs folder</string>
-    <string name="show_cache_folder_subtitle">Adds a Cached songs folder to Library with the YouTube and JioSaavn songs kept in the song cache</string>
+    <string name="show_cache_folder_subtitle">Adds a Cached songs folder to Library with the songs kept in the song cache</string>
     <string name="song_cache_unlimited">Unlimited</string>
     <string name="song_cache_unlimited_subtitle">No limit. Cached audio can keep growing until your storage is full.</string>
     <string name="clear_song_cache_title">Clear song cache?</string>
@@ -1685,4 +1621,39 @@
     <string name="retry_failed">Retry failed</string>
     <string name="clear_finished">Clear finished</string>
     <string name="download_first">Download first</string>
+    <string name="sources_servers">Servers</string>
+    <string name="quality_original">Original file</string>
+    <string name="quality_original_detail">The file as it is on your server</string>
+    <string name="quality_per_hour">About %1$d MB per hour</string>
+    <string name="quality_per_song">About %1$d MB per song</string>
+    <string name="quality_footer">Your server converts songs above this rate to AAC. Those already below it are sent as they are.</string>
+    <string name="library_sync_auto">Automatic sync</string>
+    <string name="library_sync_auto_footer">A sync only reads again what changed on your server. Pulling Home down syncs right away.</string>
+    <string name="sync_hourly">Every hour</string>
+    <string name="sync_every_3_hours">Every 3 hours</string>
+    <string name="sync_every_6_hours">Every 6 hours</string>
+    <string name="sync_every_12_hours">Every 12 hours</string>
+    <string name="sync_daily">Every day</string>
+    <string name="sync_every_3_days">Every 3 days</string>
+    <string name="sync_weekly">Every week</string>
+    <string name="sync_monthly">Every month</string>
+    <string name="ai_places">Where AI helps</string>
+    <string name="ai_places_footer">With AI off, a place stays and is filled by what you play and by your server. The AIs themselves are set up in Suggestions and AI.</string>
+    <string name="ai_place_queue">Player queue</string>
+    <string name="ai_place_queue_subtitle">Songs that follow when the queue ends</string>
+    <string name="ai_place_recently_added_subtitle">Puts first the new albums closest to what you play</string>
+    <string name="ai_place_new_to_you_subtitle">Orders the songs you haven\'t played yet</string>
+    <string name="ai_place_made_for_you_subtitle">The day\'s mixes and Because you played</string>
+    <string name="ai_place_moment_subtitle">The playlist for this time of day and the weekend\'s</string>
+    <string name="ai_place_moods">Moods and stations</string>
+    <string name="ai_place_moods_subtitle">Find Your Mood, stations and artist mixes</string>
+    <string name="ai_place_written">Playlists written by AI</string>
+    <string name="ai_place_written_subtitle">Named and filled each day by AudioMuse\'s AI. Off, they leave Home</string>
+    <string name="local_music_show">Show Local Music</string>
+    <string name="local_music_show_subtitle">Lists the audio files on this phone in Library and in the car. Your downloads have their own folder either way.</string>
+    <string name="ai_place_recently_added">Recently added</string>
+    <string name="ai_place_new_to_you">New to you</string>
+    <string name="ai_place_made_for_you">Made for you</string>
+    <string name="ai_place_moment">For right now</string>
+    <string name="quality_kbps" translatable="false">%1$d kbps</string>
 </resources>

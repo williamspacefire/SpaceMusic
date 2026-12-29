@@ -291,52 +291,6 @@ object TrackMatcher {
     }
 
     /**
-     * Whether otherwise valid rows describe more than one release while the
-     * requested track gives us no release with which to choose between them.
-     *
-     * JioSaavn has catalogue collisions where title and artist are identical
-     * but the audio is not. Picking the runtime-nearest row is unsafe there:
-     * a different recording can be only a second nearer than the wanted one.
-     * The caller uses this as a conservative source miss and leaves the track
-     * on YouTube instead of guessing.
-     */
-    fun hasConflictingAlbums(candidates: List<Song>, target: Target): Boolean {
-        if (!target.album.isNullOrBlank()) return false
-        val comparable = if (target.durationSec != null) {
-            candidates.filter { withinSeconds(it, target, DURATION_LIMIT_SEC) }
-        } else {
-            candidates
-        }
-        // No catalogue audio is within the normal song window. This is the
-        // shape of an unlabelled music video with a long visual intro/outro;
-        // release disagreement cannot be resolved from that video runtime and
-        // must not veto the search engine's top same-artist result.
-        if (target.durationSec != null && comparable.isEmpty()) return false
-        return comparable.mapNotNull { albumKey(it.albumName) }.distinct().size > 1
-    }
-
-    /**
-     * Resolves a JioSaavn release collision only when one candidate is plainly
-     * more specifically credited than every other close-duration candidate.
-     *
-     * A film's original release often names the complete vocal ensemble while
-     * compilation rows reduce it to the lead singer or add composer/lyricist
-     * credits. That is useful evidence, but not enough to guess on a tie: a
-     * unique, fuller credit may win; otherwise callers must keep the fallback.
-     */
-    fun uniquelyMostCreditedCloseMatch(candidates: List<Song>, target: Target): Song? {
-        val close = candidates.filter { withinSeconds(it, target, DURATION_LIMIT_SEC) }
-        if (close.size < 2) return null
-        val ranked = close.map { it to artistNames(it.artist).size }
-        val topCredits = ranked.maxOfOrNull { it.second } ?: return null
-        // A single name cannot establish that a row is the canonical recording
-        // rather than a compilation's abbreviated credit.
-        if (topCredits < 2) return null
-        val winners = ranked.filter { it.second == topCredits }.map { it.first }
-        return winners.singleOrNull()
-    }
-
-    /**
      * Whether [candidate] states a runtime, and one within [seconds] of
      * [target]'s.
      *

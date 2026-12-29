@@ -198,12 +198,6 @@ class CrossfadeController(
     /** Invoked after [finish] has completed cleanup and returned to IDLE. */
     private val onSettled: () -> Unit = {},
     /**
-     * Whether the incoming track's audio is ready to blend into, as one more
-     * condition on showing the Automix window on the seek bar. Only marks the
-     * window; arming the transition never waits on it.
-     */
-    private val nextStreamReady: (MediaItem) -> Boolean = { true },
-    /**
      * A three-band waveform of a stretch of a media item — its duration in ms,
      * then the span in seconds and how many bins — for the mix popup, or null
      * when its audio cannot be read. Blocking; called off the main thread.
@@ -1000,21 +994,7 @@ class CrossfadeController(
 
     private var pausedMarkerAt = 0L
 
-    /**
-     * Where the next transition out of a track starts, in media ms, as the
-     * last idle tick planned it — or null when that track has no crossfade or
-     * Automix transition coming and simply runs to its end.
-     *
-     * Read by [DirectSourceGate]'s window, which opens the next track's
-     * resolve a fixed time before the blend rather than before the file end.
-     */
-    fun plannedTransitionFor(mediaId: String): Long? =
-        plannedTransition?.takeIf { it.first == mediaId }?.second
-
-    private var plannedTransition: Pair<String, Long>? = null
-
     private fun planAutoTransition(player: ExoPlayer) {
-        plannedTransition = null
         // Not while listening together. A blend starts the next track early, by
         // a length this device decides for itself from its own copy of the
         // audio — so in a party every member would begin the next song at a
@@ -1094,7 +1074,6 @@ class CrossfadeController(
         val fade = fadeFor(duration)
         if (fade <= 0L) return
 
-        player.currentMediaItem?.mediaId?.let { plannedTransition = it to duration - fade }
         val remaining = duration - player.currentPosition
         if (SleepTimer.afterTrack.value) {
             // The sleep timer is due when this track ends. There is no next
@@ -1232,9 +1211,7 @@ class CrossfadeController(
             plan.markerVisible &&
             duration > 0L &&
             analysisState.current == TrackAnalysisState.ANALYSED &&
-            analysisState.next in MEASURED_ENOUGH_TO_ENTER_ON &&
-            // Last, because it is the only one that can read the cache.
-            nextStreamReady(nextItem)
+            analysisState.next in MEASURED_ENOUGH_TO_ENTER_ON
         val markerVerdict = when {
             markable -> "shown"
             plan.blocked -> "hidden: plan blocked (${plan.reason})"
@@ -1267,7 +1244,6 @@ class CrossfadeController(
         if (fade <= 0L) return
 
         val transitionStartMs = (plan.transitionStart * 1000).roundToLong()
-        plannedTransition = currentItem.mediaId to transitionStartMs
         val remaining = transitionStartMs - player.currentPosition
         if (remaining <= MIX_PREFETCH_MS && currentAnalysis.isUsable && nextAnalysis.isUsable) {
             prefetchMixWaves(

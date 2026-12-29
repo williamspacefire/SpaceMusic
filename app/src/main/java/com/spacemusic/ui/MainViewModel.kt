@@ -58,8 +58,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -75,7 +75,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.spacemusic.data.sources.AddonSource
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.playback.AudioCache
 import com.spacemusic.playback.BoundedContextRequests
@@ -87,12 +86,6 @@ import com.spacemusic.data.OfflinePlaylists
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
-
-/**
- * An alternate catalogue the Search tab can be pointed at instead of the
- * listener's server: the enabled addons, searched together.
- */
-enum class SearchSource { LIBRARY, ADDONS }
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -186,27 +179,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     private val _typeaheadResults = MutableStateFlow<List<SearchResult>>(emptyList())
     val typeaheadResults: StateFlow<List<SearchResult>> = _typeaheadResults.asStateFlow()
-
-    /** Where the Search tab looks — see [setSearchSource]. */
-    private val _searchSource = MutableStateFlow(SearchSource.LIBRARY)
-    val searchSource: StateFlow<SearchSource> = _searchSource.asStateFlow()
-
-    /**
-     * The Addons source's answer for the submitted query: every enabled addon
-     * searched at once and their rows interleaved. Null until something has
-     * been submitted. These songs carry source track keys, so a tap plays the
-     * addon's own stream with no YouTube lookup in between.
-     */
-    private val _addonResults = MutableStateFlow<UiState<List<Song>>?>(null)
-    val addonResults: StateFlow<UiState<List<Song>>?> = _addonResults.asStateFlow()
-    private var addonSearchJob: Job? = null
-
-    /** The words typed into the Addons search before, newest first. */
-    val addonSearchHistory: StateFlow<List<String>> = SearchHistory.addonRecent
-
-    fun removeAddonSearch(query: String) = SearchHistory.removeAddonQuery(query)
-
-    fun clearAddonSearchHistory() = SearchHistory.clearAddonQueries()
 
     // The search pipeline's own state. Declared here, above [init], because
     // that is where the collector is started from and a property declared
@@ -1631,6 +1603,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     if (ready || _library.value is UiState.Success) loadLibrary()
                 }
         }
+        followAiPlaces()
+    }
+
+    /**
+     * Has Home follow an AI being switched on or off somewhere in it. Off the
+     * settings page's own time: several are often flipped in a row.
+     */
+    private fun followAiPlaces() = viewModelScope.launch {
+        AppSettings.aiOff.drop(1).collectLatest {
+            delay(AI_PLACES_SETTLE_MS)
+            if (_home.value !is UiState.Success) return@collectLatest
+            val generation = homeLoadGeneration.incrementAndGet()
+            rebuildHomeQuietly(generation)
+            if (SubsonicRepository.serverOnline.value || !isCurrentHomeLoad(generation)) return@collectLatest
+            SubsonicRepository.homeFromCache(picksRotation)?.let { _home.value = UiState.Success(it.shelves.laidOut()) }
+        }
     }
 
     /**
@@ -2173,8 +2161,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _suggestions.value = emptyList()
             _typeaheadResults.value = emptyList()
             _results.value = null
-            addonSearchJob?.cancel()
-            _addonResults.value = null
             // The list is about to switch from search results to recent
             // searches (or the empty state) — without this it can keep
             // whatever scroll offset the results list was left at, landing
@@ -2204,63 +2190,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchSubmitted = true
         _suggestions.value = emptyList()
         _typeaheadResults.value = emptyList()
-        if (_searchSource.value == SearchSource.ADDONS) {
-            runAddonSearch(q)
-            return
-        }
         runSearch(refresh = true)
-    }
-
-    /**
-     * Asks every enabled addon for [q] in parallel. A slow or failing addon
-     * only costs its own rows; the list is the rest of them, round-robin so
-     * no single catalogue buries the others.
-     */
-    private fun runAddonSearch(q: String) {
-        SearchHistory.recordAddonQuery(q)
-        addonSearchJob?.cancel()
-        _searchScrollReset.value += 1
-        // Every enabled addon, including ones the connection's quality setting
-        // skips for playback: their rows are still worth seeing, and the
-        // search page dims them and says why on a tap — see `isBlocked` there.
-        val addons = SourceRegistry.active().filterIsInstance<AddonSource>()
-        if (addons.isEmpty()) {
-            _addonResults.value = UiState.Error(text(R.string.search_addons_none))
-            return
-        }
-        _addonResults.value = UiState.Loading
-        addonSearchJob = viewModelScope.launch {
-            val perAddon = coroutineScope {
-                addons.map { addon ->
-                    async {
-                        withTimeoutOrNull(ADDON_SEARCH_TIMEOUT_MS) {
-                            runCatching { addon.search(q, limit = ADDON_SEARCH_LIMIT) }.getOrDefault(emptyList())
-                        } ?: emptyList()
-                    }
-                }.map { it.await() }
-            }
-            val merged = buildList {
-                val longest = perAddon.maxOfOrNull { it.size } ?: 0
-                for (i in 0 until longest) perAddon.forEach { rows -> rows.getOrNull(i)?.let(::add) }
-            }
-            _addonResults.value = UiState.Success(merged)
-        }
-    }
-
-    /**
-     * Points the Search tab at the listener's server or at the enabled addons.
-     *
-     * The query carries over: whatever is in the field is answered again by
-     * the source just picked, so flipping is a way to compare the two rather
-     * than a reset.
-     */
-    fun setSearchSource(source: SearchSource) {
-        if (_searchSource.value == source) return
-        _searchSource.value = source
-        _suggestions.value = emptyList()
-        _typeaheadResults.value = emptyList()
-        _searchScrollReset.value += 1
-        if (_query.value.isNotBlank()) submitSearch()
     }
 
     fun onFilterChange(value: SearchFilter) {
@@ -2410,9 +2340,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     companion object {
-        /** Per-addon budget for the Addons search tab; a slow addon is left out, not waited on. */
-        private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
-        private const val ADDON_SEARCH_LIMIT = 20
+        /** How long after the last of [AppSettings.aiOff]'s changes Home is worked out again. */
+        private const val AI_PLACES_SETTLE_MS = 1_200L
 
         /**
          * How long a keystroke waits before the typeahead is asked about it.
@@ -2796,8 +2725,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * The Cached songs folder: the YouTube and JioSaavn tracks the song cache
-     * is holding, most recently played first. See [AudioCache.cachedSongs].
+     * The Cached songs folder: the server's tracks the song cache is holding,
+     most recently played first. See [AudioCache.cachedSongs].
      */
     private suspend fun cachedSongsState(): UiState<List<Song>> {
         val songs = AudioCache.cachedSongs().map { it.song }

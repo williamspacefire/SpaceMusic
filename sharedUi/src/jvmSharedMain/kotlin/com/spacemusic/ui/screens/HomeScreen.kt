@@ -84,7 +84,6 @@ import com.spacemusic.ui.components.PAGE_GUTTER
 import com.spacemusic.ui.components.RowMoreButton
 import com.spacemusic.ui.components.PullToRefresh
 import com.spacemusic.ui.components.SHELF_CARD_WIDTH
-import com.spacemusic.ui.components.VideoThumbnails
 import com.spacemusic.ui.components.SearchPlayingBars
 import com.spacemusic.ui.components.feedMoreSkeleton
 import com.spacemusic.ui.components.feedSkeleton
@@ -907,11 +906,11 @@ fun VideoShelfCard(
     }
 }
 
-/** A music video's frame, or a square one when the listener asked for that — see [VideoThumbnails]. */
-val VIDEO_ASPECT: Float get() = if (VideoThumbnails.square) 1f else 16f / 9f
+/** A music video's frame. */
+const val VIDEO_ASPECT: Float = 16f / 9f
 
 /** Wide enough that a 16:9 card stands about as tall as a square [SHELF_CARD_WIDTH] one. */
-val VIDEO_CARD_WIDTH: Dp get() = if (VideoThumbnails.square) SHELF_CARD_WIDTH else 248.dp
+val VIDEO_CARD_WIDTH: Dp = 248.dp
 
 /**
  * The mark a smart playlist's card wears: the sparkle in a dark chip, so it

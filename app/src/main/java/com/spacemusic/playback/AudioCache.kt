@@ -23,6 +23,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import java.io.IOException
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
+import com.spacemusic.data.settings.AudioQuality
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
@@ -180,9 +181,7 @@ object AudioCache {
             state.edit().putInt(KEY_MATCHING_SCHEMA, MATCHING_SCHEMA).apply()
             TrackLog.d(TAG, "invalidated ${stale.size} source cache entries after matcher upgrade")
         }
-        // Nothing is playing yet, so a partial addon file has nobody to finish
-        // it — see [dropForeignEntries]. Whole ones stay.
-        dropForeignEntries(keep = emptySet())
+        dropLeftovers(keep = emptySet())
         // A SimpleCache can only be opened once per process, so the ceiling
         // moves by mutating this evictor rather than reopening the cache —
         // see [DynamicLruCacheEvictor].
@@ -277,30 +276,6 @@ object AudioCache {
     }
 
     /**
-     * Throws away only the rendition [uri] names, leaving the track's other
-     * entries where they are.
-     *
-     * [discard]'s scorched-earth pass is right when what is on disk cannot be
-     * trusted and there is no telling which entry is at fault. This is for the
-     * case where there is: an upgrade that was fetched and then not used — an
-     * audition that failed to prove itself, a swap the player put back — has
-     * written a prefix of one file under the `#hifi` key and stopped. Left
-     * there, the *next* upgrade of the same track keys to that same `#hifi`
-     * entry, is served the abandoned prefix, and streams a different file into
-     * the middle of it. Taking the whole family instead would throw away the
-     * bytes of the stream still playing, which is the one thing that is
-     * definitely fine.
-     *
-     * Runs on the caller's thread; call it off the main one.
-     */
-    fun discardRendition(uri: Uri) {
-        val key = keyFactory.buildCacheKey(DataSpec(uri))
-        runCatching { cache.removeResource(key) }
-            .onSuccess { TrackLog.d(TAG, "discarded unused rendition $key", about = mediaIdIn(uri)) }
-            .onFailure { TrackLog.d(TAG, "rendition $key still in use: ${it.message}", about = mediaIdIn(uri)) }
-    }
-
-    /**
      * Throws away one named rendition of [uri] because its bytes cannot be
      * decoded, so the next attempt starts from a clean copy.
      *
@@ -359,20 +334,16 @@ object AudioCache {
 
     private fun phoneKey(spec: androidx.media3.datasource.DataSpec): String =
         // A source-backed track keys on the source and its track id alone.
-        // The full URI would work but carries the title and artist used
-        // for cross-source matching, and the same track queued from a row
+        // The full URI would work but carries the title and artist too,
+        // and the same track queued from a row
         // that spelled either of them differently would then occupy a
         // second copy of itself on disk.
         spec.uri.takeIf { it.authority == "source" }?.let { uri ->
             val source = uri.getQueryParameter("s")
             val track = uri.getQueryParameter("t")
             if (source != null && track != null) {
-                // A stereo row picked by hand gets an entry of its own: the
-                // shared one may hold the Atmos mix the addon used to send
-                // for it — see [SourceResolver.MIX_PARAM].
-                val stereo = uri.getQueryParameter(SourceResolver.MIX_PARAM) == SourceResolver.MIX_STEREO
-                // A network handover's continuation gets one too: its bytes
-                // must not splice into the entry of the rendition the player
+                // A network handover's continuation gets an entry of its own: its
+                // bytes must not splice into the entry of the rendition the player
                 // was streaming — see [SourceResolver.RENDITION_PARAM] and
                 // its twin for the lossless rendition.
                 // The rendition names its codec too: a change of transcode
@@ -383,7 +354,6 @@ object AudioCache {
                     ?.let { "r$it" + com.spacemusic.data.subsonic.TRANSCODE_FORMAT }
                     ?: uri.getQueryParameter(SourceResolver.RENDITION_QUALITY_PARAM)?.let { "q$it" }
                 val suffix = buildList {
-                    if (stereo) add("stereo")
                     rendition?.takeIf { it.isNotBlank() }?.let { add(it) }
                     // Never written under — see [playbackFactory] — but never
                     // mistaken for the whole rendition either.
@@ -398,18 +368,15 @@ object AudioCache {
             ?: spec.uri.toString()
 
     /**
-     * Who filled the entry the player reads [uri] from, as [recordServed]
-     * tagged it — null when nothing is cached for it, or the tag is missing.
-     *
-     * The one record of a track's provenance that outlives the process.
-     * The only record of provenance that outlives the process.
+     * The quality the entry [uri] is read from was served in, as [recordServed]
+     * noted it — null when nothing is cached for it, or nothing was noted.
      */
-    fun originOf(uri: Uri): Origin? {
+    fun servedQualityOf(uri: Uri): AudioQuality? {
         if (!::cache.isInitialized || uri.scheme != "spacemusic") return null
-        val key = keyFactory.buildCacheKey(DataSpec(uri))
-        return runCatching { cache.getContentMetadata(key).get(META_ORIGIN, null as String?) }
-            .getOrNull()
-            ?.let { name -> Origin.values().firstOrNull { it.name == name } }
+        val served = runCatching {
+            cache.getContentMetadata(keyFactory.buildCacheKey(DataSpec(uri))).get(META_SERVED_KBPS, null as String?)
+        }.getOrNull() ?: return null
+        return if (served == AS_STORED) AudioQuality.LOSSLESS else served.toIntOrNull()?.let(SourceResolver::libraryRenditionOf)
     }
 
     /** Whether every byte of the entry [key] is on disk. */
@@ -471,12 +438,8 @@ object AudioCache {
      * Which kind of server a cache entry's bytes came from, as recorded by
      * [recordServed].
      *
-     * [JIOSAAVN] is always kept on disk once a track stops playing — it is
-     * what the player reaches first, before any addon has answered, so it is
-     * the copy worth having instantly next time. Everything else — an addon's
-     * or a module's stream — is [OTHER]: kept when it is a whole audio file
-     * that the track's own entry will read again, dropped by
-     * [dropForeignEntries] otherwise. See [keepsAddonCopy].
+     * One kind so far. An entry recorded under a name that isn't here is what
+     * an earlier build cached off an addon, and goes — see [dropLeftovers].
      *
      * The origin alone is not what the Cached songs folder shows. An entry is
      * listed only once the player has actually played the track from it
@@ -484,7 +447,7 @@ object AudioCache {
      * which is a separate download made for analysis, and not for a track the
      * queue never reached.
      */
-    enum class Origin { JIOSAAVN, LIBRARY, OTHER }
+    enum class Origin { LIBRARY }
 
     /** One track in the Cached songs folder. */
     data class CachedSong(
@@ -607,7 +570,7 @@ object AudioCache {
         if (spec.uri.scheme != "spacemusic" || SourceResolver.offsetOf(spec.uri) != null) return
         val mediaId = mediaIdIn(spec.uri) ?: return
         val key = spec.key ?: keyFactory.buildCacheKey(spec)
-        val origin = originOf(spec.uri, mediaId, servedUrl)
+        val origin = Origin.LIBRARY
         val song = notedSongs[mediaId]
         // Automix's analysis-only head fetch says so on its spec. The spec's
         // key says nothing: [CacheDataSource] writes one into every request it
@@ -642,28 +605,6 @@ object AudioCache {
             )
         }.onFailure {
             TrackLog.d(TAG, "could not tag cache entry $key: ${it.message}", about = mediaId)
-        }
-    }
-
-    /**
-     * Whose file [servedUrl] is.
-     *
-     * The host settles JioSaavn — its own CDN. The source that was chosen is
-     * the fallback, for a JioSaavn URL on a host this doesn't know — read as
-     * a source-backed track's own source. Anything not positively one of the
-     * two is [Origin.OTHER].
-     */
-    private fun originOf(uri: Uri, mediaId: String, servedUrl: String): Origin {
-        val host = runCatching { Uri.parse(servedUrl).host }.getOrNull()?.lowercase(Locale.ROOT).orEmpty()
-        if (host.endsWith("saavncdn.com") || host.endsWith("jiosaavn.com")) return Origin.JIOSAAVN
-        val configId = uri.getQueryParameter("s")
-        val kind = configId?.let { SourceRegistry.config(it)?.kind }
-        return when (kind) {
-            // The listener's own library: its entries are the phone's offline
-            // copy of the server, kept across launches — not foreign debris.
-            SourceKind.SUBSONIC -> Origin.LIBRARY
-            SourceKind.JIOSAAVN -> Origin.JIOSAAVN
-            else -> Origin.OTHER
         }
     }
 
@@ -832,15 +773,6 @@ object AudioCache {
         if (!::cache.isInitialized || mediaId.isBlank()) return null
         return keysOf(mediaId)
             .filterNot { it.endsWith("#watch") }
-            // Never an addon's own file. Those are kept to be *played* — see
-            // [keepsAddonCopy] — and an addon whose manifest says
-            // `allowDownloads: 0` plays but does not download. Copying its file
-            // out of the cache would be a download it was never asked about,
-            // so the network route decides instead, where that rule is applied.
-            .filterNot { key ->
-                runCatching { cache.getContentMetadata(key).get(META_ORIGIN, null as String?) }
-                    .getOrNull() == Origin.OTHER.name
-            }
             .mapNotNull { key ->
                 val length = runCatching { ContentMetadata.getContentLength(cache.getContentMetadata(key)) }
                     .getOrDefault(C.LENGTH_UNSET.toLong())
@@ -905,37 +837,28 @@ object AudioCache {
     }
 
     /**
-     * Drops every entry an addon or module filled ([Origin.OTHER]) that cannot
-     * be kept — see [keepsAddonCopy] — and every copy Automix downloaded for
+     * Drops what nothing will read again: every entry an earlier build filled
+     * from an addon or JioSaavn, and every copy Automix downloaded for
      * analysis alone that playback never read, except the ones belonging to
      * [keep]: the tracks around the playhead, whose bytes are still being
-     * read, seeked through and analysed.
+     * read and analysed.
      *
-     * A complete addon copy stays, and plays straight off disk next time —
-     * after a restart, or with no connection at all. What goes is what cannot
-     * be finished safely: a partial addon file has nobody left to finish it
-     * once its signed URL is gone, and the next
-     * resolve may land on a different file and stream it into the middle.
      * Analysis results are kept in their own store, so the analysis-only
      * audio has done its job by then.
-     *
-     * @param keepAnalysis leaves the analysis-only copies alone, for a caller
-     *   that is only after the addon entries — a lowered quality ceiling, which
-     *   says nothing about Automix's YouTube Opus heads for the tracks ahead.
      */
-    fun dropForeignEntries(keep: Set<String>, keepAnalysis: Boolean = false) {
+    fun dropLeftovers(keep: Set<String>) {
         if (!::cache.isInitialized) return
         scope.launch {
             var dropped = 0
             cache.keys.toList().forEach { key ->
                 val meta = runCatching { cache.getContentMetadata(key) }.getOrNull() ?: return@forEach
-                val foreign = meta.get(META_ORIGIN, null as String?) == Origin.OTHER.name &&
-                    !keepsAddonCopy(key)
-                val analysisOnly = !keepAnalysis &&
-                    meta.get(META_ANALYSIS, null as String?) != null &&
+                val retired = meta.get(META_ORIGIN, null as String?).let { name ->
+                    name != null && Origin.entries.none { it.name == name }
+                }
+                val analysisOnly = meta.get(META_ANALYSIS, null as String?) != null &&
                     meta.get(META_PLAYBACK, null as String?) == null &&
                     meta.get(META_PLAYED, null as String?) == null
-                if (!foreign && !analysisOnly) return@forEach
+                if (!retired && !analysisOnly) return@forEach
                 val mediaId = meta.get(META_MEDIA_ID, null as String?)
                 if (mediaId != null && mediaId in keep) return@forEach
                 runCatching { cache.removeResource(key) }
@@ -948,27 +871,9 @@ object AudioCache {
                     }
                     .onFailure { TrackLog.d(TAG, "unkept cache entry $key still in use: ${it.message}") }
             }
-            if (dropped > 0) TrackLog.d(TAG, "dropped $dropped addon / analysis-only cache entries")
+            if (dropped > 0) TrackLog.d(TAG, "dropped $dropped leftover cache entries")
         }
     }
-
-    /**
-     * Whether the addon or module file under [key] is worth keeping once the
-     * queue has moved past it. Three things, each ruling out a copy that would
-     * do harm if it were read again:
-     *
-     *  - **Complete.** A whole entry is never written to again, so it can't
-     *    become the mixed-file seam a partial one is.
-     *  - **Not an upgrade's rendition.** A `#hifi` entry is reached only
-     *    through the marked item that swapped it in, which no restored or
-     *    newly queued item carries — kept, it would sit on disk unread.
-     *  - **Audio, by its first bytes.** Tidal answers with a DASH manifest, and
-     *    the XML lands under the track's own key; kept, the next play would
-     *    read a manifest of expired segment URLs off disk as if it were the
-     *    song. WebM, MP4 and FLAC pass, as [cachedContainerOf] reads them.
-     */
-    private fun keepsAddonCopy(key: String): Boolean =
-        !key.contains("#hifi") && isComplete(key) && containerOf(key) != null
 
     /** The part of a cache key that names the track, before any `#rendition`; see [keyFactory]. */
     private fun cacheKeyBaseOf(mediaId: String): String =
@@ -976,9 +881,7 @@ object AudioCache {
 
     private val Origin.label: String
         get() = when (this) {
-            Origin.JIOSAAVN -> SourceKind.JIOSAAVN.label
             Origin.LIBRARY -> SourceKind.SUBSONIC.label
-            Origin.OTHER -> "Addon"
         }
 
     private fun formatBytes(bytes: Long): String {

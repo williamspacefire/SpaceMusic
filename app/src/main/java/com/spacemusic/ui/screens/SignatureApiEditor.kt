@@ -11,12 +11,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacemusic.R
 import com.spacemusic.data.canvas.ArtistSignatureRepository
 import com.spacemusic.data.settings.AppSettings
-import com.spacemusic.ui.components.AddonEditorAlert
+import com.spacemusic.ui.components.AddressEditorAlert
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 
 /**
- * The artist-signature API's address, on the card an addon is added with.
+ * The artist-signature API's address, on the card the party server's is set with.
  *
  * **Mounted from [MainActivity][com.spacemusic.MainActivity], not from the
  * settings sheet, and it has to stay that way** — see [PartyServerEditor] for why
@@ -61,7 +61,7 @@ fun SignatureApiEditor(hazeState: HazeState, onDismiss: () -> Unit) {
         onDismiss()
     }
 
-    AddonEditorAlert(
+    AddressEditorAlert(
         hazeState = hazeState,
         title = stringResource(R.string.artist_signatures_url),
         description = stringResource(R.string.artist_signatures_subtitle),

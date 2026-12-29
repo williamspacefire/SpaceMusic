@@ -94,13 +94,13 @@ class NerdStatsRegressionTest {
     @Test
     fun readAheadDeclaration_survivesTheTrackBecomingCurrent() {
         // The resolver opens the next item before it becomes current.
-        NerdStats.onSourceStream("next", StreamFormat(codec = "eac3-joc", kbps = 768), "Addon")
+        NerdStats.onSourceStream("next", StreamFormat(codec = "eac3-joc", kbps = 768), "Navidrome")
         NerdStats.onStreamPicked("next", 160)
 
         NerdStats.onTrackTransition("next")
 
         assertTrue(NerdStats.declaredFormat("next")?.isDolbyAtmos == true)
-        assertEquals("Addon", NerdStats.sourceFor("next"))
+        assertEquals("Navidrome", NerdStats.sourceFor("next"))
         assertEquals(160, NerdStats.pickedBitrateKbps("next"))
     }
 
@@ -126,7 +126,7 @@ class NerdStatsRegressionTest {
 
     @Test
     fun statedBitrate_isAuthoritativeAndNotMeasured() {
-        NerdStats.onSourceStream("track", StreamFormat(codec = "mp3", kbps = 256), "Addon")
+        NerdStats.onSourceStream("track", StreamFormat(codec = "mp3", kbps = 256), "Navidrome")
 
         var measured = false
         val result = NerdStats.sourceBitrate("track") { measured = true; 999 }
@@ -139,7 +139,7 @@ class NerdStatsRegressionTest {
     fun tierGuessedBitrate_givesWayToTheMeasuredOne() {
         // HIGH asked for, nothing stated, server walked down to a 128 copy.
         NerdStats.onStreamPicked("track", 160, "YouTube")
-        NerdStats.onSourceStream("track", StreamFormat(codec = "mp3", kbps = 320, kbpsInferred = true), "Addon")
+        NerdStats.onSourceStream("track", StreamFormat(codec = "mp3", kbps = 320, kbpsInferred = true), "Navidrome")
 
         assertEquals(129 to TelemetryProvenance.MEASURED, NerdStats.sourceBitrate("track") { 129 })
     }
@@ -147,7 +147,7 @@ class NerdStatsRegressionTest {
     @Test
     fun tierGuessedBitrate_isOnlyDerivedUntilMeasured() {
         NerdStats.onStreamPicked("track", 160, "YouTube")
-        NerdStats.onSourceStream("track", StreamFormat(codec = "mp3", kbps = 320, kbpsInferred = true), "Addon")
+        NerdStats.onSourceStream("track", StreamFormat(codec = "mp3", kbps = 320, kbpsInferred = true), "Navidrome")
 
         assertEquals(320 to TelemetryProvenance.DERIVED, NerdStats.sourceBitrate("track") { null })
     }

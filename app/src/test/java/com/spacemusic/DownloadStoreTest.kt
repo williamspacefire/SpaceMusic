@@ -3,7 +3,6 @@ package com.spacemusic
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.AudioQuality
-import com.spacemusic.data.settings.DownloadQuality
 import com.spacemusic.data.sources.SourceResolver
 import com.spacemusic.data.sources.StreamRequest
 import com.spacemusic.download.DownloadStore
@@ -140,45 +139,12 @@ class DownloadStoreTest {
 
     // ---- What quality is kept ----------------------------------------------
 
-    /**
-     * Only the top rung is worth a source's own file. The rungs below it are AAC
-     * rungs, and YouTube's AAC ladder is the more reliable fetch for those — so
-     * asking a module for a transcode it would have to make is worse on both
-     * counts.
-     */
+    /** A file is asked for exactly as a stream is: at the rate chosen, or as the server keeps it. */
     @Test
-    fun `only lossless asks a source for the file it holds`() {
-        assertEquals(
-            StreamRequest.Lossless,
-            SourceResolver.requestForDownload(DownloadQuality.LOSSLESS),
-        )
-        assertEquals(StreamRequest.Best, SourceResolver.requestForDownload(DownloadQuality.HIGH))
-        assertEquals(
-            StreamRequest.Capped(128),
-            SourceResolver.requestForDownload(DownloadQuality.STANDARD),
-        )
-    }
-
-    /**
-     * High means "the best rung there is", and the sentinel that says so must
-     * not survive into a request as a literal 2-billion-kbps cap — the
-     * difference between a ceiling nothing exceeds and no ceiling at all is
-     * invisible until something starts formatting the number.
-     */
-    @Test
-    fun `high is uncapped rather than capped very high`() {
-        assertEquals(Int.MAX_VALUE, DownloadQuality.HIGH.maxKbps)
-        assertTrue(SourceResolver.requestForDownload(DownloadQuality.HIGH) !is StreamRequest.Capped)
-    }
-
-    /** Every rung has to say what it costs, or the picker shows a blank line. */
-    @Test
-    fun `every download rung is describable`() {
-        DownloadQuality.entries.forEach { quality ->
-            assertTrue(quality.label.isNotBlank())
-            assertTrue(quality.detail.isNotBlank())
-            assertTrue(quality.perTrack.isNotBlank())
-        }
+    fun `a download is asked for at the quality chosen for files`() {
+        assertEquals(StreamRequest.Lossless, SourceResolver.requestForLibrary(AudioQuality.LOSSLESS))
+        assertEquals(StreamRequest.Capped(320), SourceResolver.requestForLibrary(AudioQuality.HIGH))
+        assertEquals(StreamRequest.Capped(128), SourceResolver.requestForLibrary(AudioQuality.KBPS_128))
     }
 
     // ---- When a download may start -----------------------------------------
@@ -218,9 +184,7 @@ class DownloadStoreTest {
     /**
      * The two settings are independent on purpose, and this is the pairing that
      * proves it: a capped mobile-data *stream* must not quietly downgrade a
-     * *file*. It used to — the ceiling was what decided whether a download could
-     * be lossless, so someone with their own FLAC server streamed the FLAC and
-     * downloaded a transcode of the same recording.
+     * *file*.
      */
     @Test
     fun `a capped streaming ceiling no longer decides what a download keeps`() {
@@ -230,10 +194,7 @@ class DownloadStoreTest {
             AppSettings.audioQualityCellular.value = AudioQuality.LOW
             AppSettings.meteredConnection.value = true
             assertEquals(AudioQuality.LOW, AppSettings.effectiveAudioQuality)
-            assertEquals(
-                StreamRequest.Lossless,
-                SourceResolver.requestForDownload(DownloadQuality.LOSSLESS),
-            )
+            assertEquals(AudioQuality.LOSSLESS, AppSettings.downloadQuality.value)
         } finally {
             AppSettings.audioQualityCellular.value = cellular
             AppSettings.meteredConnection.value = metered
@@ -251,8 +212,7 @@ class DownloadStoreTest {
         (sniffed(head, stated = stated) as? Downloader.Probe.File)?.container
 
     /**
-     * Named for the bytes, not the label. An addon's `aac` and `mp3` used to
-     * have nowhere to land and went to YouTube; JioSaavn's `mp4` always did.
+     * Named for the bytes, not the label.
      */
     @Test
     fun `a source file is filed by what its opening bytes are`() {
@@ -270,8 +230,7 @@ class DownloadStoreTest {
     }
 
     /**
-     * The reference addon serves HLS from an extensionless `/dash/{id}` and
-     * calls it FLAC. Fetched as a file, that was a tiny `.flac` reported as a
+     * A server can put HLS at an extensionless address and call it FLAC. Fetched as a file, that was a tiny `.flac` reported as a
      * success; it has to be recognised as the index it is.
      */
     @Test

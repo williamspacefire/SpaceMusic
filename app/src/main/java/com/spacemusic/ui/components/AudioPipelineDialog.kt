@@ -152,7 +152,7 @@ internal fun bitExactVerdict(
     eqActive -> "No — equalizer"
     spatialActive -> "No — spatial audio"
     // aptX Lossless is the one bit-exact A2DP codec; calling it a
-    // lossy re-encode here would be wrong. LDAC/LHDC pass the addon gate but are lossy.
+    // lossy re-encode here would be wrong. LDAC/LHDC come close but are lossy.
     bluetooth && bluetoothCodec?.let(LosslessOutput::isBitExactBluetoothCodec) != true ->
         "No — lossy Bluetooth${bluetoothCodec?.let { " ($it)" }.orEmpty()} re-encode"
     outputExact -> "Yes${outputExactDetail?.let { " ($it)" }.orEmpty()}"

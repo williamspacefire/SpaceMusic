@@ -62,7 +62,7 @@ class LosslessOutputTest {
     }
 
     @Test
-    fun `high-bitrate codecs open the addon gate, but only aptX Lossless is bit-exact`() {
+    fun `high-bitrate codecs count as capable, but only aptX Lossless is bit-exact`() {
         for (codec in listOf("LDAC", "LHDC V5", "SSC UHQ", "aptX Lossless")) {
             assertTrue(codec, LosslessOutput.isLosslessBluetoothCodec(codec, 96_000))
         }

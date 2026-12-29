@@ -10,11 +10,6 @@ import com.spacemusic.ui.components.contextClick
 import androidx.compose.ui.unit.Dp
 import com.spacemusic.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.NorthWest
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -139,30 +133,6 @@ fun SearchScreen(
      * the one search box the window needs, so the page there is results only.
      */
     showField: Boolean = true,
-    /** Whether the page is showing the enabled addons' combined results; see [addonResults]. */
-    searchingAddons: Boolean = false,
-    /** The Addons source's tracks for the submitted query; null until one is submitted. */
-    addonResults: UiState<List<Song>>? = null,
-    /**
-     * Addon rows the connection's quality setting won't play. Shown dimmed,
-     * kept out of the queue a tap builds, and answered by [onBlockedSongClick]
-     * instead of being played.
-     */
-    isBlocked: (Song) -> Boolean = { false },
-    onBlockedSongClick: (Song) -> Unit = {},
-    /** Words searched in the Addons tab before, newest first; shown while the field is empty. */
-    addonHistory: List<String> = emptyList(),
-    onAddonHistoryClick: (String) -> Unit = {},
-    onAddonHistoryRemove: (String) -> Unit = {},
-    onAddonHistoryClear: () -> Unit = {},
-    /** Addon rows are a running order to play through, not a station seed. */
-    onAddonSongClick: (List<Song>, Int) -> Unit = onSongClick,
-    /**
-     * The Library / Addons switcher, full width at the head of the page. Up
-     * only while the field is empty: once something is typed the page is
-     * about the results, and the switcher would just push them down.
-     */
-    sourceSwitcher: (@Composable () -> Unit)? = null,
 ) {
     val focusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -186,7 +156,7 @@ fun SearchScreen(
     // MainViewModel.suggestions. Nothing below it is worth showing while it is
     // up: the results are for whatever was searched before this edit began,
     // and so are the filter tabs above them.
-    val suggesting = suggestions.isNotEmpty() && !searchingAddons
+    val suggesting = suggestions.isNotEmpty()
     // Live media results arrive from the parallel typeahead pipeline; show
     // them only while the user is still typing (suggestions visible), so they
     // appear as a dropdown beneath the text completions rather than floating
@@ -206,31 +176,16 @@ fun SearchScreen(
                     onQueryChange = onQueryChange,
                     onSubmit = onSubmit,
                     focusRequester = focusRequester,
-                    placeholder = if (searchingAddons) {
-                        stringResource(Res.string.search_addons_hint)
-                    } else {
-                        stringResource(Res.string.search_hint)
-                    },
+                    placeholder = stringResource(Res.string.search_hint),
                     modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 4.dp),
                 )
-            }
-            if (sourceSwitcher != null) {
-                AnimatedVisibility(
-                    visible = query.isEmpty(),
-                    enter = fadeIn() + expandVertically(),
-                    exit = fadeOut() + shrinkVertically(),
-                ) {
-                    Box(Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 4.dp)) {
-                        sourceSwitcher()
-                    }
-                }
             }
             // The filters only mean something once there is a result set to narrow;
             // they stay up for an empty or failed search too, or picking a filter
             // that finds nothing would take away the control needed to leave it.
-            // The same selector as the sources above it and a folder's tabs, so
+            // The same selector as a folder's tabs, so
             // the app has one look for "pick one of these".
-            if (results != null && !suggesting && !searchingAddons) {
+            if (results != null && !suggesting) {
                 PillSegmentedControl(
                     options = filters.map { it.label },
                     selectedIndex = filters.indexOf(filter).coerceAtLeast(0),
@@ -246,21 +201,6 @@ fun SearchScreen(
             contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
         ) {
             when {
-                searchingAddons -> addonSearchResults(
-                    query = query.trim(),
-                    results = addonResults,
-                    addonHistory = addonHistory,
-                    onAddonHistoryClick = onAddonHistoryClick,
-                    onAddonHistoryRemove = onAddonHistoryRemove,
-                    onAddonHistoryClear = onAddonHistoryClear,
-                    currentSong = currentSong,
-                    isPlaying = isPlaying,
-                    onSongClick = onAddonSongClick,
-                    onSongLongPress = onSongLongPress,
-                    onSongSwipe = onSongSwipe,
-                    isBlocked = isBlocked,
-                    onBlockedSongClick = onBlockedSongClick,
-                )
                 suggesting -> {
                     searchSuggestions(
                         suggestions = suggestions,
@@ -399,77 +339,6 @@ private fun searchSections(rows: List<SearchResult>, filter: SearchFilter): List
         SearchSection("Playlists", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.PLAYLIST }),
         SearchSection("More", rows.filterIsInstance<SearchResult.Browse>().filter { it.item.type == BrowseType.OTHER }),
     ).filter { it.rows.isNotEmpty() }
-}
-
-/**
- * The Addons source's page: every enabled addon's tracks that match, as
- * plain song rows. An artist or album hit needs no row of its own — every
- * track under that name matches too, so they are already here.
- */
-private fun LazyListScope.addonSearchResults(
-    query: String,
-    results: UiState<List<Song>>?,
-    addonHistory: List<String>,
-    onAddonHistoryClick: (String) -> Unit,
-    onAddonHistoryRemove: (String) -> Unit,
-    onAddonHistoryClear: () -> Unit,
-    currentSong: Song?,
-    isPlaying: Boolean,
-    onSongClick: (List<Song>, Int) -> Unit,
-    onSongLongPress: (Song) -> Unit,
-    onSongSwipe: (Song) -> Unit,
-    isBlocked: (Song) -> Boolean,
-    onBlockedSongClick: (Song) -> Unit,
-) {
-    when (results) {
-        null -> if (query.isEmpty() && addonHistory.isNotEmpty()) {
-            recentAddonSearches(addonHistory, onAddonHistoryClick, onAddonHistoryRemove, onAddonHistoryClear)
-        } else item(key = "addons:empty") {
-            MessageState(stringResource(Res.string.search_addons_empty))
-        }
-        UiState.Loading -> songListSkeleton(keyPrefix = "skeleton:search:addons")
-        is UiState.Error -> item(key = "addons:error") { MessageState(results.message) }
-        is UiState.Success -> if (results.data.isEmpty()) {
-            item(key = "addons:no-match") {
-                MessageState(stringResource(Res.string.search_addons_no_results, query))
-            }
-        } else {
-            val tracks = results.data
-            val isCurrentRow = playingRowMatcher(tracks, currentSong)
-            itemsIndexed(tracks, key = { index, song -> "addon_${song.videoId}_$index" }) { index, song ->
-                val blocked = isBlocked(song)
-                SongRow(
-                    song = song,
-                    // Dimmed rather than hidden, so the listener can see the
-                    // addon has the song and tap to learn why it won't play.
-                    modifier = if (blocked) Modifier.alpha(BLOCKED_ROW_ALPHA) else Modifier,
-                    onClick = {
-                        if (blocked) {
-                            onBlockedSongClick(song)
-                        } else {
-                            // The queue skips blocked rows, or playing through
-                            // it would stop at the first one with an error.
-                            val playable = tracks.filterNot(isBlocked)
-                            onSongClick(playable, playable.indexOfFirst { it === song })
-                        }
-                    },
-                    onLongPress = { onSongLongPress(song) },
-                    onSwipeToQueue = { if (blocked) onBlockedSongClick(song) else onSongSwipe(song) },
-                    isCurrent = isCurrentRow(song),
-                    isPlaying = isPlaying && isCurrentRow(song),
-                    searchPlayingStyle = true,
-                    showSourceQuality = true,
-                )
-                if (index < tracks.lastIndex) {
-                    HorizontalDivider(
-                        modifier = Modifier.padding(start = ROW_DIVIDER_INSET),
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline,
-                    )
-                }
-            }
-        }
-    }
 }
 
 /** The All response carries its highest-confidence music hit as a promoted card. */
@@ -826,78 +695,6 @@ private fun LazyListScope.recentSearches(
     }
 }
 
-/** The Addons tab's recents: just the words that were searched, no song behind them. */
-private fun LazyListScope.recentAddonSearches(
-    history: List<String>,
-    onClick: (String) -> Unit,
-    onRemove: (String) -> Unit,
-    onClear: () -> Unit,
-) {
-    item(key = "addon-recent:header") {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = PAGE_GUTTER, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(Res.string.recent_searches),
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                text = stringResource(Res.string.clear),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(percent = 50))
-                    .clickable(onClick = onClear)
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-            )
-        }
-    }
-    items(history, key = { "addon-recent:$it" }) { term ->
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onClick(term) }
-                .padding(start = PAGE_GUTTER, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Rounded.History,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(16.dp))
-            Text(
-                text = term,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(CircleShape)
-                    .clickable { onRemove(term) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = stringResource(Res.string.recent_search_remove, term),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-}
-
 /**
  * Spotify-style entity row: square thumbnail, bold title, subtitle with type,
  * and a removal button. Tapping navigates to the entity or plays it directly;
@@ -1034,6 +831,3 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
         }
     }
 }
-
-/** How far an addon row the quality setting won't play is dimmed; Material's disabled level. */
-private const val BLOCKED_ROW_ALPHA = 0.38f

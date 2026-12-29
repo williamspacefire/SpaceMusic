@@ -260,8 +260,8 @@ fun Song.isSameTrackAs(other: Song?): Boolean {
  * Which rows of one list get the now-playing highlight: the row that was
  * played, not every row that shares its name.
  *
- * [isSameTrackAs] alone lit up both a song and its music video in a search,
- * and both an addon's stereo and Atmos rows, whichever was tapped. So
+ * [isSameTrackAs] alone lit up every copy of a song in a search, whichever
+ * was tapped. So
  * identity is tried first, list-wide: when any row *is* the playing track —
  * same id, and the same playlist slot when the player knows it — only that
  * row lights. Only when none is does the name rule apply, for the
@@ -597,13 +597,6 @@ data class HomeShelf(
     /** The picture beside the heading: the artist's, or the track's cover. */
     val imageUrl: String? = null,
 )
-
-/** These shelves without their music videos, and without any shelf that leaves empty. */
-fun List<HomeShelf>.withoutVideos(): List<HomeShelf> = mapNotNull { shelf ->
-    if (shelf.layout == ShelfLayout.VIDEO) return@mapNotNull null
-    val items = shelf.items.filterNot { it.isVideo }
-    if (items.isEmpty()) null else shelf.copy(items = items)
-}
 
 /**
  * The layout a shelf of [items] gets, as the web player decides it: rows when

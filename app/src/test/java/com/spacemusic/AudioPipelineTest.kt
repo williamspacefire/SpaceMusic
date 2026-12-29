@@ -167,11 +167,11 @@ class AudioPipelineTest {
         NerdStats.recordSource("track-123", "YouTube")
         assertEquals("YouTube", NerdStats.sourceFor("track-123"))
 
-        NerdStats.onSourceStream("track-456", StreamFormat(codec = "flac"), source = "Unified Addon")
-        assertEquals("Unified Addon", NerdStats.sourceFor("track-456"))
+        NerdStats.onSourceStream("track-456", StreamFormat(codec = "flac"), source = "Office Navidrome")
+        assertEquals("Office Navidrome", NerdStats.sourceFor("track-456"))
 
-        NerdStats.onStreamPicked("track-789", 320, source = "JioSaavn")
-        assertEquals("JioSaavn", NerdStats.sourceFor("track-789"))
+        NerdStats.onStreamPicked("track-789", 320, source = "Home Navidrome")
+        assertEquals("Home Navidrome", NerdStats.sourceFor("track-789"))
     }
 
     @Test
@@ -193,13 +193,13 @@ class AudioPipelineTest {
     @Test
     fun `forgetLastSession clears all recorded sources and snapshots`() {
         NerdStats.recordSource("track-1", "YouTube")
-        NerdStats.recordSource("track-2", "JioSaavn")
+        NerdStats.recordSource("track-2", "Home Navidrome")
         NerdStats.current.value = NerdStats.Snapshot(
             mimeType = "audio/flac",
             bitrateKbps = 1411,
             sampleRateHz = 44100,
             channels = 2,
-            sourceName = "JioSaavn",
+            sourceName = "Home Navidrome",
         )
 
         NerdStats.forgetLastSession()
@@ -213,47 +213,47 @@ class AudioPipelineTest {
 
     @Test
     fun `stale provider must never leak across tracks sharing same inner identifier`() {
-        // Track 1 played from JioSaavn with inner track id "101"
-        NerdStats.recordSource("101", "JioSaavn")
-        assertEquals("JioSaavn", NerdStats.exactSourceFor("101"))
+        // Track 1 played from Home Navidrome with inner track id "101"
+        NerdStats.recordSource("101", "Home Navidrome")
+        assertEquals("Home Navidrome", NerdStats.exactSourceFor("101"))
 
-        // Track 2 is an Addon track with the exact same inner id "101" under an addon prefix
-        val addonMediaId = "src:addon-uuid-xyz::101"
-        // Before Addon resolves or records itself, exactSourceFor must NOT leak JioSaavn
-        assertNull(NerdStats.exactSourceFor(addonMediaId))
+        // Track 2 is the office server's with the exact same inner id "101" under its own prefix
+        val officeMediaId = "src:office-uuid-xyz::101"
+        // Before Office resolves or records itself, exactSourceFor must NOT leak Home Navidrome
+        assertNull(NerdStats.exactSourceFor(officeMediaId))
 
-        // Once Addon stream is recorded for the exact mediaId, it strictly returns the Addon
-        NerdStats.recordSource(addonMediaId, "Unified Addon")
-        assertEquals("Unified Addon", NerdStats.exactSourceFor(addonMediaId))
-        // And track 1 remains JioSaavn without being mutated
-        assertEquals("JioSaavn", NerdStats.exactSourceFor("101"))
+        // Once Office stream is recorded for the exact mediaId, it strictly returns the office server
+        NerdStats.recordSource(officeMediaId, "Office Navidrome")
+        assertEquals("Office Navidrome", NerdStats.exactSourceFor(officeMediaId))
+        // And track 1 remains Home Navidrome without being mutated
+        assertEquals("Home Navidrome", NerdStats.exactSourceFor("101"))
     }
 
     @Test
     fun `playback source transitions maintain correct sequence without stale bleed`() {
-        val jiosaavnId = "src:jiosaavn-uuid::track-jio"
-        val addonId = "src:addon-uuid::track-addon"
+        val homeId = "src:home-uuid::track-home"
+        val officeId = "src:office-uuid::track-office"
         val localId = "local-storage-track-uri"
 
-        // 1. JioSaavn playback
-        NerdStats.recordSource(jiosaavnId, "JioSaavn")
-        assertEquals("JioSaavn", NerdStats.exactSourceFor(jiosaavnId))
+        // 1. Home Navidrome playback
+        NerdStats.recordSource(homeId, "Home Navidrome")
+        assertEquals("Home Navidrome", NerdStats.exactSourceFor(homeId))
 
-        // 2. Transition JioSaavn -> Addon
-        NerdStats.recordSource(addonId, "Tidal Addon")
-        assertEquals("Tidal Addon", NerdStats.exactSourceFor(addonId))
+        // 2. Transition Home Navidrome -> Office
+        NerdStats.recordSource(officeId, "Office Navidrome")
+        assertEquals("Office Navidrome", NerdStats.exactSourceFor(officeId))
 
-        // 3. Transition Addon -> Local Storage (Local Storage does not rely on streaming source)
+        // 3. Transition Office -> Local Storage (Local Storage does not rely on streaming source)
         assertNull(NerdStats.exactSourceFor(localId))
 
-        // 4. Transition Local -> JioSaavn
-        assertEquals("JioSaavn", NerdStats.exactSourceFor(jiosaavnId))
+        // 4. Transition Local -> Home Navidrome
+        assertEquals("Home Navidrome", NerdStats.exactSourceFor(homeId))
 
-        // 5. Transition Local -> Addon
-        assertEquals("Tidal Addon", NerdStats.exactSourceFor(addonId))
+        // 5. Transition Local -> Office
+        assertEquals("Office Navidrome", NerdStats.exactSourceFor(officeId))
 
-        // 6. Transition Addon -> JioSaavn
-        assertEquals("JioSaavn", NerdStats.exactSourceFor(jiosaavnId))
+        // 6. Transition Office -> Home Navidrome
+        assertEquals("Home Navidrome", NerdStats.exactSourceFor(homeId))
     }
 
     @Test

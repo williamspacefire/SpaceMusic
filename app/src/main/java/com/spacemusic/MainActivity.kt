@@ -151,7 +151,6 @@ import com.spacemusic.data.model.SearchResult
 import com.spacemusic.data.model.ShelfItem
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.UiState
-import com.spacemusic.data.model.withoutVideos
 import com.spacemusic.data.model.UserPlaylist
 import com.spacemusic.data.model.EntityType
 import com.spacemusic.data.model.SearchHistoryEntity
@@ -165,7 +164,6 @@ import com.spacemusic.data.stats.ListeningRecorder
 import com.spacemusic.data.stats.ListenLog
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.BitPerfectMode
-import com.spacemusic.ui.AddonBlockedAlert
 import com.spacemusic.data.settings.LibrarySort
 import com.spacemusic.data.settings.ThemeMode
 import com.spacemusic.ui.components.DacVolumeHud
@@ -198,7 +196,6 @@ import com.spacemusic.ui.screens.ListenTogetherScreen
 import com.spacemusic.ui.screens.PartyServerEditor
 import com.spacemusic.ui.screens.SignatureApiEditor
 import com.spacemusic.ui.screens.SettingsScreen
-import com.spacemusic.ui.screens.SourceEditorAlert
 import com.spacemusic.ui.screens.SubsonicEditorAlert
 import com.spacemusic.ui.screens.SourcesScreen
 import com.spacemusic.data.sources.TrackMatcher
@@ -241,7 +238,6 @@ import com.spacemusic.download.DownloadTarget
 import com.spacemusic.ui.components.BrowseActionsMenu
 import com.spacemusic.ui.components.BrowseTarget
 import com.spacemusic.ui.components.ConfirmationAlert
-import com.spacemusic.ui.components.InfoAlert
 import com.spacemusic.ui.components.DownloadManagerPage
 import com.spacemusic.ui.components.PlaylistPickerSheet
 import com.spacemusic.ui.components.QueuePlaylistPicker
@@ -257,7 +253,6 @@ import com.spacemusic.playback.rememberMediaController
 import com.spacemusic.playback.rememberPlayerState
 import com.spacemusic.playback.setQueueDragActive
 import com.spacemusic.ui.MainViewModel
-import com.spacemusic.ui.SearchSource
 import com.spacemusic.ui.components.BottomFadeScrim
 import com.spacemusic.ui.components.TopFadeBlur
 import com.spacemusic.ui.components.FloatingBarsTapGuard
@@ -286,16 +281,13 @@ import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.download.Downloads
 import com.spacemusic.ui.AppUi
 import com.spacemusic.ui.components.LibraryAvailability
-import com.spacemusic.ui.components.ChoiceAlert
 import com.spacemusic.ui.components.ListenBrainzTokenAlert
 import com.spacemusic.ui.components.MiniPlayer
 import com.spacemusic.ui.components.QueueActionNotice
 import com.spacemusic.ui.components.QueueActionNoticeHost
-import com.spacemusic.ui.screens.SegmentedControl
 import com.spacemusic.ui.components.SearchField
 import com.spacemusic.sharedui.resources.Res as SharedRes
 import com.spacemusic.sharedui.resources.search_hint
-import com.spacemusic.sharedui.resources.search_addons_hint
 import com.spacemusic.sharedui.resources.search_library_hint
 import com.spacemusic.ui.components.TopBarDownloadButton
 import com.spacemusic.ui.components.optimizedHazeEffect
@@ -683,18 +675,10 @@ private fun SpaceMusicApp(
     var addingSubsonic by remember { mutableStateOf(false) }
     /** The AudioMuse-AI editor, raised from the sources screen. */
     var showAudiomuseEditor by remember { mutableStateOf(false) }
-    var choosingSourceQuality by remember { mutableStateOf<SourceConfig?>(null) }
-    var confirmJioSaavn by remember { mutableStateOf(false) }
     var confirmBitPerfect by remember { mutableStateOf<BitPerfectMode?>(null) }
     var confirmFixedVolume by remember { mutableStateOf(false) }
     // Google Drive backup's questions, asked in the frosted alert like the rest.
     val driveAlerts = remember { DriveBackupAlerts() }
-    /** An addon search row tapped while the quality setting skips its addon; see [AddonBlockedAlert]. */
-    var blockedAddonSong by remember { mutableStateOf<com.spacemusic.data.model.Song?>(null) }
-    /** An addon a download just went ahead without, and why; see [SourceRegistry.addonsLeftOutOfDownloads]. */
-    var addonLeftOutOfDownload by remember {
-        mutableStateOf<Pair<String, SourceRegistry.DownloadExclusion>?>(null)
-    }
     var editingPartyServer by remember { mutableStateOf(false) }
     var editingSignatureApi by remember { mutableStateOf(false) }
     var librarySortMenuOpen by remember { mutableStateOf(false) }
@@ -864,17 +848,13 @@ private fun SpaceMusicApp(
 
     val homeState by viewModel.home.collectAsStateWithLifecycle()
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
-    val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
     // Only what Home draws: Top Picks reads the unfiltered feed from the view model.
-    val visibleHomeState = remember(homeState, hideHomeVideos, hideRecents) {
+    val visibleHomeState = remember(homeState, hideRecents) {
         val loaded = homeState as? UiState.Success
-        if (loaded != null && (hideHomeVideos || hideRecents)) {
-            var shelves = loaded.data
-            if (hideRecents) shelves = shelves.filterNot { it.title == SubsonicRepository.RECENTS_TITLE }
-            if (hideHomeVideos) shelves = shelves.withoutVideos()
-            UiState.Success(shelves)
+        if (loaded != null && hideRecents) {
+            UiState.Success(loaded.data.filterNot { it.title == SubsonicRepository.RECENTS_TITLE })
         } else {
             homeState
         }
@@ -910,16 +890,6 @@ private fun SpaceMusicApp(
     val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
-    val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
-    val addonResults by viewModel.addonResults.collectAsStateWithLifecycle()
-    // Collected rather than read once, so addon rows in search re-dim the
-    // moment the quality setting, the connection or the watch's cap moves.
-    val addonCeiling = AppSettings.ceilingFor(
-        wifi = AppSettings.audioQualityWifi.collectAsStateWithLifecycle().value,
-        cellular = AppSettings.audioQualityCellular.collectAsStateWithLifecycle().value,
-        metered = AppSettings.meteredConnection.collectAsStateWithLifecycle().value,
-        override = AppSettings.streamCeilingOverride.collectAsStateWithLifecycle().value,
-    )
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
     var activeJamInviteServer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1989,7 +1959,6 @@ private fun SpaceMusicApp(
     } else {
         Manifest.permission.READ_EXTERNAL_STORAGE
     }
-    val onSearchSourceChange: (SearchSource) -> Unit = viewModel::setSearchSource
     // Shared by the Library tab itself and by a shelf's "Show all" page, so a
     // card opens the same way from either.
     val onLibraryItemClick: (ShelfItem) -> Unit = { item ->
@@ -2085,15 +2054,6 @@ private fun SpaceMusicApp(
             } else {
                 songs.forEach { Downloads.enqueue(context, it, from?.title) }
                 if (from != null) Downloads.markRequested(from.id, songs.map { it.videoId })
-            }
-            // Said once per addon and reason per session, and only for a batch
-            // that will reach the sources at all — a copy out of the song cache
-            // never asks them. Without it the addon was passed over in silence
-            // and the file simply arrived from JioSaavn or YouTube.
-            if (!songs.all { Downloads.servableFromCache(it.videoId) }) {
-                SourceRegistry.addonsLeftOutOfDownloads()
-                    .firstOrNull { (config, why) -> explainedDownloadExclusions.add("${config.id}:$why") }
-                    ?.let { (config, why) -> addonLeftOutOfDownload = config.displayName to why }
             }
         }
         // Recorded for everything that was asked for, not just what still has to
@@ -2424,8 +2384,7 @@ private fun SpaceMusicApp(
                 !it || songReader is com.spacemusic.data.ai.SongReader.State.Ready || cloudAccount?.ready == true
             },
             // The star is the server's own for a library track and the
-            // device's own for a file; an addon result has no record to
-            // carry one.
+            // device's own for a file.
             canLike = Favorites.canFavorite(song),
             likeStatus = likeStatusOf(song),
             onToggleLike = { Favorites.toggle(song) },
@@ -2701,7 +2660,6 @@ private fun SpaceMusicApp(
         BackHandler(enabled = showLastfmLogin) { showLastfmLogin = false }
         BackHandler(enabled = discordDialog != null) { discordDialog = null }
         BackHandler(enabled = editingSource != null) { editingSource = null }
-        BackHandler(enabled = choosingSourceQuality != null) { choosingSourceQuality = null }
         BackHandler(enabled = editingPartyServer) { editingPartyServer = false }
         BackHandler(enabled = editingSignatureApi) { editingSignatureApi = false }
 
@@ -2940,12 +2898,10 @@ private fun SpaceMusicApp(
                             SourcesScreen(
                                 contentPadding = listPadding,
                                 onEditSource = { editingSource = it },
-                                onChooseSourceQuality = { choosingSourceQuality = it },
                                 onEditWebDav = { showWebDavEditor = true },
                                 onEditSmb = { showSmbEditor = true },
                                 onAddSubsonic = { addingSubsonic = true },
                                 onEditAudiomuse = { showAudiomuseEditor = true },
-                                onConfirmJioSaavn = { confirmJioSaavn = true },
                             )
                         } else if (pageRoute == AppRoute.Downloads) {
                             DownloadManagerPage(
@@ -3508,46 +3464,6 @@ private fun SpaceMusicApp(
                                 // suggestions and filters, and a gap reads as a break.
                                 topPadding = topBarHeight() + 4.dp,
                                 showField = false,
-                                // The settings page's own two-state selector, so the
-                                // app has one look for "pick one of these": the
-                                // listener's server, or the addons beside it.
-                                sourceSwitcher = {
-                                    SegmentedControl(
-                                        options = listOf(
-                                            stringResource(R.string.library),
-                                            stringResource(R.string.search_source_addons),
-                                        ),
-                                        selectedIndex = searchSource.ordinal,
-                                        onSelect = { index -> onSearchSourceChange(SearchSource.entries[index]) },
-                                    )
-                                },
-                                searchingAddons = searchSource == SearchSource.ADDONS,
-                                addonResults = addonResults,
-                                isBlocked = { song ->
-                                    val configId = SourceRegistry.parseTrackKey(song.videoId)?.first
-                                    !SourceRegistry.permitsForPlayback(configId, addonCeiling)
-                                },
-                                onBlockedSongClick = { song -> blockedAddonSong = song },
-                                addonHistory =viewModel.addonSearchHistory.collectAsStateWithLifecycle().value,
-                                onAddonHistoryClick = { term ->
-                                    viewModel.onQueryChange(term)
-                                    viewModel.submitSearch()
-                                },
-                                onAddonHistoryRemove = viewModel::removeAddonSearch,
-                                onAddonHistoryClear = viewModel::clearAddonSearchHistory,
-                                // The same queue opening the Local Music folder and
-                                // tapping the row there would give.
-                                onAddonSongClick = { songs, index ->
-                                    playFrom(
-                                        songs,
-                                        index,
-                                        QueueSource(
-                                            context.getString(R.string.search_source_addons),
-                                            PlaybackSourceType.BROWSE,
-                                            "addons:search",
-                                        ),
-                                    )
-                                },
                             )
                             TAB_RADIO -> MixesScreen(
                                 title = radioLabel,
@@ -3781,11 +3697,7 @@ private fun SpaceMusicApp(
                                 onSubmit = viewModel::submitSearch,
                                 focusRequester = searchFieldFocus,
                                 placeholder = org.jetbrains.compose.resources.stringResource(
-                                    if (searchSource == SearchSource.ADDONS) {
-                                        SharedRes.string.search_addons_hint
-                                    } else {
-                                        SharedRes.string.search_hint
-                                    },
+                                    SharedRes.string.search_hint,
                                 ),
                             )
                         }
@@ -5504,42 +5416,6 @@ private fun SpaceMusicApp(
             )
         }
 
-        choosingSourceQuality?.let { config ->
-            ChoiceAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.audio_quality),
-                message = null,
-                options = config.qualityOptions,
-                selected = config.activeQuality,
-                label = { it?.label.orEmpty() },
-                onSelect = { option ->
-                    // Off the stored config, not the one this list opened with:
-                    // a probe may have refreshed it since.
-                    SourceRegistry.config(config.id)?.let {
-                        SourceRegistry.update(it.copy(pickedQuality = option?.value))
-                    }
-                    choosingSourceQuality = null
-                },
-                onDismiss = { choosingSourceQuality = null },
-            )
-        }
-
-        if (confirmJioSaavn) {
-            ConfirmationAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.enable_jiosaavn),
-                description = stringResource(R.string.jiosaavn_mismatch_warning),
-                confirmLabel = stringResource(R.string.enable_anyway),
-                onConfirm = {
-                    SourceRegistry.configs.value
-                        .firstOrNull { it.kind == SourceKind.JIOSAAVN }
-                        ?.let { SourceRegistry.setEnabled(it.id, true) }
-                    confirmJioSaavn = false
-                },
-                onDismiss = { confirmJioSaavn = false },
-            )
-        }
-
         confirmBitPerfect?.let { mode ->
             ConfirmationAlert(
                 hazeState = hazeState,
@@ -5578,42 +5454,8 @@ private fun SpaceMusicApp(
 
         // Over the page and its frosted bars, under nothing but the alerts.
         DacVolumeHud(hazeState)
-
-        blockedAddonSong?.let { song ->
-            AddonBlockedAlert(
-                hazeState = hazeState,
-                song = song,
-                onDismiss = { blockedAddonSong = null },
-            )
-        }
-
-        addonLeftOutOfDownload?.let { (addon, why) ->
-            InfoAlert(
-                hazeState = hazeState,
-                title = stringResource(R.string.download_addon_left_out_title, addon),
-                description = when (why) {
-                    SourceRegistry.DownloadExclusion.DOWNLOADS_NOT_ALLOWED ->
-                        stringResource(R.string.download_addon_not_allowed, addon)
-                    SourceRegistry.DownloadExclusion.NEEDS_LOSSLESS_OUTPUT ->
-                        stringResource(R.string.download_addon_needs_lossless_output, addon)
-                },
-                onDismiss = { addonLeftOutOfDownload = null },
-                // A download can be asked for from the player or from either
-                // menu, and each is a window of its own over this one. Drawn
-                // here, the alert opened behind whichever it was.
-                inOwnWindow = playerRaised || songActions != null || browseActions != null,
-            )
-        }
-
     }
 }
-
-/**
- * The addon exclusions already explained this session, as `configId:reason` —
- * see [SourceRegistry.addonsLeftOutOfDownloads]. Process-wide rather than
- * remembered by the composition, so turning the phone doesn't say it again.
- */
-private val explainedDownloadExclusions = java.util.Collections.synchronizedSet(mutableSetOf<String>())
 
 /** UIKit's sheet curve: leaves at once, settles long — a sheet let go of, not pushed. */
 /**
@@ -6026,9 +5868,7 @@ private suspend fun LazyListState.scrollToTopEased() {
 private fun Float?.orZero(): Float = this ?: 0f
 
 /**
- * The source editor the ranked list raises, routed by kind: a Subsonic
- * source has its own editor — credentials and a ping rather than a manifest
- * to identify — while everything else keeps the addon-style one.
+ * The editor a server's row raises, routed by the kind of server it is.
  *
  * Drawn outside [SpaceMusicApp] to keep that composable under the JVM's
  * method-size ceiling; the shell holds every alert in the app and sits
@@ -6042,17 +5882,8 @@ private fun SourceEditorHost(
     onDelete: () -> Unit,
     scope: kotlinx.coroutines.CoroutineScope,
 ) {
-    if (config.kind == SourceKind.SUBSONIC) {
-        SubsonicEditorAlert(
-            hazeState = hazeState,
-            config = config,
-            onDismiss = onDismiss,
-            onSaved = onDismiss,
-            onDelete = onDelete,
-            scope = scope,
-        )
-    } else {
-        SourceEditorAlert(
+    when (config.kind) {
+        SourceKind.SUBSONIC -> SubsonicEditorAlert(
             hazeState = hazeState,
             config = config,
             onDismiss = onDismiss,

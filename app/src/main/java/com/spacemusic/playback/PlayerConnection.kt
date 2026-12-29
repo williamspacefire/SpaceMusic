@@ -35,7 +35,6 @@ import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.model.artworkAt
 import com.spacemusic.data.model.durationMillis
 import com.spacemusic.data.model.youTubeThumbnailFallback
-import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.data.sources.SourceResolver
 import com.spacemusic.data.sources.TrackMatcher
@@ -673,11 +672,7 @@ private const val EXTRA_DURATION = "spacemusic.durationText"
 private const val EXTRA_EXPLICIT = "spacemusic.explicit"
 private const val EXTRA_BY_AI = "spacemusic.byAi"
 
-/**
- * @see Song.sourceQuality — carried so an addon row rebuilt from the queue
- * (a restore, a reorder) keeps the `&mix=` its first item had; see
- * [SourceResolver.MIX_PARAM].
- */
+/** @see Song.sourceQuality */
 private const val EXTRA_SOURCE_QUALITY = "spacemusic.sourceQuality"
 private const val EXTRA_SOURCE_HI_RES = "spacemusic.sourceHiRes"
 private const val EXTRA_IS_VIDEO = "spacemusic.isVideo"
@@ -740,16 +735,6 @@ private fun Song.matchQuery(): String = buildString {
     isExplicit?.let { append("&e=").append(if (it) "1" else "0") }
 }
 
-/**
- * `&mix=` on every addon row, naming the mix its search answer said it is, so
- * its play asks for that row and nothing else — see [SourceResolver.MIX_PARAM].
- * Empty for every other source.
- */
-private fun Song.pickedMixQuery(configId: String): String {
-    if (SourceRegistry.config(configId)?.kind != SourceKind.ADDON) return ""
-    return "&${SourceResolver.MIX_PARAM}=${SourceResolver.mixOf(sourceQuality)}"
-}
-
 fun Song.toMediaItem(): MediaItem {
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
     // A row from search or a playlist carries no file of its own, but the track
@@ -797,7 +782,7 @@ fun Song.toMediaItem(): MediaItem {
         // current item, so reaching back for the session's metadata isn't an
         // option either.
         sourceTrack != null -> SourceRegistry.trackUri(sourceTrack.first, sourceTrack.second)
-            .let { "$it${matchQuery()}${pickedMixQuery(sourceTrack.first)}" }
+            .let { "$it${matchQuery()}" }
         // No source behind the row and no file for it: a row persisted by an
         // earlier build. The URI carries the name so the resolver's failure
         // names the track; the open fails and the queue moves past it.

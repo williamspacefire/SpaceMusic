@@ -55,7 +55,7 @@ object TranscodeOffset {
      */
     suspend fun probe() {
         val store = prefs ?: return
-        SourceRegistry.activeForPlayback().filterIsInstance<SubsonicSource>().forEach { source ->
+        SourceRegistry.active().filterIsInstance<SubsonicSource>().forEach { source ->
             if (supported(source.configId)) return@forEach
             runCatching {
                 val found = source.client()?.extensions().orEmpty()

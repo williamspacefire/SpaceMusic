@@ -1,5 +1,7 @@
 package com.spacemusic.data.subsonic
 
+import com.spacemusic.data.settings.AiPlace
+import com.spacemusic.data.settings.AppSettings
 import android.content.Context
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.ai.CloudTaste
@@ -55,6 +57,8 @@ object Suggestions {
         val unheard: List<String> = emptyList(),
         /** Those of [unheard] an AI brought forward; null when none was there to ask. */
         val chosen: List<String>? = null,
+        /** Where the listener had the AI off when this was worked out. */
+        val without: List<AiPlace> = emptyList(),
     )
 
     /** AudioMuse's neighbours of one track. They follow from the files, so they keep. */
@@ -107,7 +111,7 @@ object Suggestions {
         val last = latest(server)
         val sameDay = last?.day == today
         val stands = last != null && now - last.at < MAX_AGE_MS && last.at >= CloudTaste.saidAt(server) &&
-            (last.chosen != null || Reading.voices(server) == 0)
+            (last.chosen != null || Reading.voices(server) == 0) && last.without == withoutAi()
         if (sameDay && !renew && stands) return@withLock last
         withContext(Dispatchers.Default) {
             val built = build(muse, server, library, recent, last.takeIf { sameDay }, now, today) ?: return@withContext last
@@ -117,6 +121,8 @@ object Suggestions {
             built
         }
     }
+
+    private fun withoutAi(): List<AiPlace> = listOf(AiPlace.MADE_FOR_YOU, AiPlace.NEW_TO_YOU).filterNot(AppSettings::aiIn)
 
     private suspend fun build(
         muse: AudioMuseClient,
@@ -159,11 +165,13 @@ object Suggestions {
 
         val reading = Reading.of(server, heard, habits, byId)
         val listener = Listener(heard, habits, byId, reading)
-        val mixes = soFar?.mixes?.takeIf { it.isNotEmpty() } ?: run {
+        val without = withoutAi()
+        val aiInMixes = AiPlace.MADE_FOR_YOU !in without
+        val mixes = soFar?.takeIf { (AiPlace.MADE_FOR_YOU !in it.without) == aiInMixes }?.mixes?.takeIf { it.isNotEmpty() } ?: run {
             val mixed = HashSet<String>()
             val history = served.flatMap { set -> set.mixes.map { MixRotation.Served("", MIXES, set.day, it.ids) } }
             Taste.groups(seeds, around, now, MIX_COUNT).mapIndexedNotNull { index, group ->
-                val led = listener.order(Taste.votes(group.map { it.id }, around))
+                val led = listener.order(Taste.votes(group.map { it.id }, around), ai = aiInMixes)
                 val pool = once(group.map { it.id } + led.ids).filterNot { it in mixed }
                 val order = MixRotation.order(pool, MixRotation.lastServed(history, MIXES), emptySet(), today, dayRandom)
                 // Half of it the listener's own, half what their own leads to.
@@ -178,7 +186,7 @@ object Suggestions {
         val because = leads.mapNotNull { lead ->
             val lately = recent.take(LATELY).toHashSet()
             // It is about [lead], and what is closest to it goes before what else they like.
-            val near = listener.order(around[lead.id].orEmpty().filterNot { it in lately || it == lead.id }, BECAUSE_SAY)
+            val near = listener.order(around[lead.id].orEmpty().filterNot { it in lately || it == lead.id }, BECAUSE_SAY, aiInMixes)
             val ids = Taste.capped(
                 once(near.ids),
                 BECAUSE_PER_ARTIST,
@@ -188,8 +196,9 @@ object Suggestions {
         }.take(BECAUSE_SHOWN)
 
         val named = once(Taste.votes(seeds.map { it.id }, around).filterNot { it in known || habits.turnedDown(it, 0L) })
-        val ranked = reading?.reorder(named) ?: named
-        val raised = reading?.raised(named, ranked).orEmpty()
+        val reader = reading?.takeIf { AiPlace.NEW_TO_YOU !in without }
+        val ranked = reader?.reorder(named) ?: named
+        val raised = reader?.raised(named, ranked).orEmpty()
         val candidates = ranked.take(UNHEARD_POOL)
         val shown = served.flatMap { set -> listOf(MixRotation.Served("", UNHEARD, set.day, set.unheard)) } +
             listOfNotNull(soFar?.let { MixRotation.Served("", UNHEARD, today, it.unheard.take(ROWS)) })
@@ -205,7 +214,7 @@ object Suggestions {
                 "${mixes.size} mixes, ${because.size} because, ${unheard.size} unheard",
         )
         val chosen = unheard.filter { it in raised }.takeIf { it.isNotEmpty() || Reading.voices(server) != 0 }
-        return Set(server, today, now, mixes, because, unheard, chosen)
+        return Set(server, today, now, mixes, because, unheard, chosen, without)
     }
 
     /** The tracks the listener has played or starred, as [Taste] reads them. */

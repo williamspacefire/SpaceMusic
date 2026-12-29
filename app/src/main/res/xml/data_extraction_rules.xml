@@ -9,8 +9,7 @@
         <exclude domain="sharedpref" path="spacemusic_auth_plain.xml" />
         <exclude domain="sharedpref" path="spacemusic_sources.xml" />
         <exclude domain="sharedpref" path="spacemusic_sources_plain.xml" />
-        <!-- Tester code and addon token: credentials for this phone's owner
-             (see AddonAuth); *_secure is encrypted, unsuffixed is legacy/fallback. -->
+        <!-- What earlier builds kept to sign in to addons. Deleted when the app starts. -->
         <exclude domain="sharedpref" path="spacemusic_tester.xml" />
         <exclude domain="sharedpref" path="spacemusic_tester_secure.xml" />
         <exclude domain="sharedpref" path="spacemusic_addon_auth.xml" />
@@ -38,8 +37,7 @@
         <exclude domain="sharedpref" path="spacemusic_auth_plain.xml" />
         <exclude domain="sharedpref" path="spacemusic_sources.xml" />
         <exclude domain="sharedpref" path="spacemusic_sources_plain.xml" />
-        <!-- Tester code and addon token: credentials for this phone's owner
-             (see AddonAuth); *_secure is encrypted, unsuffixed is legacy/fallback. -->
+        <!-- What earlier builds kept to sign in to addons. Deleted when the app starts. -->
         <exclude domain="sharedpref" path="spacemusic_tester.xml" />
         <exclude domain="sharedpref" path="spacemusic_tester_secure.xml" />
         <exclude domain="sharedpref" path="spacemusic_addon_auth.xml" />

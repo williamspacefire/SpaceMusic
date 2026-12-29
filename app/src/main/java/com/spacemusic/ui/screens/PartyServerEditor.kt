@@ -14,12 +14,12 @@ import com.spacemusic.R
 import com.spacemusic.data.listentogether.ListenTogether
 import com.spacemusic.data.listentogether.ServerConnectionState
 import com.spacemusic.data.listentogether.ServerUrlValidationResult
-import com.spacemusic.ui.components.AddonEditorAlert
+import com.spacemusic.ui.components.AddressEditorAlert
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.launch
 
 /**
- * The party server's address, on the card an addon is added with.
+ * The party server's address, on a card of its own.
  *
  * **Mounted from [MainActivity][com.spacemusic.MainActivity], not from
  * [ListenTogetherScreen], and it has to stay that way.** The card underneath is
@@ -28,8 +28,7 @@ import kotlinx.coroutines.launch
  * Put here, it sampled a layer it was itself inside, so the frosting had nothing
  * to frost and the card came out fully transparent, and its `fillMaxSize` scrim
  * was bounded by a scrolling column instead of the screen, so the actions were
- * laid out somewhere no finger reached. The addon editor is mounted at the root
- * for exactly these reasons; this is the same card and wants the same place.
+ * laid out somewhere no finger reached.
  *
  * Self-contained on purpose: everything it edits lives in [ListenTogether], so
  * hoisting it cost one callback rather than half the screen's state.
@@ -102,7 +101,7 @@ fun PartyServerEditor(hazeState: HazeState, onDismiss: () -> Unit) {
         }
     }
 
-    AddonEditorAlert(
+    AddressEditorAlert(
         hazeState = hazeState,
         title = stringResource(R.string.listen_together_custom_server),
         description = stringResource(R.string.listen_together_custom_server_footer),

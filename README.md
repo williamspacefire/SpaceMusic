@@ -64,9 +64,8 @@ and the lyrics translation pipeline.
 Signing is documented in [keystore.properties.example](keystore.properties.example)
 — without it the release build comes out unsigned rather than failing.
 `local.properties` (gitignored) can carry `LASTFM_API_KEY` / `LASTFM_SECRET`
-(Last.fm login is baked at build time), `LISTEN_TOGETHER_SERVER`,
-`ADDON_AUTH_SERVER` and `UPDATE_REPO` ("owner/name"; blank disables the
-in-app update channel).
+(Last.fm login is baked at build time), `LISTEN_TOGETHER_SERVER` and
+`UPDATE_REPO` ("owner/name"; blank disables the in-app update channel).
 
 ## Releasing
 

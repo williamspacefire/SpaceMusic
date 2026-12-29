@@ -13,10 +13,8 @@
     <exclude domain="sharedpref" path="spacemusic_auth_plain.xml" />
     <exclude domain="sharedpref" path="spacemusic_sources.xml" />
     <exclude domain="sharedpref" path="spacemusic_sources_plain.xml" />
-    <!-- Addon token and tester code: credentials for this phone's owner
-         (see AddonAuth). The *_secure files are the encrypted stores; the
-         unsuffixed names are the legacy plain files they migrate from and the
-         fallback when the Keystore is unusable. -->
+    <!-- What earlier builds kept to sign in to addons. Deleted when the app
+         starts; until then it stays on the phone. -->
     <exclude domain="sharedpref" path="spacemusic_tester.xml" />
     <exclude domain="sharedpref" path="spacemusic_tester_secure.xml" />
     <exclude domain="sharedpref" path="spacemusic_addon_auth.xml" />

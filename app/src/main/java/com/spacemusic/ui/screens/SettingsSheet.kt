@@ -66,7 +66,6 @@ import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.MotionPhotosOff
-import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PlaylistPlay
@@ -173,9 +172,8 @@ import com.spacemusic.playback.audio.bitperfect.BitPerfectOutput
 import com.spacemusic.data.settings.AutomixPerformanceMode
 import com.spacemusic.playback.smart.AutomixModels
 import com.spacemusic.R
-import com.spacemusic.data.sources.DeviceCodecs
+import com.spacemusic.data.settings.AiPlace
 import com.spacemusic.data.settings.AudioQuality
-import com.spacemusic.data.settings.DownloadQuality
 import com.spacemusic.data.settings.ThemeMode
 import com.spacemusic.data.settings.AppFont
 import com.spacemusic.data.settings.PlayerTheme
@@ -258,12 +256,6 @@ fun SettingsScreen(
     val automixPerformance by AppSettings.automixPerformanceMode.collectAsStateWithLifecycle()
     val skipSilence by AppSettings.skipSilence.collectAsStateWithLifecycle()
     val sleepTimerFadeOut by AppSettings.sleepTimerFadeOut.collectAsStateWithLifecycle()
-    val dolbyAtmos by AppSettings.dolbyAtmos.collectAsStateWithLifecycle()
-    val directSourceStream by AppSettings.directSourceStream.collectAsStateWithLifecycle()
-    // A property of the hardware, so it is read once rather than remembered
-    // against a key that can never change — see [DeviceCodecs.playsDolbyAtmos],
-    // which caches the codec-list walk for the life of the process.
-    val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
@@ -331,11 +323,13 @@ fun SettingsScreen(
     val showQueueHistory by AppSettings.showQueueHistory.collectAsStateWithLifecycle()
     val swipeToPlayNext by AppSettings.swipeToPlayNext.collectAsStateWithLifecycle()
     val dontRepeatSuggestions by AppSettings.dontRepeatSuggestions.collectAsStateWithLifecycle()
-    val squareVideoThumbnails by AppSettings.squareVideoThumbnails.collectAsStateWithLifecycle()
     val hideRecents by AppSettings.hideRecents.collectAsStateWithLifecycle()
-    val hideHomeVideos by AppSettings.hideHomeVideos.collectAsStateWithLifecycle()
     val hideTopPicks by AppSettings.hideTopPicks.collectAsStateWithLifecycle()
     val hideHomeMoods by AppSettings.hideHomeMoods.collectAsStateWithLifecycle()
+    val aiOff by AppSettings.aiOff.collectAsStateWithLifecycle()
+    val queueAi by AppSettings.queueAi.collectAsStateWithLifecycle()
+    val audiomuseUrl by AppSettings.audiomuseUrl.collectAsStateWithLifecycle()
+    val localMusicEnabled by AppSettings.localMusicEnabled.collectAsStateWithLifecycle()
     val filterNonMusicAudio by AppSettings.filterNonMusicAudio.collectAsStateWithLifecycle()
     val localMusicFolderUri by AppSettings.localMusicFolderUri.collectAsStateWithLifecycle()
     val highPerformanceMode by AppSettings.highPerformanceMode.collectAsStateWithLifecycle()
@@ -534,37 +528,15 @@ fun SettingsScreen(
                 }
             }
 
-            // The row that used to sit at the top of this group was called
-            // "Lossless / HQ Audio" and toggled `SourceRegistry.setModuleEnabled` —
-            // it switched the *module source* on and off, not lossless. Sources
-            // above lists that as the module's own row now. Lossless itself is no
-            // longer a setting at all — see
-            // [SourceResolver.requestForNow][com.spacemusic.data.sources.SourceResolver.requestForNow].
             SearchableSettingsGroup(search, header = stringResource(R.string.audio_quality)) {
                 val sourceTitle = stringResource(R.string.source)
                 val sourceSubtitle = stringResource(R.string.sources_subtitle)
-                row(sourceTitle, sourceSubtitle, "addon", "lossless") {
+                row(sourceTitle, sourceSubtitle, "server", "navidrome", "subsonic", "webdav", "smb", "audiomuse") {
                     SettingsRow(
-                        icon = SfIcons.Extension,
+                        icon = SfIcons.Dns,
                         title = sourceTitle,
                         subtitle = sourceSubtitle,
                         onClick = onSources,
-                    )
-                }
-                // One line on purpose: it qualifies the row above rather than
-                // being a setting of its own, so it reads as part of Sources.
-                val directSourceTitle = stringResource(R.string.direct_source_stream)
-                // Drawn like the animated-cover cellular line: no icon, no divider.
-                row(directSourceTitle, "addon", "direct", "prefetch", "read-ahead", divided = false) {
-                    // Off for the length of a party: holding every fetch until a
-                    // track is about to play would leave this phone behind the
-                    // others at each sync — see [DirectSourceGate.isActive].
-                    SettingsSubRow(
-                        title = directSourceTitle,
-                        checked = directSourceStream && !party.inParty,
-                        onCheckedChange = AppSettings::setDirectSourceStream,
-                        subtitle = stringResource(R.string.direct_source_stream_in_party).takeIf { party.inParty },
-                        enabled = !party.inParty,
                     )
                 }
                 val onWifiTitle = stringResource(R.string.on_wifi)
@@ -587,42 +559,6 @@ fun SettingsScreen(
                         onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
                     )
                 }
-                // Sits with the quality ceilings rather than with Playback: it
-                // decides which version of a track gets fetched, the same question
-                // the two rows above answer, and not how one is played back.
-                //
-                // Greyed rather than hidden where the device can't decode E-AC-3.
-                // A missing row reads as a feature the app doesn't have; a disabled
-                // one with a reason under it is the difference between "SpaceMusic
-                // has no Atmos" and "this phone has no Dolby decoder", and only the
-                // second is true. The stored preference is left untouched either
-                // way — see [AppSettings.dolbyAtmos].
-                val dolbyAtmosTitle = stringResource(R.string.dolby_atmos)
-                row(dolbyAtmosTitle, "surround", "e-ac-3") {
-                    BypassedByBitPerfect(bitPerfectReady) {
-                        SettingsRow(
-                            iconPainter = painterResource(R.drawable.ic_dolby_atmos),
-                            title = dolbyAtmosTitle,
-                            subtitle = stringResource(
-                                if (dolbyAtmosSupported) {
-                                    R.string.dolby_atmos_subtitle
-                                } else {
-                                    R.string.dolby_atmos_unavailable
-                                },
-                            ),
-                            enabled = dolbyAtmosSupported,
-                            trailing = {
-                                IosSwitch(
-                                    checked = dolbyAtmos && dolbyAtmosSupported,
-                                    onCheckedChange = AppSettings::setDolbyAtmos,
-                                    enabled = dolbyAtmosSupported,
-                                )
-                            },
-                            onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
-                        )
-                    }
-                }
-
                 // Where a library track's audio comes from: the server's
                 // version everywhere, or this device's own copy first with
                 // the server answering only the gaps.
@@ -671,7 +607,7 @@ fun SettingsScreen(
                 }
                 row(syncTitle, "sync", "offline", "library", "download") {
                     SettingsRow(
-                        icon = SfIcons.Dns,
+                        icon = SfIcons.Cached,
                         title = syncTitle,
                         subtitle = when (val s = syncState) {
                             is SubsonicSync.State.Running -> "${s.phase} · ${s.done}/${s.total}"
@@ -681,11 +617,14 @@ fun SettingsScreen(
                         value = stringResource(R.string.library_sync_now),
                         onClick = { SubsonicSync.start(syncContext) },
                     )
-                    SegmentedControl(
-                        options = SyncPeriodicity.entries.map { it.label },
-                        selectedIndex = SyncPeriodicity.entries.indexOf(periodicity),
-                        onSelect = { AppSettings.setSubsonicSyncPeriodicity(SyncPeriodicity.entries[it]) },
-                        modifier = Modifier.padding(start = TEXT_INSET, end = ROW_INSET, bottom = 14.dp),
+                }
+                val autoSyncTitle = stringResource(R.string.library_sync_auto)
+                row(autoSyncTitle, "sync", "offline", "library", "automatic", "hours", "days") {
+                    SettingsRow(
+                        icon = SfIcons.Clock,
+                        title = autoSyncTitle,
+                        value = stringResource(periodicity.label),
+                        onClick = { onOpenChoice(SettingsChoiceKind.LIBRARY_SYNC) },
                     )
                 }
             }
@@ -708,7 +647,7 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = SfIcons.Download,
                     title = downloadQualityTitle,
-                    subtitle = stringResource(R.string.download_quality_subtitle, downloadQuality.perTrack),
+                    subtitle = downloadQuality.cost(perSong = true),
                     value = downloadQuality.localizedLabel(),
                     onClick = { onOpenChoice(SettingsChoiceKind.DOWNLOAD_QUALITY) },
                 )
@@ -1252,21 +1191,6 @@ fun SettingsScreen(
                     onClick = { AppSettings.setHideRecents(!hideRecents) },
                 )
             }
-            val hideHomeVideosTitle = stringResource(R.string.hide_home_videos)
-            row(hideHomeVideosTitle, "video", "music video", "feed", "home") {
-                SettingsRow(
-                    icon = SfIcons.VisibilityOff,
-                    title = hideHomeVideosTitle,
-                    subtitle = stringResource(R.string.hide_home_videos_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = hideHomeVideos,
-                            onCheckedChange = AppSettings::setHideHomeVideos,
-                        )
-                    },
-                    onClick = { AppSettings.setHideHomeVideos(!hideHomeVideos) },
-                )
-            }
             val hideTopPicksTitle = stringResource(R.string.hide_top_picks)
             row(hideTopPicksTitle, "top picks", "recommendations", "feed", "home") {
                 SettingsRow(
@@ -1295,20 +1219,29 @@ fun SettingsScreen(
                     onClick = { AppSettings.setHideHomeMoods(!hideHomeMoods) },
                 )
             }
-            val squareVideoThumbnailsTitle = stringResource(R.string.square_video_thumbnails)
-            row(squareVideoThumbnailsTitle, "video", "thumbnail", "cover", "artwork", "player") {
-                SettingsRow(
-                    icon = SfIcons.Apps,
-                    title = squareVideoThumbnailsTitle,
-                    subtitle = stringResource(R.string.square_video_thumbnails_subtitle),
-                    trailing = {
-                        IosSwitch(
-                            checked = squareVideoThumbnails,
-                            onCheckedChange = AppSettings::setSquareVideoThumbnails,
-                        )
-                    },
-                    onClick = { AppSettings.setSquareVideoThumbnails(!squareVideoThumbnails) },
-                )
+        }
+        // One switch per place an AI has a say in. The AIs themselves are set
+        // up in Suggestions and AI; these only say where they may be heard.
+        if (shows(SettingsCategory.CONTENT_PREFERENCES)) SearchableSettingsGroup(
+            search,
+            header = stringResource(R.string.ai_places),
+            footer = stringResource(R.string.ai_places_footer),
+        ) {
+            AiPlace.entries.forEach { place ->
+                // Nothing but AudioMuse's own model makes these.
+                if (place == AiPlace.WRITTEN && audiomuseUrl.isBlank()) return@forEach
+                val title = stringResource(place.title)
+                val subtitle = stringResource(place.subtitle)
+                val on = if (place == AiPlace.QUEUE) queueAi else place !in aiOff
+                row(title, subtitle, "ai", "artificial intelligence", "suggestions", "home") {
+                    SettingsRow(
+                        icon = place.icon,
+                        title = title,
+                        subtitle = subtitle,
+                        trailing = { IosSwitch(checked = on, onCheckedChange = { AppSettings.setAiIn(place, it) }) },
+                        onClick = { AppSettings.setAiIn(place, !on) },
+                    )
+                }
             }
         }
 
@@ -1426,7 +1359,7 @@ fun SettingsScreen(
                     onClick = { AppSettings.setLiquidGlass(!liquidGlass) },
                 )
             }
-            // One line each, like Direct Source Stream under Sources, and only
+            // One line each, and only
             // while Liquid Glass is on: they qualify the glass rather than standing
             // on their own. Progressive Blur has its own switch because it costs
             // frames of its own. Reduce dynamic blur turns it off.
@@ -1930,6 +1863,20 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
+            val localMusicTitle = stringResource(R.string.local_music_show)
+            row(localMusicTitle, "folder", "offline", "files", "duplicate", "library") {
+                SettingsRow(
+                    icon = SfIcons.LibraryMusic,
+                    title = localMusicTitle,
+                    subtitle = stringResource(R.string.local_music_show_subtitle),
+                    trailing = {
+                        IosSwitch(checked = localMusicEnabled, onCheckedChange = AppSettings::setLocalMusicEnabled)
+                    },
+                    onClick = { AppSettings.setLocalMusicEnabled(!localMusicEnabled) },
+                )
+            }
+            // What the rest of them set is what that folder holds.
+            if (!localMusicEnabled) return@SearchableSettingsGroup
             val localMusicFolderTitle = stringResource(R.string.local_music_folder)
             row(localMusicFolderTitle, "folder", "offline", "files") {
                 SettingsRow(
@@ -2704,23 +2651,50 @@ internal fun Context.countOfMonths(months: Int): String = if (months == 0) {
 }
 
 @Composable
-private fun AudioQuality.localizedLabel(): String = stringResource(
-    when (this) {
-        AudioQuality.LOW -> R.string.low
-        AudioQuality.MEDIUM -> R.string.medium
-        AudioQuality.HIGH -> R.string.high
-        AudioQuality.LOSSLESS -> R.string.lossless
-    },
-)
+private fun AudioQuality.localizedLabel(): String =
+    if (this == AudioQuality.LOSSLESS) stringResource(R.string.quality_original) else stringResource(R.string.quality_kbps, maxKbps)
 
+/** What this quality costs: in data for an hour of streaming, or on the phone for a song kept. */
 @Composable
-private fun DownloadQuality.localizedLabel(): String = stringResource(
-    when (this) {
-        DownloadQuality.STANDARD -> R.string.standard
-        DownloadQuality.HIGH -> R.string.high
-        DownloadQuality.LOSSLESS -> R.string.lossless
-    },
-)
+private fun AudioQuality.cost(perSong: Boolean): String = when (val megabytes = if (perSong) megabytesPerSong else megabytesPerHour) {
+    null -> stringResource(R.string.quality_original_detail)
+    else -> stringResource(if (perSong) R.string.quality_per_song else R.string.quality_per_hour, megabytes)
+}
+
+@get:StringRes
+private val AiPlace.title: Int
+    get() = when (this) {
+        AiPlace.QUEUE -> R.string.ai_place_queue
+        AiPlace.RECENTLY_ADDED -> R.string.ai_place_recently_added
+        AiPlace.NEW_TO_YOU -> R.string.ai_place_new_to_you
+        AiPlace.MADE_FOR_YOU -> R.string.ai_place_made_for_you
+        AiPlace.MOMENT -> R.string.ai_place_moment
+        AiPlace.MOODS -> R.string.ai_place_moods
+        AiPlace.WRITTEN -> R.string.ai_place_written
+    }
+
+@get:StringRes
+private val AiPlace.subtitle: Int
+    get() = when (this) {
+        AiPlace.QUEUE -> R.string.ai_place_queue_subtitle
+        AiPlace.RECENTLY_ADDED -> R.string.ai_place_recently_added_subtitle
+        AiPlace.NEW_TO_YOU -> R.string.ai_place_new_to_you_subtitle
+        AiPlace.MADE_FOR_YOU -> R.string.ai_place_made_for_you_subtitle
+        AiPlace.MOMENT -> R.string.ai_place_moment_subtitle
+        AiPlace.MOODS -> R.string.ai_place_moods_subtitle
+        AiPlace.WRITTEN -> R.string.ai_place_written_subtitle
+    }
+
+private val AiPlace.icon: ImageVector
+    get() = when (this) {
+        AiPlace.QUEUE -> SfIcons.PlaylistPlay
+        AiPlace.RECENTLY_ADDED -> SfIcons.Album
+        AiPlace.NEW_TO_YOU -> SfIcons.MusicNote
+        AiPlace.MADE_FOR_YOU -> SfIcons.Person
+        AiPlace.MOMENT -> SfIcons.Clock
+        AiPlace.MOODS -> SfIcons.Radio
+        AiPlace.WRITTEN -> SfIcons.AutoAwesome
+    }
 
 @Composable
 private fun ThemeMode.localizedLabel(): String = stringResource(
@@ -3709,7 +3683,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             DOWNLOADS -> SfIcons.Download
             PLAYBACK -> SfIcons.PlayCircle
             SUGGESTIONS -> SfIcons.AutoAwesome
-            CONTENT_PREFERENCES -> SfIcons.Video
+            CONTENT_PREFERENCES -> SfIcons.Sliders
             APPEARANCE -> SfIcons.Appearance
             LOCK_SCREEN -> SfIcons.Lock
             PERFORMANCE -> SfIcons.Performance
@@ -3726,6 +3700,7 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUDIO_QUALITY_WIFI(R.string.on_wifi),
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
+    LIBRARY_SYNC(R.string.library_sync_auto),
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
@@ -3778,15 +3753,9 @@ fun SettingsChoicePage(
                     options = AudioQuality.entries.reversed(),
                     selected = if (wifi) wifiQuality else cellularQuality,
                     label = { it.localizedLabel() },
-                    detail = { stringResource(R.string.quality_hourly, it.detail, it.hourly) },
-                    footer = stringResource(
-                        R.string.audio_quality_connection,
-                        stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-                    ),
+                    detail = { it.cost(perSong = false) },
+                    footer = stringResource(R.string.quality_footer),
                 ) { quality ->
-                    // Writes the one ceiling being edited and nothing else —
-                    // which sources a rung consults is read per stream off the
-                    // connection in force; see [AudioQuality.permits].
                     if (wifi) AppSettings.setAudioQualityWifi(quality) else AppSettings.setAudioQualityCellular(quality)
                     onChosen()
                 }
@@ -3798,13 +3767,26 @@ fun SettingsChoicePage(
             SettingsChoiceKind.DOWNLOAD_QUALITY -> {
                 val selected by AppSettings.downloadQuality.collectAsStateWithLifecycle()
                 ChoiceGroup(
-                    options = DownloadQuality.entries.reversed(),
+                    options = AudioQuality.entries.reversed(),
                     selected = selected,
                     label = { it.localizedLabel() },
-                    detail = { stringResource(R.string.quality_per_track, it.detail, it.perTrack) },
-                    footer = stringResource(R.string.download_quality_dialog_subtitle),
+                    detail = { it.cost(perSong = true) },
+                    footer = stringResource(R.string.quality_footer),
                 ) { quality ->
                     AppSettings.setDownloadQuality(quality)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.LIBRARY_SYNC -> {
+                val selected by AppSettings.subsonicSyncPeriodicity.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = SyncPeriodicity.entries,
+                    selected = selected,
+                    label = { stringResource(it.label) },
+                    footer = stringResource(R.string.library_sync_auto_footer),
+                ) { periodicity ->
+                    AppSettings.setSubsonicSyncPeriodicity(periodicity)
                     onChosen()
                 }
             }

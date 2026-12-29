@@ -325,7 +325,7 @@ object NerdStats {
      * through to the Opus it upgraded from. A declared lossless stream gets no
      * encoded bitrate here at all; its PCM rate is reported separately.
      *
-     * A bitrate filled in from the tier an addon was asked for
+     * A bitrate filled in from the rate a server was asked for
      * ([StreamFormat.kbpsInferred]) is a guess. [measuredKbps], the stream's
      * real size over its length, gets the first word, and the guess is
      * reported as [TelemetryProvenance.DERIVED] only when nothing better is

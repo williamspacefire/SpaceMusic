@@ -877,6 +877,8 @@ object SubsonicLibraryCache {
         val songs: List<SubsonicSong> = emptyList(),
         /** The ids of those of [songs] an AI brought forward. */
         val chosen: List<String> = emptyList(),
+        /** Whether the listener had the AI on in the mixes; see [com.spacemusic.data.settings.AiPlace.MOODS]. */
+        val ai: Boolean = true,
     )
 
     suspend fun storeMixAnswer(answer: MixAnswer) = withContext(Dispatchers.IO) {

@@ -12,7 +12,6 @@ import androidx.work.WorkerParameters
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.lyrics.LyricsRepository
 import com.spacemusic.data.lyrics.LyricsStore
-import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.durationMillis
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.subsonic.SubsonicLibraryCache

@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 object SubsonicSync {
 
     private const val TAG = "SpaceMusic"
+    private const val LOOK_AGAIN_MS = 15 * 60_000L
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
     sealed interface State {
@@ -74,15 +75,16 @@ object SubsonicSync {
     }
 
     /**
-     * Syncs when the periodicity says it is due — at app start and once an
-     * hour while the process is alive. [periodicityHours] null means off.
+     * Syncs when the periodicity says it is due — at app start and looked at
+     * every [LOOK_AGAIN_MS] while the process is alive, which is what keeps the
+     * hourly one to its hour. [periodicityHours] null means off.
      */
     fun startAuto(context: Context, periodicityHours: () -> Int?) {
         periodicity = periodicityHours
         scope.launch {
             while (true) {
                 startIfDue(context)
-                delay(60 * 60 * 1000L)
+                delay(LOOK_AGAIN_MS)
             }
         }
     }

@@ -302,11 +302,6 @@
     <string name="hide_song_status">Ocultar estado de la canción</string>
     <string name="hide_song_status_subtitle">Oculta el texto «Reproduciendo desde» o «Reproducido por» en el reproductor principal</string>
     <string name="off">Desactivado</string>
-    <string name="low">Baja</string>
-    <string name="medium">Media</string>
-    <string name="high">Alta</string>
-    <string name="standard">Estándar</string>
-    <string name="lossless">Sin pérdida</string>
     <string name="system">Sistema</string>
     <string name="light">Claro</string>
     <string name="dark">Oscuro</string>
@@ -315,7 +310,6 @@
     <string name="full_screen_detail_cover_subtitle">Lleva las portadas de álbumes y listas a los bordes de la página en lugar de enmarcarlas</string>
     <string name="animated_cover_art_subtitle">Reproduce el video en bucle que incluyen algunos lanzamientos</string>
     <string name="dont_repeat_songs_subtitle">La reproducción automática no sugerirá una canción ya reproducida o sugerida en esta sesión</string>
-    <string name="download_quality_subtitle">%1$s por pista, sin importar la conexión</string>
     <string name="filter_non_music_audio">Filtrar audios que no son música</string>
     <string name="filter_non_music_audio_subtitle">Oculta clips de menos de 30 segundos, archivos WAV, notas de voz, grabaciones y sonidos del sistema</string>
     <string name="performance">Rendimiento</string>
@@ -340,9 +334,7 @@
     <string name="activity_watching">Viendo</string>
     <string name="add_to_queue">Agregar a la cola</string>
     <string name="after_this_song">Después de esta canción</string>
-    <string name="always_on">Siempre activo</string>
     <string name="api_token">Token de API</string>
-    <string name="audio_quality_connection">Al usar %1$s</string>
     <string name="back_in_future_version">Volverá en una versión futura</string>
     <string name="buttons">Botones</string>
     <string name="clear_name">Borrar nombre</string>
@@ -369,7 +361,6 @@
     <string name="discord_token_warning">Discord no ofrece una API para que una app cambie tu presencia, así que esta función inicia sesión con tu cuenta y usa el protocolo de Discord. El token se guarda cifrado en este dispositivo y solo se envía a Discord. Da acceso a toda tu cuenta y automatizarla infringe los términos de Discord. Úsalo solo si aceptas ese riesgo.</string>
     <string name="done">Listo</string>
     <string name="download">Descargar</string>
-    <string name="download_quality_dialog_subtitle">Para archivos guardados en este dispositivo</string>
     <string name="downloaded">Descargada</string>
     <string name="drag_to_reorder">Arrastrar para reordenar</string>
     <string name="enabled">Activado</string>
@@ -385,8 +376,6 @@
     <string name="stereo">Estéreo</string>
     <string name="history">Historial</string>
     <string name="sources">Fuentes</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">Datos móviles</string>
     <string name="couldnt_load_tracks">No se pudieron cargar estas canciones</string>
     <string name="wifi_only_download_refusal">Las descargas están limitadas a Wi-Fi. Desactiva esa opción en Ajustes para usar datos móviles.</string>
     <string name="pinned_playlist_limit">Solo se pueden fijar %1$d playlists</string>
@@ -484,8 +473,6 @@
     <string name="preview">Vista previa</string>
     <string name="prioritize_syllable_lyrics">Priorizar letras por sílabas</string>
     <string name="prioritize_syllable_lyrics_subtitle">Sigue buscando letras palabra por palabra aunque ya haya una sincronizada por líneas</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s por canción</string>
     <string name="queued">En cola</string>
     <string name="remove">Quitar</string>
     <string name="remove_from_liked">Quitar de canciones favoritas</string>
@@ -516,19 +503,7 @@
     <string name="sleep_timer">Temporizador</string>
     <string name="sleep_timer_custom">Personalizado</string>
     <string name="start_sleep_timer">Iniciar temporizador</string>
-    <string name="sources_no_lossless">Ninguna fuente activa ofrece audio sin pérdida. Agrega un módulo personalizado para reproducir archivos sin pérdida disponibles sin transcodificarlos.</string>
-    <string name="sources_order_footer">Si una fuente no tiene una canción o no responde, SpaceMusic prueba la siguiente. Las fuentes situadas antes de YouTube pueden reemplazar su grabación si devuelven una versión mejor.</string>
-    <string name="sources_order_header">Fuentes, en orden de prioridad</string>
-    <string name="sources_quality_capped">Esta conexión está configurada por debajo de calidad Alta, así que el audio se transcodifica para respetar ese límite. Las descargas no cambian.</string>
-    <string name="jiosaavn_mismatch_warning">Puede elegir la versión equivocada de una canción. Actívalo bajo tu propio riesgo.</string>
-    <string name="enable_jiosaavn">¿Activar JioSaavn?</string>
-    <string name="enable_anyway">Activar de todos modos</string>
-    <string name="sources_subtitle">Origen del audio y orden de prioridad</string>
-    <string name="source_matching">Coincidencia de fuentes</string>
-    <string name="upgrade_length_slack">Tolerancia de duración</string>
-    <string name="upgrade_length_slack_subtitle">Diferencia máxima de duración permitida para un stream de reemplazo</string>
-    <string name="upgrade_length_slack_footer">Una tolerancia mayor acepta más coincidencias de fuentes; una menor es más estricta. El valor predeterminado es 5 segundos.</string>
-    <string name="seconds_short">%1$d s</string>
+    <string name="sources_subtitle">Tus servidores de música y carpetas de red</string>
     <string name="spdc_token">Token sp_dc</string>
     <string name="spotify_canvas_setup">Configurar Spotify</string>
     <string name="spotify_canvas_setup_description">Para usar Spotify Canvas, proporciona tu cookie sp_dc de Spotify.</string>
@@ -857,7 +832,6 @@
         <item quantity="other">%1$d pistas</item>
     </plurals>
 
-    <string name="add_addon">Añadir un complemento</string>
     <string name="add_subsonic">Añadir Navidrome / Subsonic</string>
     <string name="add_subsonic_detail">Tu propio servidor de música: artistas, álbumes, listas y radio de tu biblioteca</string>
     <string name="audiomuse">AudioMuse-AI</string>
@@ -869,9 +843,7 @@
     <string name="subsonic_catalogue_detail">Inicio, búsqueda, exploración y biblioteca se alimentan de tu servidor; YouTube rellena lo que no tenga</string>
     <string name="subsonic_url_description">La dirección del servidor tal como la abriría un navegador, p. ej. https://music.example.com</string>
 
-    <string name="add_addon_detail">Apunta SpaceMusic a un servidor de complementos que alojes o te hayan compartido</string>
 
-    <string name="addon_url_description">Pega la URL del complemento, ya sea la raíz o manifest.json. SpaceMusic leerá qué puede buscar y reproducir.</string>
 
 
     <string name="blur_unfocused_lyrics">Desenfocar letras no activas</string>
@@ -884,11 +856,8 @@
 
     <string name="card_views_format">%1$s vistas</string>
 
-    <string name="dolby_atmos">Dolby Atmos</string>
 
-    <string name="dolby_atmos_subtitle">Reproduce la versión envolvente y más inmersiva cuando esté disponible.</string>
 
-    <string name="dolby_atmos_unavailable">Este dispositivo no admite Atmos, por lo que las canciones se reproducirán en su versión habitual</string>
 
     <string name="export_compatible_downloads">Exportar descargas compatibles</string>
     <string name="sync_downloaded_playlists">Mantener playlists actualizadas</string>
@@ -1018,9 +987,7 @@
 
     <string name="source_already_added">Ya añadido como %1$s</string>
 
-    <string name="source_skipped_by_quality">No usado en %1$s · la calidad está establecida en %2$s</string>
 
-    <string name="source_unrecognised">SpaceMusic no pudo reconocer ese enlace</string>
 
 
 
@@ -1105,12 +1072,8 @@
 
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
-    <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
-    <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="smart_version_alignment">Alineación de audio inteligente</string>
     <string name="smart_version_alignment_subtitle">Analiza las formas de onda para encontrar el momento exacto de reproducción correspondiente</string>
 
@@ -1291,32 +1254,22 @@
 
 
 
-    <string name="source_needs_lossless_output">Necesita una salida sin pérdida · usa un dispositivo compatible con audio sin pérdida</string>
-    <string name="source_needs_lossless_bt_codec">Necesita una salida sin pérdida · el Bluetooth usa %1$s; usa un dispositivo compatible con audio sin pérdida</string>
     <string name="bt_codec_upgrade_title">Cambiar a %1$s</string>
     <string name="bt_codec_upgrade_detail">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
     <string name="bt_codec_upgrade_detail_enable">Tus auriculares admiten %1$s, pero el teléfono usa %2$s. Toca para abrir Información del teléfono, toca 7 veces Número de compilación para activar Opciones de desarrollador y elige %1$s en Códec de audio Bluetooth.</string>
-    <string name="source_needs_lossless_bt_upgrade">Necesita una salida sin pérdida · Bluetooth usa %1$s, pero tus auriculares admiten %2$s</string>
-    <string name="source_needs_lossless_bt_unknown">Necesita una salida sin pérdida · no se puede saber qué códec Bluetooth se usa</string>
-    <string name="source_downloads_on">Descargas permitidas</string>
-    <string name="source_downloads_off">Solo streaming</string>
-    <string name="lossless_output_permission">Comprobar códec Bluetooth</string>
-    <string name="lossless_output_permission_detail">Permite Dispositivos cercanos para que los auriculares LDAC o LHDC desbloqueen los complementos sin pérdida</string>
     <string name="cached_songs">Canciones en caché</string>
-    <string name="cached_songs_subtitle">Canciones de YouTube y JioSaavn en la caché de canciones</string>
-    <string name="cached_songs_empty">Aún no hay canciones en caché. Las canciones que reproduzcas desde YouTube o JioSaavn aparecerán aquí.</string>
+    <string name="cached_songs_subtitle">Canciones guardadas en la caché</string>
+    <string name="cached_songs_empty">Aún no hay canciones en la caché. Las que escuches aparecerán aquí.</string>
     <string name="cached_song_partial">Parcial</string>
     <string name="remove_from_cache">Quitar de la caché</string>
     <string name="cached_song_remove">Quitar</string>
     <string name="removed_from_cache">Quitada de la caché de canciones</string>
     <string name="show_cache_folder">Mostrar carpeta de canciones en caché</string>
-    <string name="show_cache_folder_subtitle">Añade a la Biblioteca una carpeta con las canciones de YouTube y JioSaavn guardadas en la caché</string>
+    <string name="show_cache_folder_subtitle">Añade a la Biblioteca una carpeta con las canciones guardadas en la caché</string>
     <string name="song_cache_unlimited">Ilimitado</string>
     <string name="song_cache_unlimited_subtitle">Sin límite. El audio en caché puede crecer hasta llenar tu almacenamiento.</string>
     <string name="clear_song_cache_title">¿Borrar caché de canciones?</string>
     <string name="clear_song_cache_warning">Se eliminarán todas las canciones en caché y la carpeta de canciones en caché quedará vacía. Se volverán a transmitir la próxima vez que las reproduzcas.</string>
-    <string name="lossless_output_permission_denied">El permiso de dispositivos cercanos está desactivado</string>
-    <string name="lossless_output_permission_denied_detail">Toca para abrir Ajustes y permitir dispositivos cercanos; sin él no podemos leer tu códec Bluetooth</string>
     <string name="recent_album">Álbum reciente</string>
     <string name="recent_ep">EP reciente</string>
     <string name="recent_single">Sencillo reciente</string>
@@ -1331,8 +1284,6 @@
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">Sin configurar — toca para establecer la URL de la API</string>
     <string name="artist_signatures_test_failed">No se pudo contactar con la API en esa URL</string>
-    <string name="search_source_addons">Addons</string>
-    <string name="search_addons_none">No hay addons activados. Añade uno en Ajustes → Fuentes.</string>
     <string name="app_icon">Icono de la app</string>
     <string name="app_icon_default">Predeterminado</string>
     <string name="show_queue_history">Mostrar historial de la cola</string>
@@ -1362,18 +1313,10 @@
     <string name="offline_playlist_empty">Esta lista aún está vacía. Añade canciones desde su menú.</string>
     <string name="offline_liked_empty">Las canciones que te gusten en este dispositivo aparecerán aquí</string>
     <string name="saved_on_this_device">Guardada en este dispositivo</string>
-    <string name="direct_source_stream_in_party">Desactivado mientras estás en una fiesta de Listen Together</string>
-    <string name="direct_source_stream">Transmisión directa desde la fuente</string>
     <string name="find_your_mood">Encuentra tu estado de ánimo</string>
     <string name="progressive_blur">Desenfoque progresivo</string>
     <string name="glass_performance">Mejor rendimiento del cristal</string>
     <string name="remove_from_history">Quitar del historial</string>
-    <string name="addon_blocked_title">No se puede reproducir esta canción</string>
-    <string name="addon_blocked_quality">La calidad de audio con %1$s está en %2$s. Las canciones de %3$s solo se reproducen en Sin pérdida: cámbiala en Ajustes → Calidad de audio para reproducir esta.</string>
-    <string name="addon_blocked_watch">La música se reproduce a través de tu reloj, que limita el audio por debajo de Sin pérdida. Las canciones de %1$s volverán a sonar cuando tu teléfono recupere la música.</string>
-    <string name="download_addon_left_out_title">Descargando sin %1$s</string>
-    <string name="download_addon_not_allowed">%1$s no permite descargas, así que tus canciones se guardan desde tus otras fuentes.</string>
-    <string name="download_addon_needs_lossless_output">%1$s solo sirve música con auriculares con cable, USB o de clase LDAC conectados. Las descargas lo omiten hasta que conectes unos, así que tus canciones se guardan desde tus otras fuentes.</string>
     <string name="show_listen_together_button">Mostrar botón de Escuchar juntos</string>
     <string name="show_listen_together_button_subtitle">Si está desactivado, el reproductor solo muestra el botón de salida de audio entre la letra y la cola</string>
     <string name="font">Fuente</string>
@@ -1786,4 +1729,38 @@
     <string name="retry_failed">Reintentar fallidas</string>
     <string name="clear_finished">Borrar completadas</string>
     <string name="download_first">Descargar primero</string>
+    <string name="sources_servers">Servidores</string>
+    <string name="quality_original">Archivo original</string>
+    <string name="quality_original_detail">El archivo tal como está en tu servidor</string>
+    <string name="quality_per_hour">Unos %1$d MB por hora</string>
+    <string name="quality_per_song">Unos %1$d MB por canción</string>
+    <string name="quality_footer">Tu servidor convierte a AAC las canciones que superan esta tasa. Las que ya están por debajo se envían tal cual.</string>
+    <string name="library_sync_auto">Sincronización automática</string>
+    <string name="library_sync_auto_footer">La sincronización solo vuelve a leer lo que cambió en tu servidor. Al deslizar Inicio hacia abajo se sincroniza al momento.</string>
+    <string name="sync_hourly">Cada hora</string>
+    <string name="sync_every_3_hours">Cada 3 horas</string>
+    <string name="sync_every_6_hours">Cada 6 horas</string>
+    <string name="sync_every_12_hours">Cada 12 horas</string>
+    <string name="sync_daily">Cada día</string>
+    <string name="sync_every_3_days">Cada 3 días</string>
+    <string name="sync_weekly">Cada semana</string>
+    <string name="sync_monthly">Cada mes</string>
+    <string name="ai_places">Dónde ayuda la IA</string>
+    <string name="ai_places_footer">Con la IA desactivada, el sitio sigue ahí y se llena con lo que escuchas y con tu servidor. Las IA se configuran en Sugerencias e IA.</string>
+    <string name="ai_place_queue">Cola del reproductor</string>
+    <string name="ai_place_queue_subtitle">Canciones que siguen cuando termina la cola</string>
+    <string name="ai_place_recently_added_subtitle">Pone primero los álbumes nuevos más parecidos a lo que escuchas</string>
+    <string name="ai_place_new_to_you_subtitle">Ordena las canciones que aún no has escuchado</string>
+    <string name="ai_place_made_for_you_subtitle">Los mixes del día y Porque escuchaste</string>
+    <string name="ai_place_moment_subtitle">La playlist de este momento del día y la del fin de semana</string>
+    <string name="ai_place_moods">Estados de ánimo y emisoras</string>
+    <string name="ai_place_moods_subtitle">Find Your Mood, emisoras y mixes de artistas</string>
+    <string name="ai_place_written">Playlists escritas por IA</string>
+    <string name="ai_place_written_subtitle">La IA de AudioMuse les pone nombre y las llena cada día. Desactivadas, desaparecen de Inicio</string>
+    <string name="local_music_show">Mostrar Música local</string>
+    <string name="local_music_show_subtitle">Muestra los archivos de audio de este teléfono en la Biblioteca y en el coche. Tus descargas tienen su propia carpeta en cualquier caso.</string>
+    <string name="ai_place_recently_added">Añadidos recientemente</string>
+    <string name="ai_place_new_to_you">Nuevo para ti</string>
+    <string name="ai_place_made_for_you">Hecho para ti</string>
+    <string name="ai_place_moment">Para ahora</string>
 </resources>

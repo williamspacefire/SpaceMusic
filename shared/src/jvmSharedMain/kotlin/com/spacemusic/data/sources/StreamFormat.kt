@@ -21,9 +21,8 @@ data class StreamFormat(
     val sampleRateHz: Int? = null,
     val bitDepth: Int? = null,
     /**
-     * True when [kbps] was filled in from the tier the source was asked for
-     * rather than stated by the source — an addon's HIGH meaning 320. Still
-     * worth ranking a stream by, but not a measurement of what arrived; see
+     * True when [kbps] was filled in from the rate the source was asked for
+     * rather than stated by the source: not a measurement of what arrived; see
      * [NerdStats.sourceBitrate][com.spacemusic.data.NerdStats.sourceBitrate].
      */
     val kbpsInferred: Boolean = false,

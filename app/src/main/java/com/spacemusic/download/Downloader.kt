@@ -229,13 +229,8 @@ object Downloader {
      * Read the opening of a source URL and say what is there, or null when it
      * is nothing a download can keep.
      *
-     * Called on every candidate before it is allowed to win, not only on the
-     * winner. Some backends label an HLS playlist as FLAC (the reference addon
-     * serves one from an extensionless `/dash/{id}`), and fetched as a file
-     * that is a tiny `.flac` no player can open, reported as a success. A
-     * candidate that cannot be kept also must not win only to be thrown away,
-     * because that sends the download to YouTube past a copy that could have
-     * been kept.
+     * Some backends label an HLS playlist as FLAC, and fetched as a file that
+     * is a tiny `.flac` no player can open, reported as a success.
      *
      * @param statedCodec what the source called it, which only breaks the tie
      *   for an ID3-prefixed file. The bytes decide everything else.

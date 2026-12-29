@@ -13,23 +13,7 @@ data class SourceStream(
     val url: String,
     val format: StreamFormat = StreamFormat(),
     val headers: Map<String, String> = emptyMap(),
-    /**
-     * Whether this is less than was asked for, taken because nothing better
-     * turned up in time.
-     *
-     * Playing it is the right call — a track that plays at 128kbps beats a
-     * track that doesn't play — but it is worth knowing, because the reason is
-     * usually a catalogue that was slow rather than a catalogue that was
-     * missing.
-     */
-    val belowRequest: Boolean = false,
-    /**
-     * How long the catalogue says this recording is, when it says.
-     *
-     * Carried so a caller weighing this stream against another copy of the
-     * same recording can tell a different cut apart: measured here, a 163s
-     * track was matched to a 189s cut of the same song under the same title.
-     */
+    /** How long the server says this recording is, when it says. */
     val durationSec: Int? = null,
     /**
      * Which [MusicSource.configId] this came from, when the caller knows.
@@ -50,14 +34,11 @@ data class SourceStream(
  * an hour ago on a different network.
  */
 sealed interface StreamRequest {
-    /** Bit-exact, whatever it costs. Sources that can't do it should say so rather than substitute. */
+    /** The file as the server keeps it, whatever it costs. */
     data object Lossless : StreamRequest
 
     /** A transcode at or below [maxKbps]. What a metered connection asks for. */
     data class Capped(val maxKbps: Int) : StreamRequest
-
-    /** Whatever the source considers its best lossy rendition. */
-    data object Best : StreamRequest
 }
 
 /**
@@ -79,13 +60,11 @@ sealed interface SourceHealth {
 }
 
 /**
- * One place tracks can come from.
+ * One place tracks can come from: a server of the listener's.
  *
- * Deliberately small: a source is asked to search its own catalogue and to turn
- * one of its own track ids into something openable. It is not asked for home
- * feeds, related tracks or radio — those stay with YouTube, which is the only
- * source that has them, and a source interface wide enough to express them
- * would be an interface only one implementation could ever satisfy.
+ * Deliberately small: a source is asked to search its own library and to turn
+ * one of its own track ids into something openable. What the screens browse is
+ * asked of the server's own client.
  *
  * Implementations are constructed by [SourceRegistry] from a stored
  * [SourceConfig] and are expected to be cheap to build and safe to hold: no
@@ -97,52 +76,30 @@ sealed interface SourceHealth {
  */
 interface MusicSource {
 
-    /** The configured instance this was built from — unique across the registry. */
-    val configId: String
+    /** The stored config this was built from. */
+    val config: SourceConfig
 
-    val kind: SourceKind
+    /** The configured instance this was built from — unique across the registry. */
+    val configId: String get() = config.id
+
+    val kind: SourceKind get() = config.kind
 
     /** What the user named it, falling back to the server's own hostname. */
-    val displayName: String
+    val displayName: String get() = config.displayName
 
-    /** Reachability and credentials, for the sources screen and for skipping dead sources. */
+    /** Reachability and credentials, for the sources screen. */
     suspend fun health(): SourceHealth
 
     /**
-     * Tracks matching [query], as [Song]s already tagged with this source's id
+     * Tracks matching [target], as [Song]s already tagged with this source's id
      * so that playing one comes back here — see [SourceRegistry.trackUri].
-     *
-     * @param waitForAll whether every backend this source fans out to is worth
-     *   waiting for. False while someone is staring at a paused player, where
-     *   a straggler costs more than the rows it would have added; true for the
-     *   background pass that runs *during* playback and can afford the slow
-     *   catalogue that turns out to be the one holding the FLAC.
-     * @param request the stream this search is being made on behalf of, when it
-     *   is being made on behalf of one. A catalogue that describes its rows by
-     *   tier — most of them do, in the `audioQuality` a row advertises —
-     *   answers a different question at each one, and a search made to find
-     *   something to play at 128kbps should not be ranked on FLAC rows the
-     *   caller is never going to ask for. Null is a search nobody is about to
-     *   stream from: the user typing in the search box, where the best the
-     *   catalogue has is exactly what should be shown.
-     * @param target the recording [query] was built from, when a known track is
-     *   being looked for. Null for the search box. A source whose backend can
-     *   match on separate title and artist fields may pass them on; [query]
-     *   alone cannot tell two recordings of the same title apart.
      */
-    suspend fun search(
-        query: String,
-        limit: Int = 25,
-        waitForAll: Boolean = false,
-        request: StreamRequest? = null,
-        target: TrackMatcher.Target? = null,
-    ): List<Song>
+    suspend fun search(target: TrackMatcher.Target, limit: Int = 25): List<Song>
 
     /**
      * @param trackId this source's own id for the track, as issued by [search].
      * @return an openable stream, or null when this source turns out not to
-     *   have the track after all — which is a miss, not an error, and lets
-     *   [SourceResolver] move to the next source without logging a failure.
+     *   have the track after all — which is a miss, not an error.
      */
     suspend fun stream(trackId: String, request: StreamRequest): SourceStream?
 }

@@ -113,10 +113,8 @@
     <string name="personalized_recommendations">Nhận các đề xuất dành riêng cho bạn</string>
     <string name="play_next">Phát tiếp theo</string>
     <string name="queue">Hàng đợi</string>
-    <string name="source_unrecognised">SpaceMusic không nhận dạng được liên kết đó</string>
     <string name="source_already_added">Đã được thêm dưới tên %1$s</string>
     <string name="source_setup_required">Nhấn để hoàn tất thiết lập</string>
-    <string name="source_skipped_by_quality">Không dùng trên %1$s · chất lượng được đặt thành %2$s</string>
     <string name="source_unreachable">Hiện không thể truy cập · %1$s</string>
     <string name="checking">Đang kiểm tra…</string>
     <string name="failed">Thất bại</string>
@@ -139,9 +137,6 @@
     <string name="download_quality">Chất lượng tải xuống</string>
     <string name="download_wifi_only">Chỉ tải xuống qua Wi-Fi</string>
     <string name="converting_to_audio">Đang chuyển đổi thành âm thanh…</string>
-    <string name="dolby_atmos">Dolby Atmos</string>
-    <string name="dolby_atmos_subtitle">Phát phiên bản âm thanh vòm sống động hơn khi có sẵn.</string>
-    <string name="dolby_atmos_unavailable">Thiết bị này không hỗ trợ Atmos, các bài hát sẽ phát ở phiên bản thông thường</string>
     <string name="spatial_audio">Âm thanh không gian</string>
     <string name="spatial_audio_subtitle">Mở rộng âm trường stereo cho cảm giác đắm chìm hơn</string>
     <string name="spatial_audio_atmos_subtitle">Tạm dừng ở bản nhạc này — Dolby Atmos vốn đã có âm thanh không gian</string>
@@ -322,11 +317,6 @@
     <string name="hide_song_status">Ẩn trạng thái bài hát</string>
     <string name="hide_song_status_subtitle">Ẩn dòng “Phát từ” hoặc “Được phát bởi” trong trình phát chính</string>
     <string name="off">Tắt</string>
-    <string name="low">Thấp</string>
-    <string name="medium">Trung bình</string>
-    <string name="high">Cao</string>
-    <string name="standard">Tiêu chuẩn</string>
-    <string name="lossless">Lossless</string>
     <string name="system">Hệ thống</string>
     <string name="light">Sáng</string>
     <string name="dark">Tối</string>
@@ -336,7 +326,6 @@
     <string name="animated_cover_art_subtitle">Phát video vòng lặp mà một số bản phát hành cung cấp thay vì ảnh tĩnh</string>
     <string name="miscellaneous_footer">Khi bật, việc đóng ứng dụng khỏi màn hình ứng dụng gần đây cũng sẽ dừng phát nhạc.</string>
     <string name="dont_repeat_songs_subtitle">Tự động phát sẽ không gợi ý bài hát đã phát hoặc đã được gợi ý trong phiên này</string>
-    <string name="download_quality_subtitle">%1$s mỗi bài, bất kể loại kết nối</string>
     <string name="filter_non_music_audio">Lọc âm thanh không phải nhạc</string>
     <string name="filter_non_music_audio_subtitle">Ẩn các đoạn âm thanh dưới 30 giây, tệp WAV, ghi âm giọng nói, bản thu âm và âm thanh hệ thống</string>
     <string name="performance">Hiệu năng</string>
@@ -359,7 +348,6 @@
     <string name="activity_name_message">Nội dung theo sau động từ trên hồ sơ. Để trống để sử dụng %1$s.</string>
     <string name="activity_playing">Đang phát</string>
     <string name="activity_watching">Đang xem</string>
-    <string name="add_addon">Thêm tiện ích mở rộng</string>
     <string name="add_subsonic">Thêm Navidrome / Subsonic</string>
     <string name="add_subsonic_detail">Máy chủ nhạc của riêng bạn: nghệ sĩ, album, danh sách phát và radio từ thư viện của bạn</string>
     <string name="audiomuse">AudioMuse-AI</string>
@@ -370,12 +358,9 @@
     <string name="subsonic_catalogue">Dùng làm danh mục</string>
     <string name="subsonic_catalogue_detail">Trang chủ, tìm kiếm, khám phá và thư viện lấy từ máy chủ của bạn; YouTube bổ sung những gì nó không có</string>
     <string name="subsonic_url_description">Địa chỉ máy chủ như trình duyệt sẽ mở, vd. https://music.example.com</string>
-    <string name="add_addon_detail">Trỏ SpaceMusic tới máy chủ tiện ích bạn tự lưu trữ hoặc được chia sẻ liên kết</string>
     <string name="add_to_queue">Thêm vào hàng đợi</string>
     <string name="after_this_song">Sau bài hát này</string>
-    <string name="always_on">Luôn bật</string>
     <string name="api_token">Mã token API</string>
-    <string name="audio_quality_connection">Khi kết nối %1$s</string>
     <string name="back_in_future_version">Sẽ quay trở lại trong phiên bản tương lai</string>
     <string name="buttons">Các nút</string>
     <string name="clear_name">Xóa tên</string>
@@ -402,7 +387,6 @@
     <string name="discord_token_warning">Discord không cung cấp API cho phép ứng dụng đặt trạng thái của bạn, vì vậy tính năng này đăng nhập bằng tài khoản của bạn và sử dụng giao thức của Discord. Token của bạn được mã hóa trên thiết bị này và chỉ gửi đến Discord. Token cấp toàn quyền truy cập tài khoản của bạn, và việc tự động hóa tài khoản vi phạm điều khoản của Discord. Bạn chỉ nên sử dụng nếu chấp nhận rủi ro này.</string>
     <string name="done">Xong</string>
     <string name="download">Tải xuống</string>
-    <string name="download_quality_dialog_subtitle">Dành cho các tệp được lưu trên thiết bị này</string>
     <string name="downloaded">Đã tải</string>
     <string name="drag_to_reorder">Kéo để sắp xếp lại</string>
     <string name="enabled">Đã bật</string>
@@ -418,8 +402,6 @@
     <string name="stereo">Stereo</string>
     <string name="history">Lịch sử</string>
     <string name="sources">Nguồn nhạc</string>
-    <string name="wifi">Wi-Fi</string>
-    <string name="mobile_data">Dữ liệu di động</string>
     <string name="couldnt_load_tracks">Không thể tải các bài hát này</string>
     <string name="wifi_only_download_refusal">Tải xuống đang bị giới hạn chỉ qua Wi-Fi. Hãy tắt tùy chọn đó trong Cài đặt để sử dụng dữ liệu di động.</string>
     <string name="pinned_playlist_limit">Chỉ có thể ghim tối đa %1$d danh sách phát</string>
@@ -496,7 +478,6 @@
     <string name="max_delay_subtitle">Độ trễ scrobble tối đa tính bằng giây</string>
     <string name="min_song_duration">Thời lượng bài hát tối thiểu</string>
     <string name="min_song_duration_subtitle">Các bài hát ngắn hơn sẽ không được scrobble</string>
-    <string name="addon_url_description">Dán URL của tiện ích mở rộng — đường dẫn gốc hoặc manifest.json. SpaceMusic sẽ đọc các mục có thể tìm kiếm và phát, sau đó yêu cầu bản nhạc qua giao thức HTTP tiêu chuẩn.</string>
     <string name="monthly_listeners">%1$s người nghe hàng tháng</string>
     <string name="name">Tên</string>
     <string name="no_playlists_yet">Chưa có danh sách phát nào. Dùng hàng bên trên để tạo danh sách phát.</string>
@@ -514,8 +495,6 @@
     <string name="preview">Xem trước</string>
     <string name="prioritize_syllable_lyrics">Ưu tiên lời đồng bộ từng từ</string>
     <string name="prioritize_syllable_lyrics_subtitle">Tiếp tục tìm kiếm thay vì dừng lại ở lời đồng bộ từng dòng để tìm lời bài hát đồng bộ từng từ</string>
-    <string name="quality_hourly">%1$s · %2$s</string>
-    <string name="quality_per_track">%1$s · %2$s mỗi bài</string>
     <string name="queued">Đã thêm vào hàng đợi</string>
     <string name="remove">Xóa</string>
     <string name="remove_from_liked">Xóa khỏi Nhạc đã thích</string>
@@ -546,16 +525,7 @@
     <string name="sleep_timer">Hẹn giờ tắt</string>
     <string name="sleep_timer_custom">Tùy chỉnh</string>
     <string name="start_sleep_timer">Bắt đầu hẹn giờ</string>
-    <string name="sources_no_lossless">Không có nguồn nào được bật có thể cung cấp âm thanh Lossless. Hãy thêm tiện ích mở rộng để phát các tệp Lossless mà không cần chuyển mã.</string>
-    <string name="sources_order_footer">Nếu một nguồn không có bản nhạc hoặc không thể kết nối, SpaceMusic sẽ thử nguồn tiếp theo. Các nguồn nằm trên YouTube có thể thay thế bản ghi âm của YouTube khi tìm được phiên bản tốt hơn.</string>
-    <string name="sources_order_header">Các nguồn nhạc, được thử theo thứ tự này</string>
-    <string name="sources_quality_capped">Kết nối này được đặt dưới chất lượng Cao, vì vậy luồng phát sẽ được chuyển mã để phù hợp giới hạn đó. Việc tải xuống không bị ảnh hưởng.</string>
-    <string name="sources_subtitle">Nguồn cung cấp âm thanh và thứ tự ưu tiên</string>
-    <string name="source_matching">Khớp nguồn</string>
-    <string name="upgrade_length_slack">Dung sai độ dài bản nhạc</string>
-    <string name="upgrade_length_slack_subtitle">Chênh lệch thời lượng tối đa cho phép của luồng thay thế</string>
-    <string name="upgrade_length_slack_footer">Dung sai lớn hơn chấp nhận nhiều kết quả khớp hơn; dung sai nhỏ hơn sẽ chặt chẽ hơn. Mặc định là 5 giây.</string>
-    <string name="seconds_short">%1$d giây</string>
+    <string name="sources_subtitle">Máy chủ nhạc và thư mục mạng của bạn</string>
     <string name="spdc_token">Token sp_dc</string>
     <string name="spotify_canvas_setup">Thiết lập Spotify</string>
     <string name="spotify_canvas_setup_description">Để sử dụng Spotify Canvas, hãy cung cấp cookie sp_dc trên Spotify của bạn.</string>
@@ -886,12 +856,8 @@
 
     <string name="content_preferences">Content Preferences</string>
     <string name="hide_recents">Hide Recents</string>
-    <string name="hide_home_videos">Hide videos from Home</string>
-    <string name="hide_home_videos_subtitle">Shelves of only videos go too. Search, artists and playlists still show them</string>
     <string name="hide_top_picks">Hide Top Picks for You</string>
     <string name="hide_home_moods">Hide Find Your Mood</string>
-    <string name="square_video_thumbnails">Square video thumbnails</string>
-    <string name="square_video_thumbnails_subtitle">Show music videos as squares everywhere, including the player</string>
     <string name="smart_version_alignment">Smart audio alignment</string>
 
     <string name="smart_version_alignment_subtitle">Analyze audio waveforms to match the exact corresponding playback moment</string>
@@ -994,9 +960,6 @@
 
     <string name="translation_language_subtitle">Follows the app language</string>
 
-    <string name="jiosaavn_mismatch_warning">Có thể khớp nhầm phiên bản bài hát. Hãy tự chịu rủi ro khi bật.</string>
-    <string name="enable_jiosaavn">Bật JioSaavn?</string>
-    <string name="enable_anyway">Vẫn bật</string>
 
     <string name="search_languages">Search languages</string>
 
@@ -1236,32 +1199,22 @@
     <string name="prioritize_spotify_canvas">Ưu tiên Spotify Canvas</string>
     <string name="prioritize_spotify_canvas_subtitle">Thử Spotify trước Apple Music và các nhà cung cấp ảnh bìa động khác</string>
 
-    <string name="source_needs_lossless_output">Cần đầu ra lossless · hãy dùng thiết bị hỗ trợ lossless</string>
-    <string name="source_needs_lossless_bt_codec">Cần đầu ra lossless · Bluetooth đang dùng %1$s; hãy dùng thiết bị hỗ trợ lossless</string>
     <string name="bt_codec_upgrade_title">Chuyển sang %1$s</string>
     <string name="bt_codec_upgrade_detail">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
     <string name="bt_codec_upgrade_detail_enable">Tai nghe của bạn hỗ trợ %1$s nhưng điện thoại đang dùng %2$s. Nhấn để mở Thông tin điện thoại, nhấn Số hiệu bản tạo 7 lần để bật Tùy chọn nhà phát triển, rồi đặt Codec âm thanh Bluetooth thành %1$s.</string>
-    <string name="source_needs_lossless_bt_upgrade">Cần đầu ra lossless · Bluetooth đang dùng %1$s nhưng tai nghe của bạn hỗ trợ %2$s</string>
-    <string name="source_needs_lossless_bt_unknown">Cần đầu ra lossless · không xác định được codec Bluetooth đang dùng</string>
-    <string name="source_downloads_on">Cho phép tải xuống</string>
-    <string name="source_downloads_off">Chỉ phát trực tuyến</string>
-    <string name="lossless_output_permission">Kiểm tra codec Bluetooth</string>
-    <string name="lossless_output_permission_detail">Cho phép Thiết bị lân cận để tai nghe LDAC hoặc LHDC mở khóa addon lossless</string>
     <string name="cached_songs">Bài hát đã lưu bộ nhớ đệm</string>
-    <string name="cached_songs_subtitle">Bài hát từ YouTube và JioSaavn trong bộ nhớ đệm</string>
-    <string name="cached_songs_empty">Chưa có bài hát nào trong bộ nhớ đệm. Bài hát bạn phát từ YouTube hoặc JioSaavn sẽ hiện ở đây.</string>
+    <string name="cached_songs_subtitle">Các bài hát trong bộ nhớ đệm</string>
+    <string name="cached_songs_empty">Chưa có bài hát nào trong bộ nhớ đệm. Những bài bạn phát sẽ xuất hiện ở đây.</string>
     <string name="cached_song_partial">Một phần</string>
     <string name="remove_from_cache">Xóa khỏi bộ nhớ đệm</string>
     <string name="cached_song_remove">Xóa</string>
     <string name="removed_from_cache">Đã xóa khỏi bộ nhớ đệm bài hát</string>
     <string name="show_cache_folder">Hiện thư mục bài hát trong bộ nhớ đệm</string>
-    <string name="show_cache_folder_subtitle">Thêm vào Thư viện một thư mục chứa các bài hát YouTube và JioSaavn được lưu trong bộ nhớ đệm</string>
+    <string name="show_cache_folder_subtitle">Thêm vào Thư viện một thư mục gồm các bài hát được giữ trong bộ nhớ đệm</string>
     <string name="song_cache_unlimited">Không giới hạn</string>
     <string name="song_cache_unlimited_subtitle">Không giới hạn. Âm thanh trong bộ nhớ đệm có thể tăng cho đến khi đầy bộ nhớ.</string>
     <string name="clear_song_cache_title">Xóa bộ nhớ đệm bài hát?</string>
     <string name="clear_song_cache_warning">Tất cả bài hát trong bộ nhớ đệm sẽ bị xóa và thư mục bài hát trong bộ nhớ đệm sẽ trống. Chúng sẽ được phát trực tuyến lại vào lần phát tiếp theo.</string>
-    <string name="lossless_output_permission_denied">Quyền thiết bị gần đang tắt</string>
-    <string name="lossless_output_permission_denied_detail">Nhấn để mở Cài đặt và cho phép Thiết bị gần — thiếu quyền này chúng tôi không đọc được bộ giải mã Bluetooth của bạn</string>
     <string name="recent_album">Album gần đây</string>
     <string name="recent_ep">EP gần đây</string>
     <string name="recent_single">Đơn gần đây</string>
@@ -1276,8 +1229,6 @@
     <string name="artist_signatures_url_hint">https://signatures.example.com</string>
     <string name="artist_signatures_unconfigured">Chưa được định cấu hình — nhấn để đặt URL API</string>
     <string name="artist_signatures_test_failed">Không thể kết nối tới API tại URL này</string>
-    <string name="search_source_addons">Addon</string>
-    <string name="search_addons_none">Chưa bật addon nào. Hãy thêm một addon trong Cài đặt → Nguồn.</string>
     <string name="app_icon">Biểu tượng ứng dụng</string>
     <string name="app_icon_default">Mặc định</string>
     <string name="show_queue_history">Hiện lịch sử hàng đợi</string>
@@ -1307,18 +1258,10 @@
     <string name="offline_playlist_empty">Danh sách phát này vẫn trống. Thêm bài hát từ menu của chúng.</string>
     <string name="offline_liked_empty">Các bài hát bạn thích trên thiết bị này sẽ hiện ở đây</string>
     <string name="saved_on_this_device">Đã lưu trên thiết bị này</string>
-    <string name="direct_source_stream_in_party">Tắt khi bạn đang trong bữa tiệc Listen Together</string>
-    <string name="direct_source_stream">Phát trực tiếp từ nguồn</string>
     <string name="find_your_mood">Tìm tâm trạng của bạn</string>
     <string name="progressive_blur">Làm mờ dần</string>
     <string name="glass_performance">Hiệu năng kính tốt hơn</string>
     <string name="remove_from_history">Xóa khỏi lịch sử</string>
-    <string name="addon_blocked_title">Không thể phát bài hát này</string>
-    <string name="addon_blocked_quality">Chất lượng âm thanh khi dùng %1$s đang đặt là %2$s. Bài hát từ %3$s chỉ phát ở Lossless — hãy đổi trong Cài đặt → Chất lượng âm thanh để phát bài này.</string>
-    <string name="addon_blocked_watch">Nhạc đang phát qua đồng hồ của bạn, vốn giới hạn âm thanh dưới Lossless. Bài hát từ %1$s sẽ phát lại khi điện thoại lấy lại quyền phát nhạc.</string>
-    <string name="download_addon_left_out_title">Đang tải xuống không dùng %1$s</string>
-    <string name="download_addon_not_allowed">%1$s không cho phép tải xuống, nên bài hát của bạn được lưu từ các nguồn khác.</string>
-    <string name="download_addon_needs_lossless_output">%1$s chỉ phát nhạc khi có tai nghe có dây, USB hoặc chuẩn LDAC được kết nối. Lượt tải xuống sẽ bỏ qua nó cho đến khi có tai nghe như vậy, nên bài hát của bạn được lưu từ các nguồn khác.</string>
     <string name="show_listen_together_button">Hiện nút Listen together</string>
     <string name="show_listen_together_button_subtitle">Khi tắt, trình phát chỉ hiện nút đầu ra âm thanh giữa lời bài hát và hàng đợi</string>
     <string name="font">Phông chữ</string>
@@ -1718,4 +1661,38 @@
     <string name="retry_failed">Thử lại mục lỗi</string>
     <string name="clear_finished">Xóa mục đã xong</string>
     <string name="download_first">Tải trước</string>
+    <string name="sources_servers">Máy chủ</string>
+    <string name="quality_original">Tệp gốc</string>
+    <string name="quality_original_detail">Tệp đúng như trên máy chủ của bạn</string>
+    <string name="quality_per_hour">Khoảng %1$d MB mỗi giờ</string>
+    <string name="quality_per_song">Khoảng %1$d MB mỗi bài</string>
+    <string name="quality_footer">Máy chủ chuyển các bài trên mức này sang AAC. Những bài đã thấp hơn được gửi nguyên trạng.</string>
+    <string name="library_sync_auto">Tự động đồng bộ</string>
+    <string name="library_sync_auto_footer">Mỗi lần đồng bộ chỉ đọc lại những gì đã thay đổi trên máy chủ. Kéo Trang chủ xuống sẽ đồng bộ ngay.</string>
+    <string name="sync_hourly">Mỗi giờ</string>
+    <string name="sync_every_3_hours">Mỗi 3 giờ</string>
+    <string name="sync_every_6_hours">Mỗi 6 giờ</string>
+    <string name="sync_every_12_hours">Mỗi 12 giờ</string>
+    <string name="sync_daily">Mỗi ngày</string>
+    <string name="sync_every_3_days">Mỗi 3 ngày</string>
+    <string name="sync_weekly">Mỗi tuần</string>
+    <string name="sync_monthly">Mỗi tháng</string>
+    <string name="ai_places">Nơi AI hỗ trợ</string>
+    <string name="ai_places_footer">Khi tắt AI, mục đó vẫn còn và được lấp đầy bằng những gì bạn nghe và máy chủ của bạn. Bản thân các AI được thiết lập trong phần Gợi ý và AI.</string>
+    <string name="ai_place_queue">Hàng chờ trình phát</string>
+    <string name="ai_place_queue_subtitle">Những bài tiếp theo khi hết hàng chờ</string>
+    <string name="ai_place_recently_added_subtitle">Đưa lên trước các album mới gần với những gì bạn nghe</string>
+    <string name="ai_place_new_to_you_subtitle">Sắp xếp những bài bạn chưa từng nghe</string>
+    <string name="ai_place_made_for_you_subtitle">Các bản mix trong ngày và Vì bạn đã nghe</string>
+    <string name="ai_place_moment_subtitle">Danh sách phát cho thời điểm này trong ngày và cho cuối tuần</string>
+    <string name="ai_place_moods">Tâm trạng và trạm phát</string>
+    <string name="ai_place_moods_subtitle">Find Your Mood, trạm phát và mix nghệ sĩ</string>
+    <string name="ai_place_written">Danh sách phát do AI viết</string>
+    <string name="ai_place_written_subtitle">AI của AudioMuse đặt tên và chọn bài mỗi ngày. Khi tắt, chúng biến mất khỏi Trang chủ</string>
+    <string name="local_music_show">Hiện Nhạc trên máy</string>
+    <string name="local_music_show_subtitle">Liệt kê các tệp âm thanh trên điện thoại này trong Thư viện và trên xe. Các bài đã tải xuống vẫn có thư mục riêng.</string>
+    <string name="ai_place_recently_added">Mới thêm gần đây</string>
+    <string name="ai_place_new_to_you">Mới với bạn</string>
+    <string name="ai_place_made_for_you">Dành riêng cho bạn</string>
+    <string name="ai_place_moment">Dành cho lúc này</string>
 </resources>

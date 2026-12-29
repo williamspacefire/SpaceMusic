@@ -2,7 +2,7 @@ package com.spacemusic.download
 
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
-import com.spacemusic.data.settings.DownloadQuality
+import com.spacemusic.data.settings.AudioQuality
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -32,7 +32,7 @@ class DownloadQueueTest {
     @Before
     fun start() {
         server.start()
-        AppSettings.downloadQuality.value = DownloadQuality.LOSSLESS
+        AppSettings.downloadQuality.value = AudioQuality.LOSSLESS
         AppSettings.simultaneousDownloads.value = 2
     }
 
@@ -94,9 +94,9 @@ class DownloadQueueTest {
 
     @Test
     fun `converted qualities keep their own ceiling`() {
-        assertEquals(10, Downloads.transferLimit(10, DownloadQuality.LOSSLESS))
-        assertEquals(Downloads.TRANSCODE_LIMIT, Downloads.transferLimit(10, DownloadQuality.HIGH))
-        assertEquals(2, Downloads.transferLimit(2, DownloadQuality.STANDARD))
+        assertEquals(10, Downloads.transferLimit(10, AudioQuality.LOSSLESS))
+        assertEquals(Downloads.TRANSCODE_LIMIT, Downloads.transferLimit(10, AudioQuality.HIGH))
+        assertEquals(2, Downloads.transferLimit(2, AudioQuality.KBPS_128))
     }
 
     @Test

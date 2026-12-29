@@ -31,6 +31,7 @@ import com.spacemusic.data.model.ShelfKind
 import com.spacemusic.data.model.ShelfLayout
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.model.UiState
+import com.spacemusic.data.settings.AiPlace
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.ai.CloudTaste
@@ -463,8 +464,11 @@ object SubsonicRepository {
                 val asking = AutoPlaylists.current(key, SubsonicLibraryCache.cachedSongs()).filterNot { it.widened }.flatMap { it.seeds }
                 if (asking.isNotEmpty()) Suggestions.learnAround(muse, asking)
             }
-            SongReader.onLibrary()
-            CloudTaste.onLibrary(key, SubsonicLibraryCache.cachedSongs())
+            // Neither is put to work with nowhere left to have a say.
+            if ((AiPlace.entries - AiPlace.WRITTEN).any(AppSettings::aiIn)) {
+                SongReader.onLibrary()
+                CloudTaste.onLibrary(key, SubsonicLibraryCache.cachedSongs())
+            }
             suggestedShelves(subsonic, key) + automaticShelves(subsonic, key)
         }.onFailure { TrackLog.w(TAG, "suggestions failed: ${it.message}") }.getOrDefault(emptyList())
     }
@@ -482,6 +486,7 @@ object SubsonicRepository {
         // because a generation failed; the fresh one lands when it lands.
         val lists = SubsonicLibraryCache.aiPlaylistsOf(day)
             .ifEmpty { SubsonicLibraryCache.latestAiPlaylists(day + 1).orEmpty() }
+            .filter { it.local || AppSettings.aiIn(AiPlace.WRITTEN) }
         return lists.map { playlist ->
             KeyedMix(
                 ShelfItem(
@@ -649,6 +654,8 @@ object SubsonicRepository {
      * simply is retried on the next one.
      */
     private suspend fun ensureAiPlaylists(subsonic: SubsonicClient, key: String) {
+        // Without AudioMuse they are the server's own counting, and no AI's.
+        if (!AppSettings.aiIn(AiPlace.WRITTEN) && audiomuse() != null) return
         val today = LocalDate.now().toEpochDay()
         for (day in listOf(today, today + 1)) {
             if (SubsonicLibraryCache.aiPlaylistsOf(day).isNotEmpty()) continue
@@ -1022,10 +1029,10 @@ object SubsonicRepository {
      * What came into the library last, led by the few of it that read like
      * what the listener plays: among the [listed], a big import would bury
      * them. Only an AI can tell, for nobody has played these yet, and without
-     * one they stay as they came in.
+     * one, or with it off here, they stay as they came in.
      */
     private suspend fun addedShelf(listed: List<SubsonicAlbum>, subsonic: SubsonicClient, key: String): HomeShelf? {
-        val fitting = runCatching {
+        val fitting = if (!AppSettings.aiIn(AiPlace.RECENTLY_ADDED)) emptyList() else runCatching {
             Listener.of(key).fitting(listed.map { SubsonicLibraryCache.songsOfAlbum(it.id) }, Suggestions.named().take(MIX_POOL))
                 .take(ADDED_LEADING)
                 .map(listed::get)
@@ -2199,7 +2206,7 @@ object SubsonicRepository {
             val answer = if (online) runCatching { muse.similarTracks(seedTrackId, limit = limit * RADIO_AMONG).map { it.itemId } }.getOrNull() else null
             answer?.takeIf { it.isNotEmpty() } ?: Suggestions.around(seedTrackId)
         }.minus(seedTrackId).playable(limit * RADIO_AMONG)
-        val ai = com.spacemusic.data.settings.AppSettings.queueAi.value
+        val ai = AppSettings.queueAi.value
         suspend fun fit(ids: List<String>): Listener.Order =
             if (ai) withContext(Dispatchers.Default) { listener.order(ids, RADIO_SAY) } else Listener.Order(ids, emptySet())
         val fitted = fit(named)
@@ -2654,7 +2661,7 @@ object SubsonicRepository {
         SubsonicLibraryCache.ensureSongsLoaded()
         val day = LocalDate.now().toEpochDay()
         // The answer this spec gave today stands in for the read.
-        val stored = SubsonicLibraryCache.mixAnswerOf(spec, day)
+        val stored = answerOfToday(spec, day)
         val songs = stored?.songs?.map { row -> SubsonicSongs.songOf(row, key, subsonic) }?.markedIn(stored.chosen)
             ?: resolveMix(spec, subsonic, key)
         val family = mixFamily(spec)
@@ -2683,6 +2690,16 @@ object SubsonicRepository {
         return rows.map { row -> SubsonicSongs.songOf(row, key, subsonic) }
     }
 
+    /**
+     * What [spec] gave today. A mix AudioMuse cast before the listener switched
+     * the AI there on or off is cast again, while AudioMuse can be asked.
+     */
+    private suspend fun answerOfToday(spec: String, day: Long): SubsonicLibraryCache.MixAnswer? =
+        SubsonicLibraryCache.mixAnswerOf(spec, day)?.takeIf { answer ->
+            answer.ai == AppSettings.aiIn(AiPlace.MOODS) || mixFamily(spec) == null ||
+                !serverOnline.value || audiomuse() == null
+        }
+
     /** The mixes being resolved right now, so a tap joins the preparation it overtook. */
     private val resolvingMixes = java.util.concurrent.ConcurrentHashMap<String, Deferred<List<Song>>>()
 
@@ -2692,7 +2709,7 @@ object SubsonicRepository {
         val mine = aiScope.async(start = CoroutineStart.LAZY) {
             try {
                 // One that finished between the caller's look and this one.
-                SubsonicLibraryCache.mixAnswerOf(spec, LocalDate.now().toEpochDay())
+                answerOfToday(spec, LocalDate.now().toEpochDay())
                     ?.let { answer -> return@async answer.songs.map { SubsonicSongs.songOf(it, key, subsonic) }.markedIn(answer.chosen) }
                 val standIn = AtomicBoolean(false)
                 val songs = runCatching { mixSongs(spec, subsonic, key, standIn) }
@@ -2729,9 +2746,9 @@ object SubsonicRepository {
         SubsonicLibraryCache.ensureSongsLoaded()
         val day = LocalDate.now().toEpochDay()
         for (spec in browseIds.mapNotNull { SubsonicSongs.mixOf(it)?.second }.distinct()) {
-            if (mixFamily(spec) == null || SubsonicLibraryCache.mixAnswerOf(spec, day) != null) continue
+            if (mixFamily(spec) == null || answerOfToday(spec, day) != null) continue
             resolveMix(spec, subsonic, key)
-            if (SubsonicLibraryCache.mixAnswerOf(spec, day) == null) return@withLock
+            if (answerOfToday(spec, day) == null) return@withLock
         }
     }
 
@@ -2758,7 +2775,13 @@ object SubsonicRepository {
         }.filterNotNull()
         if (rows.isNotEmpty()) {
             SubsonicLibraryCache.storeMixAnswer(
-                SubsonicLibraryCache.MixAnswer(spec, LocalDate.now().toEpochDay(), rows, songs.filter { it.byAi }.map(::trackIdOf)),
+                SubsonicLibraryCache.MixAnswer(
+                    spec = spec,
+                    day = LocalDate.now().toEpochDay(),
+                    songs = rows,
+                    chosen = songs.filter { it.byAi }.map(::trackIdOf),
+                    ai = AppSettings.aiIn(AiPlace.MOODS),
+                ),
             )
         }
     }
@@ -2802,7 +2825,7 @@ object SubsonicRepository {
                     .map { answer -> MixRotation.Served(answer.spec, family, today, answer.songs.map { it.id }) }
                 // What fits the mood or the artist, and of that what fits the
                 // listener: one likes their energetic songs loud, another fast.
-                val fitted = Listener.of(key).order(pool.keys.toList())
+                val fitted = Listener.of(key).order(pool.keys.toList(), ai = AppSettings.aiIn(AiPlace.MOODS))
                 val order = MixRotation.order(
                     pool = fitted.ids,
                     lastServed = MixRotation.lastServed(SubsonicLibraryCache.servedMixes() + siblings, family),

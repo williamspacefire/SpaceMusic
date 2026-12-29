@@ -9,7 +9,7 @@ import android.provider.MediaStore
 import androidx.work.WorkManager
 import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
-import com.spacemusic.data.settings.DownloadQuality
+import com.spacemusic.data.settings.AudioQuality
 import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.subsonic.SubsonicSongs
@@ -84,7 +84,7 @@ class DownloadTestReceiver : BroadcastReceiver() {
                     if (delete) {
                         Downloads.delete(app, song.videoId)
                     } else {
-                        rung?.let { named -> DownloadQuality.entries.firstOrNull { it.name == named } }
+                        rung?.let { named -> AudioQuality.entries.firstOrNull { it.name == named } }
                             ?.let(AppSettings::setDownloadQuality)
                         Downloads.enqueue(app, song)
                     }

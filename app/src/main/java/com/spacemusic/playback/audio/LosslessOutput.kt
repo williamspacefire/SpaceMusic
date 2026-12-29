@@ -19,12 +19,12 @@ import java.util.Locale
 
 /**
  * Whether the phone has an output connected right now that can carry lossless
- * audio — the test behind an addon's `checkValidLossless`.
+ * audio, for the pipeline dialog to say.
  *
  * Lossless here means the file's samples reach the listener's converter
  * without being re-encoded into a lossy format first. A cable does that by
- * construction; Bluetooth only does it — or comes close enough that addons
- * asking for this accept it — on a handful of high-bitrate codecs:
+ * construction; Bluetooth only does it — or comes close enough to count
+ * here — on a handful of high-bitrate codecs:
  *
  *  - **Wired:** 3.5mm headphones or headset, analog/digital line out, aux.
  *  - **USB:** USB-C headphones, USB DACs and USB audio accessories.
@@ -195,8 +195,7 @@ object LosslessOutput {
 
     /**
      * LDAC, any LHDC generation, aptX Lossless or SSC UHQ — by the name Android
-     * reports. This is the gate addons with `checkValidLossless` use, so these
-     * high-bitrate codecs keep those addons available. Samsung's codec may be
+     * reports. Samsung's codec may be
      * named for the family alone ("SSC", "Samsung Seamless") whichever mode it
      * is in, so a Samsung name without "UHQ" still counts when it runs at
      * 88.2 kHz or above: UHQ is the only Samsung mode that does.
@@ -212,7 +211,7 @@ object LosslessOutput {
     /**
      * Whether a Bluetooth codec carries the samples unchanged — aptX Lossless
      * only. Narrower than [isLosslessBluetoothCodec] on purpose: LDAC and LHDC
-     * are good enough for the addon gate but are still a lossy re-encode, and
+     * come close enough to count but are still a lossy re-encode, and
      * the pipeline dialog's bit-exact verdict has to say so.
      */
     internal fun isBitExactBluetoothCodec(name: String): Boolean {

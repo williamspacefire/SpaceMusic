@@ -265,7 +265,7 @@ class DirectAudioStreamingRegressionTest {
             description = "Direct PCM supported",
         )
 
-        listOf("local", "Unified", "JioSaavn", "Addon").forEach { providerName ->
+        listOf("local", "Unified", "Navidrome").forEach { providerName ->
             val source = SourceDescriptor(
                 encoding = "audio/flac",
                 sampleRateHz = 96000,

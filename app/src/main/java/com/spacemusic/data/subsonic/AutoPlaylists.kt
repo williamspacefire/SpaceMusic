@@ -1,5 +1,7 @@
 package com.spacemusic.data.subsonic
 
+import com.spacemusic.data.settings.AiPlace
+import com.spacemusic.data.settings.AppSettings
 import android.content.Context
 import com.spacemusic.data.TrackLog
 import com.spacemusic.data.stats.ListenLog
@@ -134,11 +136,12 @@ object AutoPlaylists {
             val habits by lazy(LazyThreadSafetyMode.NONE) { habits(library, server, now, zone) }
             val heard by lazy(LazyThreadSafetyMode.NONE) { Suggestions.heardOf(library) }
 
+            val ai = AppSettings.aiIn(AiPlace.MOMENT)
             val made = mutableListOf<Made>()
             suspend fun offer(empty: Made, make: suspend (Made) -> Made?) {
                 val last = kept.firstOrNull { it.server == server && it.spec == empty.spec }
                 val stands = last != null && (last.widened || last.seeds.none { Suggestions.around(it).isNotEmpty() }) &&
-                    (last.seeds.isEmpty() || Reading.voices(server) and last.voices.inv() == 0) &&
+                    (last.seeds.isEmpty() || (if (ai) Reading.voices(server) and last.voices.inv() else last.voices) == 0) &&
                     (last.voices == 0 || last.chosen != null)
                 (if (stands) last else make(empty) ?: last)?.let(made::add)
             }
@@ -224,7 +227,8 @@ object AutoPlaylists {
         val known = heard.mapTo(HashSet()) { it.id }
         fun isNew(id: String) = id !in known && byId[id]?.let(Suggestions::isASong) == true && !habits.turnedDown(id, 0L)
         val named = Taste.votes(seeds, around).filter(::isNew)
-        val reading = Reading.of(empty.server, heard, habits, byId)
+        val ai = AppSettings.aiIn(AiPlace.MOMENT)
+        val reading = if (ai) Reading.of(empty.server, heard, habits, byId) else null
         val ranked = when {
             reading == null -> named
             // Without AudioMuse, what reads alike stands in for what sounds alike.
@@ -239,7 +243,7 @@ object AutoPlaylists {
             ids = ids,
             seeds = seeds,
             widened = around.values.any { it.isNotEmpty() },
-            voices = Reading.voices(empty.server),
+            voices = if (ai) Reading.voices(empty.server) else 0,
             chosen = ids.filter { it in raised },
         )
     }

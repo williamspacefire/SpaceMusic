@@ -152,10 +152,8 @@ import com.spacemusic.data.scrobbling.ScrobbleManager
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.AudioQuality
 import com.spacemusic.data.settings.BitPerfectMode
-import com.spacemusic.data.settings.permits
 import com.spacemusic.data.settings.EqualizerMode
 import com.spacemusic.data.settings.OutputPcmMode
-import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceResolver
 import com.spacemusic.data.sources.SourceStream
 import com.spacemusic.data.sources.StreamRequest
@@ -825,9 +823,6 @@ class PlaybackService : MediaLibraryService() {
                 consecutiveErrorSkips = 0
             }
             scheduleRecentNote(audibleMediaId)
-            // Nothing to fetch ahead of time while paused, and a pause is
-            // often the last thing that happens before the process goes idle.
-            if (isPlaying) prefetchAround(exoPlayer)
             savePlaybackState(exoPlayer)
             // Not strictly needed for the glyph — onPlayWhenReadyChanged has
             // already flipped that — but this is where hasNext/hasPrevious and
@@ -943,7 +938,6 @@ class PlaybackService : MediaLibraryService() {
                 }
                 if (handover == null) followSeek(exoPlayer, newPosition.positionMs.coerceAtLeast(0L))
                 invalidateQueueUndo()
-                lastSeekAt = SystemClock.elapsedRealtime()
                 if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex &&
                     newPosition.positionMs < oldPosition.positionMs - WENT_BACK_MS
                 ) {
@@ -1126,7 +1120,6 @@ class PlaybackService : MediaLibraryService() {
             // off it — see [positionNow].
             noteReportedPosition(exoPlayer)
             checkQueueUndoValidity()
-            if (exoPlayer.isPlaying) prefetchAround(exoPlayer)
             // A queue edit can change what follows gaplessly, and the loudness
             // stage switches to that track on its own at the boundary.
             activeLoudness().nextMediaId = nextMediaIdOf(exoPlayer)
@@ -1373,24 +1366,6 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
-            // Every resolve reads the ceiling afresh, but not everything that
-            // plays is resolved afresh — see [onCeilingLowered].
-            var previous = AppSettings.effectiveAudioQuality
-            combine(
-                AppSettings.audioQualityWifi,
-                AppSettings.audioQualityCellular,
-                AppSettings.meteredConnection,
-                AppSettings.streamCeilingOverride,
-            ) { _, _, _, _ -> AppSettings.effectiveAudioQuality }
-                .distinctUntilChanged()
-                .collect { ceiling ->
-                    val lost = SourceKind.entries.filter { previous.permits(it) && !ceiling.permits(it) }
-                    previous = ceiling
-                    if (lost.isNotEmpty()) onCeilingLowered(ceiling, lost)
-                }
-        }
-
-        scope.launch {
             // A network flip caught the moment the system reports it, instead
             // of the streaming socket dying with the old network and OkHttp
             // timing out on the corpse. See [beginNetworkHandover].
@@ -1424,21 +1399,17 @@ class PlaybackService : MediaLibraryService() {
         val streamResolver = ResolvingDataSource.Resolver { dataSpec ->
             // Which track everything below is for, said once, because none
             // of it would otherwise know: this runs on ExoPlayer's loader
-            // thread with a DataSpec and nothing else, and the work it starts —
-            // the source ladder, the module sandbox — logs from places several
-            // layers deep that have no idea whose bytes they are fetching.
+            // thread with a DataSpec and nothing else, and the work it starts
+            // logs from places several layers deep that have no idea whose
+            // bytes they are fetching.
             // Read-ahead means the track being resolved here is usually *not*
             // the one playing, which is exactly why the lines have to say.
             // See [TrackLog.about].
             val about = TrackLog.about(mediaIdIn(dataSpec.uri))
-            // A source-backed track is resolved by whichever source can serve
-            // it, which is not necessarily the one it was queued from — see
-            // [SourceResolver.resolve]. Anything else (a local file, a
+            // A server's track is resolved into a stream of that server's —
+            // see [SourceResolver.resolve]. Anything else (a local file, a
             // content URI) passes through untouched.
             if (dataSpec.uri.authority == "source") {
-                // Direct Source Stream: a row is held until it is about to
-                // play — see [DirectSourceGate].
-                mediaIdIn(dataSpec.uri)?.let { id -> runBlocking(about) { DirectSourceGate.awaitOpen(id) } }
                 // A track handed over to another rendition fetches nothing
                 // more of this one — see [beginNetworkHandover]. The player is
                 // about to stop reading it, and answering a re-open here would
@@ -1686,7 +1657,6 @@ class PlaybackService : MediaLibraryService() {
         exoPlayer.addAnalyticsListener(formatListener)
 
         reportProgress()
-        watchDirectWindow()
 
         val controller = createCrossfadeController()
         crossfade = controller
@@ -1783,8 +1753,7 @@ class PlaybackService : MediaLibraryService() {
     private suspend fun resolveForCast(item: MediaItem): CastStream? = withContext(Dispatchers.IO) {
         val uri = item.localConfiguration?.uri ?: return@withContext null
         val resolver = streamResolver ?: return@withContext null
-        // Ungated: the receiver plays items this player is not on.
-        val resolved = DirectSourceGate.ungated { resolver.resolveDataSpec(DataSpec(uri)) }.uri
+        val resolved = resolver.resolveDataSpec(DataSpec(uri)).uri
         if (resolved.scheme == "http" || resolved.scheme == "https") {
             CastStream(resolved.toString(), CastPlayback.mimeTypeOf(resolved))
         } else {
@@ -1806,7 +1775,7 @@ class PlaybackService : MediaLibraryService() {
             } else null
             if (fallback != null) {
                 runCatching {
-                    DirectSourceGate.ungated { resolver.resolveDataSpec(DataSpec(fallback.toUri())) }.uri
+                    resolver.resolveDataSpec(DataSpec(fallback.toUri())).uri
                         .takeIf { it.scheme == "http" || it.scheme == "https" }
                 }.getOrNull()?.let { url ->
                     CastStream(url.toString(), CastPlayback.mimeTypeOf(url))
@@ -1926,13 +1895,6 @@ class PlaybackService : MediaLibraryService() {
                         applyDeferredBoundedQueueEdit()
                     }
                 }
-            },
-            // Direct Source Stream fetches the next track only in the last
-            // seconds before the blend, so the marker waits for its audio:
-            // a window shown over a track that may still fall back to YouTube
-            // promises a blend that could start late or not at all.
-            nextStreamReady = { item ->
-                !DirectSourceGate.isActive() || DirectSourceGate.isStreamReady(item)
             },
             mixWaveform = { item, durationMs, from, to, bins ->
                 item.localConfiguration?.uri?.let { uri ->
@@ -3604,7 +3566,7 @@ class PlaybackService : MediaLibraryService() {
         // The entry this track is read from now counts as played — the only
         // kind the Cached songs folder lists. See [AudioCache.Origin].
         mediaItem?.let { AudioCache.notePlayed(it.toSong(), it.localConfiguration?.uri) }
-        scheduleForeignCachePurge()
+        scheduleLeftoverPurge()
         mediaItem?.mediaId?.let { id ->
             resolveLocalBitrate(id, mediaItem)
         }
@@ -3776,7 +3738,6 @@ class PlaybackService : MediaLibraryService() {
             SleepTimer.cancel()
         }
         savePlaybackState(exoPlayer)
-        prefetchAround(exoPlayer)
         // Covers crossfades too: a blended advance never reaches
         // onMediaItemTransition, and [adoptPlayer] calls this handler by hand.
         publishWidgetState()
@@ -3953,8 +3914,9 @@ class PlaybackService : MediaLibraryService() {
      *
      * For a track the cache holds whole, which made no request on its way to
      * the speaker and so left nothing — no URI parameter, no
-     * [servingRendition] note — to say which rendition it is. Only the
-     * decoder knows, and only once it has decoded something.
+     * [servingRendition] note, and on an old entry no
+     * [AudioCache.servedQualityOf] either — to say which rendition it is. Only
+     * the decoder knows, and only once it has decoded something.
      *
      * @param measuredKbps the file's size over its length, for a format that
      *   states no bitrate — the server's AAC transcodes do not. It counts the
@@ -4164,7 +4126,7 @@ class PlaybackService : MediaLibraryService() {
         val current = SourceResolver.renditionOf(uri)
             ?: servingRendition[AudioCache.cacheKeyOf(uri)]
             ?: if (unnoted) {
-                currentAudioInputFormat
+                AudioCache.servedQualityOf(uri) ?: currentAudioInputFormat
                     ?.takeIf { audioFormatFor == mediaId }
                     ?.let { format ->
                         renditionOfDecoderFormat(format) {
@@ -5483,8 +5445,8 @@ class PlaybackService : MediaLibraryService() {
      * The playing stream's real bitrate: its full size over its length, or
      * null until both are known.
      *
-     * For an addon that didn't state a bitrate and got one guessed from the
-     * tier it was asked for — see [NerdStats.sourceBitrate]. The size is what
+     * For a server that didn't state a bitrate and got one guessed from the
+     * rate it was asked for — see [NerdStats.sourceBitrate]. The size is what
      * the server's response said, recorded in the cache index the first time
      * the rendition was opened, so this works on a stream still downloading.
      * Slightly high, because container overhead counts toward the bytes and
@@ -5771,149 +5733,38 @@ class PlaybackService : MediaLibraryService() {
         MediaWidget.refresh(this)
     }
 
-    private var foreignCachePurgeJob: Job? = null
+    private var leftoverPurgeJob: Job? = null
 
     /**
-     * Lets go of what an addon or module served that cannot be kept — a partial
-     * file, an upgrade's rendition, a manifest — and whatever Automix
-     * downloaded only to analyse, for tracks the queue has moved past. A whole
-     * addon file stays; see [AudioCache.dropForeignEntries].
+     * Lets go of whatever Automix downloaded only to analyse, for tracks the
+     * queue has moved past; see [AudioCache.dropLeftovers].
      *
      * Delayed so a crossfade has finished with the outgoing track, and a
      * run of skips collapses into one pass. The tracks around the playhead
      * are kept: they may still be read, seeked through or analysed.
      */
-    private fun scheduleForeignCachePurge() {
-        foreignCachePurgeJob?.cancel()
-        foreignCachePurgeJob = scope.launch {
-            delay(FOREIGN_CACHE_PURGE_DELAY_MS)
+    private fun scheduleLeftoverPurge() {
+        leftoverPurgeJob?.cancel()
+        leftoverPurgeJob = scope.launch {
+            delay(LEFTOVER_PURGE_DELAY_MS)
             val exoPlayer = player ?: return@launch
             val keep = buildSet {
                 exoPlayer.currentMediaItem?.mediaId?.let(::add)
                 val current = exoPlayer.currentMediaItemIndex
                 if (current != C.INDEX_UNSET) {
-                    val window = (current - 1)..(current + FOREIGN_CACHE_KEEP_AHEAD)
+                    val window = (current - 1)..(current + LEFTOVER_KEEP_AHEAD)
                     for (index in window) {
                         if (index in 0 until exoPlayer.mediaItemCount) add(exoPlayer.getMediaItemAt(index).mediaId)
                     }
                 }
                 spare?.currentMediaItem?.mediaId?.let(::add)
             }
-            AudioCache.dropForeignEntries(keep)
+            AudioCache.dropLeftovers(keep)
         }
     }
-
-    /**
-     * The quality ceiling just stopped paying for [lost] — the setting was
-     * lowered, the phone moved onto mobile data, or the watch took the music.
-     *
-     * [SourceRegistry.activeForPlayback] already keeps those sources out of
-     * every resolve from here on, but a lot of playback is never resolved
-     * again: read-ahead pins the next track's source ahead of time
-     * ([SourceRegistry.activeForPlayback]), and a partial addon file sits in the cache waiting to
-     * be finished over the connection the new ceiling is guarding. Each of
-     * those would keep an addon streaming after the listener asked for it not
-     * to, so each is let go here. A whole addon file is not: playing it off
-     * disk costs the connection nothing, which is all the ceiling is about.
-     *
-     * Except for what is playing. Its cache entry is half filled and only its
-     * own stream may finish it, so it plays out where it is and the new
-     * ceiling starts with the next track. The next track is spared too once
-     * the player has started loading it, for the same reason.
-     */
-    private fun onCeilingLowered(ceiling: AudioQuality, lost: List<SourceKind>) {
-        val exoPlayer = player ?: return
-        val keep = buildSet {
-            exoPlayer.currentMediaItem?.mediaId?.let(::add)
-            spare?.currentMediaItem?.mediaId?.let(::add)
-            val duration = exoPlayer.duration
-            val next = exoPlayer.nextMediaItemIndex
-            if (duration != C.TIME_UNSET && next != C.INDEX_UNSET &&
-                exoPlayer.totalBufferedDuration >= duration - exoPlayer.currentPosition
-            ) {
-                add(exoPlayer.getMediaItemAt(next).mediaId)
-            }
-        }
-        TrackLog.d(
-            "SpaceMusic",
-            "quality ceiling now ${ceiling.name}; letting go of ${lost.joinToString { it.label }} " +
-                "except for ${keep.joinToString()}",
-        )
-        AudioCache.dropForeignEntries(keep, keepAnalysis = true)
-        prefetchAround(exoPlayer)
-    }
-
-    /**
-     * Direct Source Stream owns what little read-ahead there is: its own window
-     * decides when the next row may resolve — see [driveDirectWindow]. Called
-     * from every play/pause/queue-change hook the old warm-up used, so a queue
-     * that changed under an open window is re-judged here.
-     */
-    private fun prefetchAround(player: ExoPlayer) {
-        driveDirectWindow()
-    }
-
-    private var lastSeekAt = 0L
 
     /** Whether the session's player is making sound, for the loops that have nothing to do while it is not. */
     private val sounding = MutableStateFlow(false)
-
-    /**
-     * Ticks [driveDirectWindow] while there is an addon for Direct Source
-     * Stream to hold back; a queue of the library's own has no window to watch.
-     */
-    private fun watchDirectWindow() {
-        scope.launch {
-            combine(AppSettings.directSourceStream, SourceRegistry.configs) { on, sources ->
-                on && sources.any { it.kind == SourceKind.ADDON }
-            }.distinctUntilChanged().collectLatest { needed ->
-                driveDirectWindow()
-                while (needed) {
-                    delay(DIRECT_WINDOW_STEP_MS)
-                    driveDirectWindow()
-                }
-            }
-        }
-    }
-
-    /**
-     * Tells [DirectSourceGate] what is audible, then opens the next track once
-     * the playing one is within [DirectSourceGate.WINDOW_MS] of its transition.
-     * That is the crossfade or Automix start when one is planned, otherwise the
-     * end of the file. Opening it is what releases the gate's hold on the next
-     * row's resolve, so the open can start inside the window instead of after
-     * the previous track ended.
-     *
-     * Only while playing, and only once the playhead has run on its own for
-     * [SEEK_SETTLE_MS] since the last seek, so scrubbing toward the end of a
-     * track or skipping through a queue never releases anything ahead.
-     */
-    private fun driveDirectWindow() {
-        val exoPlayer = player ?: return
-        val audible = buildSet {
-            exoPlayer.currentMediaItem?.mediaId?.let(::add)
-            if (crossfade?.isTransitioning() == true) spare?.currentMediaItem?.mediaId?.let(::add)
-        }
-        DirectSourceGate.onPlaying(audible)
-        if (!DirectSourceGate.isActive() || !exoPlayer.isPlaying) return
-        if (SystemClock.elapsedRealtime() - lastSeekAt < SEEK_SETTLE_MS) return
-        val current = exoPlayer.currentMediaItem ?: return
-        val nextIndex = exoPlayer.nextMediaItemIndex
-        if (nextIndex == C.INDEX_UNSET) return
-        val next = exoPlayer.getMediaItemAt(nextIndex)
-        val duration = exoPlayer.duration
-        if (duration == C.TIME_UNSET || duration <= 0L) return
-        val boundary = crossfade?.plannedTransitionFor(current.mediaId) ?: duration
-        val speed = exoPlayer.playbackParameters.speed.coerceAtLeast(MIN_WINDOW_SPEED)
-        val remaining = ((boundary - exoPlayer.currentPosition) / speed).toLong()
-        if (remaining > DirectSourceGate.WINDOW_MS) return
-        if (!DirectSourceGate.openNext(next.mediaId)) return
-        TrackLog.d(
-            "SpaceMusic",
-            "direct window open: ${next.mediaId} with ${remaining}ms to the transition",
-            about = next.mediaId,
-        )
-    }
 
     /**
      * Ticks exactly while audio is coming out: the device's own listening
@@ -8103,13 +7954,14 @@ class PlaybackService : MediaLibraryService() {
                 parentId.startsWith(MEDIA_ALBUMS_PREFIX)
             val items: List<MediaItem> = when (parentId) {
 
-                MEDIA_ROOT_ID -> listOf(
+                MEDIA_ROOT_ID -> listOfNotNull(
                     createFolderItem(MEDIA_LIBRARY_ID, getString(R.string.library), folderType = MediaMetadata.FOLDER_TYPE_ALBUMS),
                     createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
                     createFolderItem(MEDIA_MOODS_ID, getString(R.string.auto_moods), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
                     createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
-                    createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
+                    createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
+                        .takeIf { AppSettings.localMusicEnabled.value },
                 )
                 MEDIA_LIBRARY_ID -> listOf(
                     createGridPlaylistItem(MEDIA_ALBUMS_NEWEST_ID, getString(R.string.auto_albums_newest), folderType = MediaMetadata.FOLDER_TYPE_ALBUMS),
@@ -8790,15 +8642,15 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_MOODS_ID = "auto_moods"
         /** Prefix of a mood folder's id; the rest names the song list it opens. */
         const val AUTO_MOOD_PREFIX = "automood:"
-        /** See [scheduleForeignCachePurge]: comfortably past the longest crossfade. */
-        const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
+        /** See [scheduleLeftoverPurge]: comfortably past the longest crossfade. */
+        const val LEFTOVER_PURGE_DELAY_MS = 30_000L
         /** How long a track must be audible before Recents will name it — [com.spacemusic.data.stats.ListeningRecorder]'s play floor. */
         const val RECENT_NOTE_DELAY_MS = 30_000L
 
         /** Further back than this in a track is to hear it again, not to steady the thumb. */
         private const val WENT_BACK_MS = 4_000L
-        /** How many upcoming tracks [scheduleForeignCachePurge] leaves alone for read-ahead and Automix. */
-        const val FOREIGN_CACHE_KEEP_AHEAD = 3
+        /** How many upcoming tracks [scheduleLeftoverPurge] leaves alone for Automix. */
+        const val LEFTOVER_KEEP_AHEAD = 3
         const val MEDIA_DOWNLOADS_ID = "downloads"
         const val MEDIA_LOCAL_MUSIC_ID = "local_music"
         const val MAX_AUTO_PAGE_SIZE = 50
@@ -8834,19 +8686,6 @@ class PlaybackService : MediaLibraryService() {
 
         /** How often played-seconds are sampled off the player. */
         const val PROGRESS_SAMPLE_MS = 5_000L
-
-        /** How often [driveDirectWindow] checks whether the next track's window has opened. */
-        const val DIRECT_WINDOW_STEP_MS = 500L
-
-        /**
-         * How long the playhead has to run on its own after a seek before the
-         * direct window may open. Long enough that a scrub, which is a burst
-         * of seeks, never counts as having reached the end of a track.
-         */
-        const val SEEK_SETTLE_MS = 2_000L
-
-        /** Floor on the speed the window divides by, so a near-zero speed cannot stretch it to forever. */
-        const val MIN_WINDOW_SPEED = 0.25f
 
         /**
          * How long a Discord teardown may spend clearing the presence before the

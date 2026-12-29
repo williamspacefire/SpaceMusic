@@ -4,7 +4,6 @@ import com.spacemusic.data.ai.CloudAccount
 import com.spacemusic.data.ai.CloudProvider
 import com.spacemusic.data.subsonic.SubsonicSongs
 import com.spacemusic.data.webdav.update
-import com.spacemusic.ui.components.VideoThumbnails
 import com.spacemusic.ui.haptics.HapticsSettings
 import android.content.Context
 import android.content.SharedPreferences
@@ -17,7 +16,6 @@ import com.spacemusic.auth.AuthStore
 import com.spacemusic.data.scrobbling.ScrobbleRetry
 import com.spacemusic.data.canvas.SpotifyToken
 import com.spacemusic.data.lyrics.LyricsSource
-import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.playback.AutoMixVisualFeed
 import com.spacemusic.playback.EqLayout
 import com.spacemusic.playback.EqualizerPreset
@@ -25,42 +23,6 @@ import com.spacemusic.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-
-/**
- * Whether a stream started under this ceiling may be served by [kind].
- *
- * Asked per stream rather than written into
- * [SourceConfig.enabled][com.spacemusic.data.sources.SourceConfig.enabled],
- * which is what this used to do — an `applyQualityPreset` call flipped the
- * module and JioSaavn switches the moment a rung was picked. Two things
- * were wrong with that and both were reported together: picking a rung for
- * *mobile data* turned the sources off while sitting on Wi-Fi, and nothing
- * turned them back on when the connection changed, so a Wi-Fi ceiling of
- * Lossless still had no lossless source to reach. A ceiling is a property
- * of the connection in force; the switches on the Sources screen are the
- * user's standing choice. Storing the first in the second lost the second.
- *
- * Below Lossless the rungs budget what streams cost: the listener's own
- * server is asked on every rung — it transcodes, so a lower ceiling is a
- * bitrate to ask it for rather than a reason to take the library away — and
- * the lossy catalogue stays on High, where a cheaper file is the point.
- * Medium and Low are the server's rungs alone: an addon's search costs
- * seconds regardless of what it answers, and nothing lossy but JioSaavn is
- * left to put behind them.
- */
-fun AudioQuality.permits(kind: SourceKind): Boolean = when {
-    this == AudioQuality.LOSSLESS -> true
-    // The listener's own server is asked on every rung, lossless or not: it
-    // transcodes, so a lower ceiling is a bitrate to ask it for rather than a
-    // reason to take the library away and play the track from somewhere else.
-    kind == SourceKind.SUBSONIC -> true
-    // No lossless answer is wanted here, and a source that can serve one is
-    // the slow half of the list: an addon fronting several catalogues asks
-    // all of them before it answers, which is seconds spent to land on a
-    // transcode JioSaavn already has at 320.
-    this == AudioQuality.HIGH -> !kind.canServeLossless
-    else -> false
-}
 
 /**
  * PCM format requested from Media3's AudioTrack sink.
@@ -100,41 +62,6 @@ enum class BitPerfectMode {
 
     /** Android 14's bit-perfect mixer for a USB DAC. */
     USB_ANDROID,
-}
-
-/**
- * What to keep when a track is saved to the device.
- *
- * Deliberately not [AudioQuality]. That enum budgets a *stream*, and is priced
- * per hour because the same bytes are spent again on every replay. A download is
- * the opposite trade — paid for once, kept, played from disk forever after — so
- * the figure that decides it is what one track costs, and the rung worth
- * defaulting to is the top one rather than the cheap one.
- *
- * The rungs themselves differ too. A configured source supplies its own AAC
- * or lossless copy, filed under the extension its bytes name. And [LOSSLESS]
- * is the only rung that lets a configured source's bit-exact file end up as a
- * file on disk.
- */
-enum class DownloadQuality(
-    /** Lossy ceiling. [Int.MAX_VALUE] means "whichever rung is best". */
-    val maxKbps: Int,
-    val label: String,
-    val detail: String,
-    /** Roughly what one four-minute track costs at this rung, sans unit context. */
-    val perTrack: String,
-    /** Whether a source's bit-exact file is worth keeping, or a transcode will do. */
-    val keepsLossless: Boolean,
-) {
-    STANDARD(128, "Standard", "~128 kbps AAC · fits more on the device", "~4 MB", false),
-    HIGH(Int.MAX_VALUE, "High", "Up to 320 kbps AAC; source quality first", "~8 MB", false),
-    LOSSLESS(
-        Int.MAX_VALUE,
-        "Lossless",
-        "Bit-exact if a source has it, best lossy if not",
-        "~35 MB",
-        true,
-    ),
 }
 
 enum class ThemeMode(val label: String) {
@@ -288,9 +215,6 @@ object AppSettings {
     // build makes for it: best available without the lossless spend.
     val audioQualityCellular = MutableStateFlow(AudioQuality.MEDIUM)
 
-    /** Allowed duration difference when replacing a playing stream with one from a source. */
-    val upgradeLengthSlackSeconds = MutableStateFlow(DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS)
-
     /**
      * What a saved file should be, answered on its own terms.
      *
@@ -304,11 +228,11 @@ object AppSettings {
      * Data spend on a download is [wifiOnlyDownloads]' problem, not this
      * setting's, which is what lets this one be purely about the file.
      *
-     * Defaults to [DownloadQuality.LOSSLESS] because that is what the download
-     * path already did on an uncapped connection, and [migrateDownloadQuality]
-     * keeps it that way for the people it didn't.
+     * The figure that decides it is what one song takes up, not an hour of
+     * them: a download is paid for once and played from disk ever after, so
+     * the rung worth defaulting to is the top one.
      */
-    val downloadQuality = MutableStateFlow(DownloadQuality.LOSSLESS)
+    val downloadQuality = MutableStateFlow(AudioQuality.LOSSLESS)
 
     /**
      * Refuse to start a download while the connection charges for data.
@@ -478,41 +402,6 @@ object AppSettings {
     val loudnessOffOnSpeaker = MutableStateFlow(true)
 
     /**
-     * Whether a source offering a Dolby Atmos rendition is allowed to serve it.
-     *
-     * On by default: where the device can decode it, Atmos is the premium
-     * rendition the catalogue holds and the one most people are paying a
-     * subscription for.
-     *
-     * Off is a real preference and not just a safety valve. Atmos is E-AC-3,
-     * which is *lossy* — a track with an Atmos master is frequently also held
-     * as a FLAC, and someone listening on wired headphones may well prefer the
-     * bit-exact stereo copy to a spatial mix their output can't render. Turning
-     * this off is how they say so; see
-     * [ModuleSource.unplayable][com.spacemusic.data.sources.ModuleSource],
-     * which is where the refusal is applied.
-     *
-     * Independent of whether the device *can* decode it — that question is
-     * [DeviceCodecs.playsDolbyAtmos][com.spacemusic.data.sources.DeviceCodecs],
-     * and the two are deliberately not folded together: this one is the
-     * listener's answer, is persisted, and must survive being read on a phone
-     * that cannot honour it (a restored backup, a swapped device) without
-     * quietly rewriting itself.
-     */
-    val dolbyAtmos = MutableStateFlow(true)
-
-    /**
-     * Play a YouTube-queued track straight from an addon ranked above YouTube,
-     * rather than starting it on YouTube and swapping up mid-song.
-     *
-     * Also narrows read-ahead to the next track only, and only once the
-     * playing one is within [DirectSourceGate.WINDOW_MS][com.spacemusic.playback.DirectSourceGate.WINDOW_MS]
-     * of its transition — see [DirectSourceGate][com.spacemusic.playback.DirectSourceGate].
-     * Automix analysis is untouched: it keeps reading its own YouTube Opus copy.
-     */
-    val directSourceStream = MutableStateFlow(false)
-
-    /**
      * Widens stereo output via [com.spacemusic.playback.SpatialAudioProcessor],
      * a stereo widening + cross-feed effect running inside ExoPlayer's own
      * pipeline. Not true object-based spatial audio — YouTube only ever hands
@@ -567,6 +456,12 @@ object AppSettings {
 
     /** Whether the listener's AI has a say in what [autoplay] puts there. */
     val queueAi = MutableStateFlow(true)
+
+    /** The [AiPlace]s the listener switched off, but for the queue's, which is [queueAi]. */
+    val aiOff = MutableStateFlow<Set<AiPlace>>(emptySet())
+
+    /** Whether an AI has a say in [place]. */
+    fun aiIn(place: AiPlace): Boolean = if (place == AiPlace.QUEUE) queueAi.value else place !in aiOff.value
 
     /** Automatically resume playback when a Bluetooth audio device connects. */
     val autoPlayOnBluetoothConnection = MutableStateFlow(false)
@@ -677,17 +572,11 @@ object AppSettings {
     /** Home's Recents shelf. */
     val hideRecents = MutableStateFlow(false)
 
-    /** Music videos come off the Home feed, along with any shelf left with nothing else on it. */
-    val hideHomeVideos = MutableStateFlow(false)
-
     /** Home's Top Picks for You shelf. */
     val hideTopPicks = MutableStateFlow(false)
 
     /** Home's Find Your Mood shelf. Explore's moods are a page the listener opened, so they stay. */
     val hideHomeMoods = MutableStateFlow(false)
-
-    /** Music videos are square wherever they show — see [com.spacemusic.ui.components.VideoThumbnails]. */
-    val squareVideoThumbnails = MutableStateFlow(false)
 
     /** Drops haze blur (status bar, mini player, bottom fade, lyrics focus) for a solid-fill look. */
     val reduceDynamicBlur = MutableStateFlow(false)
@@ -865,7 +754,7 @@ object AppSettings {
 
     /**
      * Whether Library's "On device" shelf carries the Cached songs folder —
-     * the YouTube and JioSaavn tracks the song cache is holding. Off by
+     * the tracks the song cache is holding. Off by
      * default: the cache is an implementation detail most people never need
      * to look inside.
      */
@@ -889,6 +778,14 @@ object AppSettings {
 
     /** Hides short clips, recorder output and non-music formats from Local Music. */
     val filterNonMusicAudio = MutableStateFlow(true)
+
+    /**
+     * Whether the audio files on this phone are part of the app at all: the
+     * Local Music folder on the Library page and in the car. Off for someone
+     * whose music is all on their server, since the scan also finds what this
+     * app downloaded.
+     */
+    val localMusicEnabled = MutableStateFlow(true)
 
     val localMusicSort = MutableStateFlow(LocalMusicSort.TITLE_ASC)
     val downloadedMusicSort = MutableStateFlow(LocalMusicSort.TITLE_ASC)
@@ -1230,11 +1127,6 @@ object AppSettings {
         favoritePlaylistIds.value = prefs.getStringSet(KEY_FAVORITE_PLAYLISTS, emptySet()).orEmpty()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR, AudioQuality.MEDIUM)
-        upgradeLengthSlackSeconds.value = prefs.getInt(
-            KEY_UPGRADE_LENGTH_SLACK_SECONDS,
-            DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS,
-        ).coerceIn(MIN_UPGRADE_LENGTH_SLACK_SECONDS, MAX_UPGRADE_LENGTH_SLACK_SECONDS)
-        migrateDownloadQuality()
         downloadQuality.value = readDownloadQuality()
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         simultaneousDownloads.value = prefs.getInt(KEY_SIMULTANEOUS_DOWNLOADS, DEFAULT_SIMULTANEOUS_DOWNLOADS)
@@ -1273,8 +1165,6 @@ object AppSettings {
         convertForLimitedDac.value = prefs.getBoolean(KEY_CONVERT_FOR_LIMITED_DAC, false)
         loudnessNormalization.value = prefs.getBoolean(KEY_LOUDNESS_NORMALIZATION, true)
         loudnessOffOnSpeaker.value = prefs.getBoolean(KEY_LOUDNESS_OFF_ON_SPEAKER, true)
-        dolbyAtmos.value = prefs.getBoolean(KEY_DOLBY_ATMOS, true)
-        directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
@@ -1295,6 +1185,8 @@ object AppSettings {
         }.getOrDefault(AppFont.DEFAULT)
         autoplay.value = prefs.getBoolean(KEY_AUTOPLAY, true)
         queueAi.value = prefs.getBoolean(KEY_QUEUE_AI, true)
+        aiOff.value = prefs.getStringSet(KEY_AI_OFF, emptySet()).orEmpty()
+            .mapNotNullTo(HashSet()) { name -> AiPlace.entries.firstOrNull { it.name == name } }
         autoPlayOnBluetoothConnection.value = prefs.getBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, false)
         shuffleEnabled.value = prefs.getBoolean(KEY_SHUFFLE_ENABLED, false)
         repeatMode.value = prefs.getInt(KEY_REPEAT_MODE, Player.REPEAT_MODE_OFF)
@@ -1330,11 +1222,8 @@ object AppSettings {
         swipeToPlayNext.value = prefs.getBoolean(KEY_SWIPE_TO_PLAY_NEXT, false)
         dontRepeatSuggestions.value = prefs.getBoolean(KEY_DONT_REPEAT_SUGGESTIONS, false)
         hideRecents.value = prefs.getBoolean(KEY_HIDE_RECENTS, false)
-        hideHomeVideos.value = prefs.getBoolean(KEY_HIDE_HOME_VIDEOS, false)
         hideTopPicks.value = prefs.getBoolean(KEY_HIDE_TOP_PICKS, false)
         hideHomeMoods.value = prefs.getBoolean(KEY_HIDE_HOME_MOODS, false)
-        squareVideoThumbnails.value = prefs.getBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, false)
-        VideoThumbnails.square = squareVideoThumbnails.value
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, false)
@@ -1398,6 +1287,7 @@ object AppSettings {
         spotifySpdcToken.value = secret(KEY_SPOTIFY_SPDC_TOKEN)
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
+        localMusicEnabled.value = prefs.getBoolean(KEY_LOCAL_MUSIC_ENABLED, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
         downloadedMusicSort.value = readLocalMusicSort(KEY_DOWNLOADED_MUSIC_SORT)
         localMusicViewType.value = readLibraryViewType(KEY_LOCAL_MUSIC_VIEW_TYPE)
@@ -1486,33 +1376,9 @@ object AppSettings {
         return runCatching { AudioQuality.valueOf(stored) }.getOrDefault(default)
     }
 
-    /**
-     * Write down what the download path was already doing, before it starts
-     * being asked instead.
-     *
-     * Download quality used to be derived rather than chosen: a lossless copy
-     * was kept when `SourceResolver.requestForNow()` said Lossless, which meant
-     * a download quietly turned on the lossless preference and off again with
-     * it. Someone who switched that off on the Sources screen was getting AAC
-     * downloads on purpose, and defaulting them to Lossless now would answer a
-     * question they had already answered — with thirty-five megabytes a track.
-     *
-     * The ceilings are deliberately *not* consulted. They were only in that
-     * derivation because there was nowhere else to say "not on mobile data",
-     * and [wifiOnlyDownloads] is now where that is said.
-     */
-    private fun migrateDownloadQuality() {
-        if (prefs.contains(KEY_QUALITY_DOWNLOAD)) return
-        // Was derived from the old `losslessAudio` switch, which defaulted to
-        // on; LOSSLESS is what that produced for all but the few installs that
-        // had turned it off, and is the default a fresh install gets anyway.
-        prefs.edit().putString(KEY_QUALITY_DOWNLOAD, DownloadQuality.LOSSLESS.name).apply()
-    }
-
-    private fun readDownloadQuality(): DownloadQuality {
-        val stored = prefs.getString(KEY_QUALITY_DOWNLOAD, null) ?: return DownloadQuality.LOSSLESS
-        return runCatching { DownloadQuality.valueOf(stored) }.getOrDefault(DownloadQuality.LOSSLESS)
-    }
+    /** `STANDARD` is what 128 kbps was called when a download had three qualities of its own. */
+    private fun readDownloadQuality(): AudioQuality =
+        if (prefs.getString(KEY_QUALITY_DOWNLOAD, null) == "STANDARD") AudioQuality.KBPS_128 else readQuality(KEY_QUALITY_DOWNLOAD)
 
     /**
      * Track the active network so [effectiveAudioQuality] can answer without
@@ -1570,6 +1436,13 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_QUEUE_AI, value).apply()
     }
 
+    fun setAiIn(place: AiPlace, value: Boolean) {
+        if (place == AiPlace.QUEUE) return setQueueAi(value)
+        val off = if (value) aiOff.value - place else aiOff.value + place
+        aiOff.value = off
+        prefs.edit().putStringSet(KEY_AI_OFF, off.mapTo(HashSet()) { it.name }).apply()
+    }
+
     fun setAutoPlayOnBluetoothConnection(value: Boolean) {
         autoPlayOnBluetoothConnection.value = value
         prefs.edit().putBoolean(KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION, value).apply()
@@ -1595,16 +1468,7 @@ object AppSettings {
         prefs.edit().putString(KEY_QUALITY_CELLULAR, value.name).apply()
     }
 
-    fun setUpgradeLengthSlackSeconds(value: Int) {
-        val normalized = value.coerceIn(
-            MIN_UPGRADE_LENGTH_SLACK_SECONDS,
-            MAX_UPGRADE_LENGTH_SLACK_SECONDS,
-        )
-        upgradeLengthSlackSeconds.value = normalized
-        prefs.edit().putInt(KEY_UPGRADE_LENGTH_SLACK_SECONDS, normalized).apply()
-    }
-
-    fun setDownloadQuality(value: DownloadQuality) {
+    fun setDownloadQuality(value: AudioQuality) {
         downloadQuality.value = value
         prefs.edit().putString(KEY_QUALITY_DOWNLOAD, value.name).apply()
     }
@@ -1702,16 +1566,6 @@ object AppSettings {
     fun setSkipSilence(value: Boolean) {
         skipSilence.value = value
         prefs.edit().putBoolean(KEY_SKIP_SILENCE, value).apply()
-    }
-
-    fun setDolbyAtmos(value: Boolean) {
-        dolbyAtmos.value = value
-        prefs.edit().putBoolean(KEY_DOLBY_ATMOS, value).apply()
-    }
-
-    fun setDirectSourceStream(value: Boolean) {
-        directSourceStream.value = value
-        prefs.edit().putBoolean(KEY_DIRECT_SOURCE_STREAM, value).apply()
     }
 
     fun setSpatialAudio(value: Boolean) {
@@ -1972,11 +1826,6 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_HIDE_RECENTS, value).apply()
     }
 
-    fun setHideHomeVideos(value: Boolean) {
-        hideHomeVideos.value = value
-        prefs.edit().putBoolean(KEY_HIDE_HOME_VIDEOS, value).apply()
-    }
-
     fun setHideTopPicks(value: Boolean) {
         hideTopPicks.value = value
         prefs.edit().putBoolean(KEY_HIDE_TOP_PICKS, value).apply()
@@ -1985,12 +1834,6 @@ object AppSettings {
     fun setHideHomeMoods(value: Boolean) {
         hideHomeMoods.value = value
         prefs.edit().putBoolean(KEY_HIDE_HOME_MOODS, value).apply()
-    }
-
-    fun setSquareVideoThumbnails(value: Boolean) {
-        squareVideoThumbnails.value = value
-        VideoThumbnails.square = value
-        prefs.edit().putBoolean(KEY_SQUARE_VIDEO_THUMBNAILS, value).apply()
     }
 
     fun setDisableBlendEffects(value: Boolean) {
@@ -2513,6 +2356,11 @@ object AppSettings {
         prefs.edit().putString(KEY_DOWNLOADED_MUSIC_VIEW_TYPE, value.name).apply()
     }
 
+    fun setLocalMusicEnabled(value: Boolean) {
+        localMusicEnabled.value = value
+        prefs.edit().putBoolean(KEY_LOCAL_MUSIC_ENABLED, value).apply()
+    }
+
     fun setLocalMusicFolderUri(value: String) {
         localMusicFolderUri.value = value
         prefs.edit().putString(KEY_LOCAL_MUSIC_FOLDER_URI, value).apply()
@@ -2827,9 +2675,6 @@ object AppSettings {
     const val MIN_LYRICS_OFFSET_MS = -5_000
     const val MAX_LYRICS_OFFSET_MS = 5_000
 
-    const val DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS = 5
-    const val MIN_UPGRADE_LENGTH_SLACK_SECONDS = 0
-    const val MAX_UPGRADE_LENGTH_SLACK_SECONDS = 10
 
     private const val DEFAULT_PERFORMANCE_REFRESH_RATE = 120
 
@@ -2847,7 +2692,6 @@ object AppSettings {
     private const val KEY_ONBOARDING_AUDIOMUSE_SKIPPED = "onboarding_audiomuse_skipped"
     private const val KEY_FAVORITE_PLAYLISTS = "favorite_playlists"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
-    private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"
     private const val KEY_SIMULTANEOUS_DOWNLOADS = "simultaneous_downloads"
@@ -2871,8 +2715,6 @@ object AppSettings {
     private const val KEY_CONVERT_FOR_LIMITED_DAC = "convert_for_limited_dac"
     private const val KEY_LOUDNESS_NORMALIZATION = "loudness_normalization"
     private const val KEY_LOUDNESS_OFF_ON_SPEAKER = "loudness_off_on_speaker"
-    private const val KEY_DOLBY_ATMOS = "dolby_atmos"
-    private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
@@ -2886,6 +2728,7 @@ object AppSettings {
     private const val KEY_APP_FONT = "app_font"
     private const val KEY_AUTOPLAY = "autoplay"
     private const val KEY_QUEUE_AI = "queue_ai"
+    private const val KEY_AI_OFF = "ai_off"
     private const val KEY_AUTO_PLAY_ON_BLUETOOTH_CONNECTION = "auto_play_on_bluetooth_connection"
     private const val KEY_SHUFFLE_ENABLED = "shuffle_enabled"
     private const val KEY_REPEAT_MODE = "repeat_mode"
@@ -2925,10 +2768,8 @@ object AppSettings {
     private const val KEY_SWIPE_TO_PLAY_NEXT = "swipe_to_play_next"
     private const val KEY_DONT_REPEAT_SUGGESTIONS = "dont_repeat_suggestions"
     private const val KEY_HIDE_RECENTS = "hide_recents"
-    private const val KEY_HIDE_HOME_VIDEOS = "hide_home_videos"
     private const val KEY_HIDE_TOP_PICKS = "hide_top_picks"
     private const val KEY_HIDE_HOME_MOODS = "hide_home_moods"
-    private const val KEY_SQUARE_VIDEO_THUMBNAILS = "square_video_thumbnails"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
@@ -2966,6 +2807,7 @@ object AppSettings {
     private const val KEY_LOCAL_MUSIC_VIEW_TYPE = "local_music_view_type"
     private const val KEY_DOWNLOADED_MUSIC_VIEW_TYPE = "downloaded_music_view_type"
     private const val KEY_LOCAL_MUSIC_FOLDER_URI = "local_music_folder_uri"
+    private const val KEY_LOCAL_MUSIC_ENABLED = "local_music_enabled"
     private const val KEY_WEBDAV_URL = "webdav_url"
     private const val KEY_AUDIOMUSE_URL = "audiomuse_url"
     private const val KEY_AUDIOMUSE_API_KEY = "audiomuse_api_key"

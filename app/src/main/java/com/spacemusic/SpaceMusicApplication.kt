@@ -164,11 +164,9 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         com.spacemusic.playback.smart.AutomixModels.install(this)
         com.spacemusic.data.ai.SongReader.install(this)
         com.spacemusic.data.ai.CloudTaste.init(this)
-        // Restores the addon token, so the first search after a process restart
-        // doesn't have to attest the device again.
-        com.spacemusic.data.sources.addon.AddonAuth.init(this)
-        // Before anything resolves a track: an addon with `checkValidLossless`
-        // is gated on this, and the gate reads "no" until it has looked.
+        // What an earlier build kept to sign in to addons.
+        listOf("spacemusic_addon_auth", "spacemusic_addon_auth_secure", "spacemusic_tester", "spacemusic_tester_secure")
+            .forEach(::deleteSharedPreferences)
         com.spacemusic.playback.audio.LosslessOutput.init(this)
         // Restores a party this device is still a member of, so a process death
         // mid-session is something the rest of the party never sees. The socket

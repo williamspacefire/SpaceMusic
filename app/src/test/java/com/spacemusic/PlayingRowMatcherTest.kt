@@ -24,9 +24,9 @@ class PlayingRowMatcherTest {
         assertEquals(listOf("track"), lit(listOf(track, video), track))
     }
 
-    /** An addon's stereo and Atmos rows are two ids under one name. */
+    /** The stereo and Atmos copies of a track are two ids under one name. */
     @Test
-    fun `an addon's stereo row lights alone when it is the one playing`() {
+    fun `a stereo row lights alone when it is the one playing`() {
         val stereo = song("src:a::tidal:1")
         val atmos = song("src:a::tidal:2")
         assertEquals(listOf("src:a::tidal:1"), lit(listOf(stereo, atmos), stereo))

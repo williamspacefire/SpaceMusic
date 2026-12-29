@@ -187,7 +187,7 @@ object Http {
     /**
      * The shared client plus the WebDAV credential for requests aimed at the
      * configured server. WebDAV listings, its media fetches and WebDAV cover
-     * loads use this client; addon and module endpoints use [transportClient].
+     * loads use this client; everyone else's servers get [transportClient].
      */
     val client: OkHttpClient = baseClient.newBuilder()
         .addInterceptor(webDavInterceptor)

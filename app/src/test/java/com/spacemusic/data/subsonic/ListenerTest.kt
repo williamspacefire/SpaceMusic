@@ -50,6 +50,15 @@ class ListenerTest {
     }
 
     @Test
+    fun `with the AI off in a place, its order is the listener's own and nothing is marked`() {
+        val ranked = (0 until 20).map { "t$it" }
+        val heard = listOf(heard("t18", 1), heard("t2", 90))
+        val said = ranked.associateWith { if (it == "t15") 1.0 else 0.0 }
+        assertEquals(listener(heard).order(ranked), listener(heard, said).order(ranked, ai = false))
+        assertTrue(listener(heard, said).order(ranked).chosen.isNotEmpty())
+    }
+
+    @Test
     fun `a mood keeps its share of new tracks, and what was turned down is last`() {
         val ranked = (0 until 40).map { if (it % 2 == 0) "old$it" else "new$it" }
         val old = ranked.filter { it.startsWith("old") }

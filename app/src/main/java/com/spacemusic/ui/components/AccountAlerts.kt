@@ -512,7 +512,8 @@ fun ServerEditorHost(
 }
 
 /**
- * Add or edit a source that has an address — the addon editor.
+ * Add or edit something that is one address: the party server's, the
+ * artist-signature API's.
  *
  * The same frosted card every other alert in this app uses, rather than the
  * Material `AlertDialog` this replaced. That one put a filled `OutlinedTextField`
@@ -520,11 +521,7 @@ fun ServerEditorHost(
  * else looks like that, and it read as a stock widget dropped into somebody
  * else's design.
  *
- * One field and up to four stacked actions. There is deliberately no name
- * field: an addon states its own name in its manifest, so asking the user to
- * invent one is asking for information the addon is about to supply anyway —
- * and a blank field would leave the row showing a bare hostname next to a
- * perfectly good published name.
+ * One field and up to four stacked actions.
  *
  * [status] is the one thing here that no other alert in the file needs:
  * testing an address has *three* outcomes rather than the usual two, and "it
@@ -534,7 +531,7 @@ fun ServerEditorHost(
  */
 @OptIn(ExperimentalHazeMaterialsApi::class)
 @Composable
-fun AddonEditorAlert(
+fun AddressEditorAlert(
     hazeState: HazeState,
     title: String,
     description: String,
@@ -551,13 +548,7 @@ fun AddonEditorAlert(
     onSave: () -> Unit,
     /** Offered only for a source already stored — there is nothing to remove otherwise. */
     onRemove: (() -> Unit)?,
-    /**
-     * What [onRemove] is called, for the callers that are not removing a source.
-     *
-     * The party server's address wears this same card — one field, an address
-     * to test, four stacked actions — and "Remove source" would be the one line
-     * on it still talking about addons.
-     */
+    /** What [onRemove] is called, for the callers that are not removing a source. */
     removeLabel: String? = null,
     onDismiss: () -> Unit,
 ) {
@@ -660,7 +651,7 @@ fun WebDavConflictAlert(
 
 /**
  * A two-action confirmation using the same frosted UIAlertController shell as
- * the addon editor. Kept here so warnings opened from settings do not fall back
+ * the editors above. Kept here so warnings opened from settings do not fall back
  * to a visually unrelated Material dialog.
  */
 @OptIn(ExperimentalHazeMaterialsApi::class)
