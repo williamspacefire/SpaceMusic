@@ -3,9 +3,13 @@ package com.spacemusic.ui.screens
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FactCheck
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.runtime.Composable
@@ -18,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.spacemusic.R
 import com.spacemusic.data.model.ShelfItem
 import com.spacemusic.data.settings.AppSettings
+import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.download.Downloads
 import com.spacemusic.download.SavedCollection
 import com.spacemusic.ui.components.PAGE_GUTTER
@@ -30,7 +35,8 @@ import com.spacemusic.ui.replay.ReplayStoryPage
 // sits on its "On device" shelf, and the way in to Replay at its head.
 
 /**
- * The phone's folders, drawn as a list under the Replay cards: Downloads and
+ * The phone's folders, drawn as a list under the Replay cards, after the ways in
+ * to the release calendar, the library's panel, its diary and its credits: Downloads and
  * Local Music, the song cache when Settings has it shown, and the two remote
  * libraries it can reach.
  */
@@ -40,6 +46,7 @@ fun libraryLinks(): List<LibraryLink> {
     val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
     val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
+    val libraryConfigured by SourceRegistry.libraryConfigured.collectAsStateWithLifecycle()
     val localMusic by AppSettings.localMusicEnabled.collectAsStateWithLifecycle()
     fun link(title: String, subtitle: String, browseId: String, icon: ImageVector = deviceFolderIcon(browseId) ?: Icons.Rounded.Cloud) = LibraryLink(
         item = ShelfItem(
@@ -52,6 +59,30 @@ fun libraryLinks(): List<LibraryLink> {
         icon = icon,
     )
     return listOfNotNull(
+        link(
+            stringResource(R.string.release_calendar),
+            stringResource(R.string.release_calendar_subtitle),
+            RELEASE_CALENDAR_LINK,
+            Icons.Rounded.CalendarMonth,
+        ).takeIf { libraryConfigured },
+        link(
+            stringResource(R.string.library_health),
+            stringResource(R.string.library_health_subtitle),
+            LIBRARY_HEALTH_LINK,
+            Icons.AutoMirrored.Rounded.FactCheck,
+        ).takeIf { libraryConfigured },
+        link(
+            stringResource(R.string.collection_diary),
+            stringResource(R.string.collection_diary_subtitle),
+            COLLECTION_DIARY_LINK,
+            Icons.Rounded.EditNote,
+        ).takeIf { libraryConfigured },
+        link(
+            stringResource(R.string.album_credits),
+            stringResource(R.string.credits_subtitle),
+            CREDITS_LINK,
+            Icons.Rounded.Groups,
+        ).takeIf { libraryConfigured },
         link(
             stringResource(R.string.downloads),
             stringResource(R.string.downloaded_songs),
@@ -122,6 +153,14 @@ fun deviceFolderIcon(browseId: String): ImageVector? = when (browseId) {
     com.spacemusic.data.smb.SmbConfig.BROWSE_ID -> Icons.Rounded.Lan
     else -> null
 }
+
+/** The row that opens the release calendar: a page of the app's own, and no folder. */
+const val RELEASE_CALENDAR_LINK = "app:release-calendar"
+
+/** The one that opens the library's own panel. */
+const val LIBRARY_HEALTH_LINK = "app:library-health"
+const val COLLECTION_DIARY_LINK = "app:collection-diary"
+const val CREDITS_LINK = "app:credits"
 
 /** The Cached songs folder's page id — one of the `local:` device folders. */
 const val CACHE_FOLDER_BROWSE_ID = "local:cache"

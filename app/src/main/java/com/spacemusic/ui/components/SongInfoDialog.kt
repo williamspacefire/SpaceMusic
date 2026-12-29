@@ -24,6 +24,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.spacemusic.R
+import com.spacemusic.data.albums.AlbumNotebook
+import com.spacemusic.data.albums.CreditSheet
+import com.spacemusic.data.albums.CreditedRole
+import com.spacemusic.data.albums.SongCredits
+import com.spacemusic.ui.screens.creditRole
 import com.spacemusic.data.SongInfo
 import com.spacemusic.data.SongInfoRepository
 import com.spacemusic.data.compactCount
@@ -60,6 +65,11 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
         if (!libraryTrack) return@produceState
         value = null
         value = LibraryFacts(SubsonicRepository.songInfo(song.videoId), loaded = true)
+    }
+    // Who made it, by the file's own tags.
+    val libraryCredits by produceState(emptyList<CreditedRole>(), song, retry) {
+        if (!libraryTrack) return@produceState
+        value = CreditSheet.of(listOf(SongCredits(song.videoId, AlbumNotebook.creditsOf(song.videoId))))
     }
     val creditsScroll = rememberScrollState()
     val onSurface = MaterialTheme.colorScheme.onSurface
@@ -135,6 +145,15 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
                             info?.credits?.takeIf { it.isNotEmpty() }?.forEach { credit ->
                                 AlertRule(Modifier.padding(start = 16.dp))
                                 SongInfoCreditRow(role = credit.role, names = credit.text)
+                            }
+                            libraryCredits.forEach { credit ->
+                                AlertRule(Modifier.padding(start = 16.dp))
+                                SongInfoCreditRow(
+                                    role = creditRole(credit.role),
+                                    names = credit.names.joinToString(", ") { by ->
+                                        if (by.details.isEmpty()) by.name else "${by.name} (${by.details.joinToString(", ")})"
+                                    },
+                                )
                             }
                             if (info?.failed == true) {
                                 Text(

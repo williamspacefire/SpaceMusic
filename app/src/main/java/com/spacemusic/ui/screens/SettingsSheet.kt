@@ -1,6 +1,7 @@
 package com.spacemusic.ui.screens
 
 import com.spacemusic.ui.icons.SpaceMusicIcons
+import com.spacemusic.ui.rememberAlbumNotices
 import com.spacemusic.ui.icons.SfIcons
 import android.content.Context
 import androidx.annotation.StringRes
@@ -625,6 +626,59 @@ fun SettingsScreen(
                         title = autoSyncTitle,
                         value = stringResource(periodicity.label),
                         onClick = { onOpenChoice(SettingsChoiceKind.LIBRARY_SYNC) },
+                    )
+                }
+
+                // What the library has to say with the app closed.
+                val notifyNewAlbums by AppSettings.notifyNewAlbums.collectAsStateWithLifecycle()
+                val notifyAnniversaries by AppSettings.notifyAnniversaries.collectAsStateWithLifecycle()
+                val notices = rememberAlbumNotices()
+                val newAlbumsTitle = stringResource(R.string.notify_new_albums)
+                row(newAlbumsTitle, "notification", "new", "added", "album", "library") {
+                    SettingsRow(
+                        icon = SfIcons.Album,
+                        title = newAlbumsTitle,
+                        subtitle = stringResource(
+                            if (notifyNewAlbums && notices.blocked) R.string.notify_blocked else R.string.notify_new_albums_subtitle,
+                        ),
+                        trailing = {
+                            IosSwitch(
+                                checked = notifyNewAlbums,
+                                onCheckedChange = { on -> AppSettings.setNotifyNewAlbums(on); if (on) notices.allow() },
+                            )
+                        },
+                        onClick = {
+                            if (notifyNewAlbums && notices.blocked) {
+                                notices.allow()
+                            } else {
+                                AppSettings.setNotifyNewAlbums(!notifyNewAlbums)
+                                if (!notifyNewAlbums) notices.allow()
+                            }
+                        },
+                    )
+                }
+                val anniversariesTitle = stringResource(R.string.notify_anniversaries)
+                row(anniversariesTitle, "notification", "anniversary", "birthday", "release", "album") {
+                    SettingsRow(
+                        icon = SfIcons.Star,
+                        title = anniversariesTitle,
+                        subtitle = stringResource(
+                            if (notifyAnniversaries && notices.blocked) R.string.notify_blocked else R.string.notify_anniversaries_subtitle,
+                        ),
+                        trailing = {
+                            IosSwitch(
+                                checked = notifyAnniversaries,
+                                onCheckedChange = { on -> AppSettings.setNotifyAnniversaries(on); if (on) notices.allow() },
+                            )
+                        },
+                        onClick = {
+                            if (notifyAnniversaries && notices.blocked) {
+                                notices.allow()
+                            } else {
+                                AppSettings.setNotifyAnniversaries(!notifyAnniversaries)
+                                if (!notifyAnniversaries) notices.allow()
+                            }
+                        },
                     )
                 }
             }

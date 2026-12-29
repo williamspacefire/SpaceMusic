@@ -7,6 +7,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.isSpecified
+import com.spacemusic.ui.components.label
+import com.spacemusic.ui.components.QualityDialog
+import com.spacemusic.data.model.AlbumQuality
 import com.spacemusic.data.model.ArtistCredit
 import com.spacemusic.data.model.CreditSegment
 import com.spacemusic.data.model.creditSegments
@@ -2322,9 +2325,9 @@ private fun formatTime(ms: Long): String {
  * The gap between the two timestamps under the seek bar: just the "Lossless"
  * badge when one applies, and nothing otherwise. The stats line that used to
  * fall back to lives inside the sleeve now (see the bottom-centre overlay on
- * the artwork Box above), so there is no tap here to swap it in — the two say
- * the same thing at different resolutions, both read off the stream being
- * decoded rather than off what a source offered to send.
+ * the artwork Box above) — the two say the same thing at different
+ * resolutions, both read off the stream being decoded rather than off what a
+ * source offered to send. A tap on a confirmed badge says what it means.
  */
 @Composable
 private fun LosslessOrStats(
@@ -2334,6 +2337,9 @@ private fun LosslessOrStats(
     nerdStats: NerdStats.Snapshot?,
     modifier: Modifier = Modifier,
 ) {
+    var explained by remember { mutableStateOf(false) }
+    if (explained && nerdStats != null) PlayingQualityDialog(nerdStats, onDismiss = { explained = false })
+    val explain = { explained = true }
     when {
         // Still resolving. Nothing measured yet to confirm with, so this is
         // a statement of intent, not a result — no shimmer, so it never reads
@@ -2371,6 +2377,7 @@ private fun LosslessOrStats(
             // rather than a label, which only one of these two is.
             animated = true,
             sweeping = isPlaying,
+            onClick = explain,
             modifier = modifier,
         )
         nerdStats?.isDolbyAtmos == true -> LosslessLabel(
@@ -2378,6 +2385,7 @@ private fun LosslessOrStats(
             animated = true,
             sweeping = isPlaying,
             iconPainter = painterResource(Res.drawable.ic_dolby_atmos),
+            onClick = explain,
             modifier = modifier,
         )
         // Lossy, but the good end of lossy — a module's 320kbps tier, which
@@ -2389,12 +2397,31 @@ private fun LosslessOrStats(
             iconPainter = rememberVectorPainter(Icons.Rounded.Headphones),
             // A Material glyph's own size is 24dp; the badge's are drawn small.
             iconSize = 13.dp,
+            onClick = explain,
             modifier = modifier,
         )
         // Below that, no badge: "Medium Quality" and "Data Saver" are gone.
         // The space under the bar is kept for what is worth announcing.
         else -> {}
     }
+}
+
+/** What the badge on [stats] means, with every figure the player has of what it is playing. */
+@Composable
+private fun PlayingQualityDialog(stats: NerdStats.Snapshot, onDismiss: () -> Unit) {
+    val tier = when {
+        stats.isHiRes -> AlbumQuality.Tier.HI_RES
+        stats.isLossless -> AlbumQuality.Tier.LOSSLESS
+        stats.isDolbyAtmos -> AlbumQuality.Tier.DOLBY_ATMOS
+        else -> AlbumQuality.Tier.LOSSY
+    }
+    QualityDialog(
+        tier = tier,
+        title = if (tier == AlbumQuality.Tier.LOSSY) stringResource(Res.string.high_quality) else tier.label(emptyList()),
+        figures = stats.describe().orEmpty(),
+        note = stringResource(Res.string.quality_playing_note),
+        onDismiss = onDismiss,
+    )
 }
 
 /** A quality glyph ahead of the status label. */
@@ -2410,6 +2437,7 @@ private fun LosslessLabel(
     pulsing: Boolean = false,
     /** Unspecified draws [iconPainter] at its own size. */
     iconSize: Dp = Dp.Unspecified,
+    onClick: (() -> Unit)? = null,
 ) {
     // Only while asked for, and not at all under "Reduce animation": the
     // label then just holds still, which says "waiting" well enough.
@@ -2441,7 +2469,8 @@ private fun LosslessLabel(
                 alpha = pulse?.value ?: 1f
                 compositingStrategy = CompositingStrategy.ModulateAlpha
             }
-            .then(if (dodged) Modifier.brightRowChrome(true) else Modifier.additiveChrome(chrome)),
+            .then(if (dodged) Modifier.brightRowChrome(true) else Modifier.additiveChrome(chrome))
+            .then(if (onClick == null) Modifier else Modifier.clip(LinkPressShape).clickable(role = Role.Button, onClick = onClick)),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

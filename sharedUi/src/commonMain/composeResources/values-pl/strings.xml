@@ -247,4 +247,15 @@
     <string name="picked_with_ai">Wybrane z pomocą AI</string>
     <string name="queue_ai_off">Sugestie AI w kolejce wyłączone</string>
     <string name="queue_ai_on">Sugestie AI w kolejce włączone</string>
+    <string name="quality_mixed">Różna jakość</string>
+    <string name="quality_lossless_about">Z dźwięku nic nie usunięto, żeby zmniejszyć plik. Słyszysz to, co mieści płyta CD.</string>
+    <string name="quality_hi_res_about">Bezstratny dźwięk wykraczający poza CD, z więcej niż 16 bitami lub 48 kHz. Zachowuje więcej z nagrania studyjnego, w znacznie większym pliku.</string>
+    <string name="quality_lossless_hear">Żeby usłyszeć wszystko, użyj słuchawek przewodowych lub przetwornika DAC. Większość słuchawek Bluetooth kompresuje dźwięk ponownie.</string>
+    <string name="quality_atmos_about">Dolby Atmos rozmieszcza głosy i instrumenty dookoła ciebie, a także nad tobą, zamiast tylko po lewej i prawej. To inny miks utworu, ani lepsza, ani gorsza kopia.</string>
+    <string name="quality_atmos_hear">To, ile usłyszysz, zależy od telefonu i słuchawek.</string>
+    <string name="quality_dolby_about">Dźwięk przestrzenny Dolby z kilkoma kanałami dookoła ciebie, ale bez wysokości i ruchu Dolby Atmos.</string>
+    <string name="quality_mixed_about">Część utworów z tego albumu jest bezstratna, a część skompresowana, więc jakość zmienia się między nimi.</string>
+    <string name="quality_lossy_about">Format skompresowany: część dźwięku pominięto, żeby zmniejszyć plik. Im wyższy bitrate, tym więcej zostaje.</string>
+    <string name="quality_album_note">To jakość plików na twoim serwerze. Limit jakości w Ustawieniach może odtwarzać lżejszą kopię.</string>
+    <string name="quality_playing_note">To właśnie teraz gra.</string>
 </resources>

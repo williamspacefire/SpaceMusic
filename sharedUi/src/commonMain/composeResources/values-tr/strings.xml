@@ -245,4 +245,15 @@
     <string name="picked_with_ai">Yapay zekâ yardımıyla seçildi</string>
     <string name="queue_ai_off">Sırada yapay zekâ önerileri kapalı</string>
     <string name="queue_ai_on">Sırada yapay zekâ önerileri açık</string>
+    <string name="quality_mixed">Karışık kalite</string>
+    <string name="quality_lossless_about">Dosyayı küçültmek için sesten hiçbir şey atılmadı. Duyduğun, bir CD\'de olanın aynısı.</string>
+    <string name="quality_hi_res_about">CD\'nin ötesine geçen kayıpsız ses: 16 bitten veya 48 kHz\'ten fazlası. Stüdyo kaydının daha fazlasını, çok daha büyük bir dosyada saklar.</string>
+    <string name="quality_lossless_hear">Tamamını duymak için kablolu kulaklık veya DAC kullan. Çoğu Bluetooth kulaklık sesi yeniden sıkıştırır.</string>
+    <string name="quality_atmos_about">Dolby Atmos, sesleri ve enstrümanları yalnızca sağa ve sola değil, çevrene ve üstüne de yerleştirir. Şarkının başka bir miksidir; daha iyi ya da daha kötü bir kopya değildir.</string>
+    <string name="quality_atmos_hear">Ne kadarını duyacağın telefonuna ve kulaklığına bağlıdır.</string>
+    <string name="quality_dolby_about">Dolby\'nin çevresel sesi: etrafında birden çok kanal var, ama Dolby Atmos\'un yüksekliği ve hareketi yok.</string>
+    <string name="quality_mixed_about">Bu albümün bazı parçaları kayıpsız, bazıları sıkıştırılmış; bu yüzden kalite parçadan parçaya değişir.</string>
+    <string name="quality_lossy_about">Sıkıştırılmış bir biçim: dosyayı küçültmek için sesin bir kısmı çıkarıldı. Bit hızı ne kadar yüksekse o kadar çoğu kalır.</string>
+    <string name="quality_album_note">Bu, sunucundaki dosyaların kalitesidir. Ayarlar\'daki bir kalite sınırı daha hafif bir kopya çalabilir.</string>
+    <string name="quality_playing_note">Şu anda çalan bu.</string>
 </resources>

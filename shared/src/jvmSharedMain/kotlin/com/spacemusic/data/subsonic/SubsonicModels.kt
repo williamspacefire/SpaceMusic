@@ -52,6 +52,8 @@ data class SubsonicResponse(
     val starred2: SubsonicStarred2? = null,
     /** getArtistInfo2's payload — the modern form of getArtistInfo. */
     val artistInfo2: SubsonicArtistInfo? = null,
+    /** getAlbumInfo2's payload. */
+    val albumInfo: SubsonicAlbumInfo? = null,
     /** getArtistInfo's payload, the legacy form. Same shape, older servers. */
     val artistInfo: SubsonicArtistInfo? = null,
     /** getOpenSubsonicExtensions' payload; absent on servers that predate it. */
@@ -110,6 +112,40 @@ data class SubsonicArtistInfo(
     val largeImageUrl: String? = null,
 )
 
+/** getAlbumInfo2's payload: what the server's own sources wrote about an album. */
+@Serializable
+data class SubsonicAlbumInfo(
+    /** Prose, with HTML in it. */
+    val notes: String? = null,
+    val lastFmUrl: String? = null,
+)
+
+/**
+ * getAlbum's payload read for who made each track, and nothing else. Apart
+ * from [SubsonicSong] because that one is kept for every song of the library,
+ * and the names on a record weigh more than the rest of its rows together.
+ */
+@Serializable
+data class SubsonicAlbumCredits(val album: Album = Album()) {
+    @Serializable
+    data class Album(val song: List<Song> = emptyList())
+
+    @Serializable
+    data class Song(val id: String = "", val contributors: List<Contributor>? = null)
+
+    @Serializable
+    data class Contributor(
+        /** "composer", "producer", "performer"… */
+        val role: String = "",
+        /** What a performer played. */
+        val subRole: String? = null,
+        val artist: Artist? = null,
+    )
+
+    @Serializable
+    data class Artist(val id: String? = null, val name: String = "")
+}
+
 /** getStarred2's payload — only the songs are used, by the library's liked row. */
 @Serializable
 data class SubsonicStarred2(
@@ -134,7 +170,50 @@ data class SubsonicAlbum(
     val genre: String? = null,
     /** The album's tracks, on the getAlbum page. */
     val song: List<SubsonicSong> = emptyList(),
+    // OpenSubsonic, from here on: what the files' tags say of the release.
+    // Absent on servers that don't answer them.
+    /** The MusicBrainz id of this release — the edition, not the album in all its editions. */
+    val musicBrainzId: String? = null,
+    /** When the album first came out, whichever edition this is. */
+    val originalReleaseDate: SubsonicDate? = null,
+    /** When this edition came out. */
+    val releaseDate: SubsonicDate? = null,
+    /** The names of the discs that have one. */
+    val discTitles: List<SubsonicDisc>? = null,
+    /** "Album", "EP", "Single", "Live"… */
+    val releaseTypes: List<String>? = null,
+    val recordLabels: List<SubsonicLabel>? = null,
+    /** Which edition this is, in the tagger's words: "Deluxe Edition", "2011 remaster". */
+    val version: String? = null,
+) {
+    /**
+     * The row without what says nothing of the tracks. Compared by it, a
+     * library synced before these fields were read is not read whole again
+     * for having them now.
+     */
+    fun withoutRelease(): SubsonicAlbum = copy(
+        musicBrainzId = null, originalReleaseDate = null, releaseDate = null, discTitles = null,
+        releaseTypes = null, recordLabels = null, version = null,
+    )
+}
+
+/** A date as far as the tags know it: the year alone, often enough. */
+@Serializable
+data class SubsonicDate(
+    val year: Int? = null,
+    val month: Int? = null,
+    val day: Int? = null,
 )
+
+/** The name of one of an album's discs. */
+@Serializable
+data class SubsonicDisc(
+    val disc: Int = 0,
+    val title: String = "",
+)
+
+@Serializable
+data class SubsonicLabel(val name: String = "")
 
 /** Wrapper of getAlbumList2 — kept because `album` collides with the single-album field above. */
 @Serializable

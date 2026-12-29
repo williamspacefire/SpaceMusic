@@ -247,4 +247,15 @@
     <string name="picked_with_ai">Выбрано с помощью ИИ</string>
     <string name="queue_ai_off">Рекомендации ИИ в очереди выключены</string>
     <string name="queue_ai_on">Рекомендации ИИ в очереди включены</string>
+    <string name="quality_mixed">Разное качество</string>
+    <string name="quality_lossless_about">Из звука ничего не убрали ради размера файла. Вы слышите то, что помещается на CD.</string>
+    <string name="quality_hi_res_about">Звук без потерь, превосходящий CD: больше 16 бит или 48 кГц. Он сохраняет больше от студийной записи, но файл намного крупнее.</string>
+    <string name="quality_lossless_hear">Чтобы услышать всё, используйте проводные наушники или ЦАП. Большинство Bluetooth-наушников сжимает звук ещё раз.</string>
+    <string name="quality_atmos_about">Dolby Atmos располагает голоса и инструменты вокруг вас и даже над вами, а не только слева и справа. Это другой микс песни, а не лучшая или худшая копия.</string>
+    <string name="quality_atmos_hear">Насколько это заметно, зависит от телефона и наушников.</string>
+    <string name="quality_dolby_about">Объёмный звук Dolby с несколькими каналами вокруг вас, но без высоты и движения Dolby Atmos.</string>
+    <string name="quality_mixed_about">Часть треков этого альбома без потерь, а часть сжата, поэтому качество меняется от трека к треку.</string>
+    <string name="quality_lossy_about">Сжатый формат: часть звука убрали, чтобы уменьшить файл. Чем выше битрейт, тем больше остаётся.</string>
+    <string name="quality_album_note">Это качество файлов на вашем сервере. При ограничении качества в настройках может играть более лёгкая копия.</string>
+    <string name="quality_playing_note">Это играет прямо сейчас.</string>
 </resources>

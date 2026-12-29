@@ -2,6 +2,7 @@ package com.spacemusic.ui.navigation
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateListOf
+import com.spacemusic.data.albums.LibraryHealth.Issue
 import com.spacemusic.data.model.HomeShelf
 import com.spacemusic.ui.screens.SettingsCategory
 import com.spacemusic.ui.screens.SettingsChoiceKind
@@ -44,6 +45,19 @@ sealed interface AppRoute {
 
     /** Find Your Mood's Show all: every mood and activity, as a grid. */
     data object Moods : AppRoute
+
+    /** What the library's artists released and will, month by month. */
+    data object ReleaseCalendar : AppRoute
+
+    /** What was written about the albums, and when each came in. */
+    data object CollectionDiary : AppRoute
+
+    /** The library's people by what they did, and everything one of them did. */
+    data object Credits : AppRoute
+    data class Person(val id: String, val name: String) : AppRoute
+
+    /** What the library is made of and what in it needs mending; with [issue], the albums that have it. */
+    data class LibraryHealth(val issue: Issue? = null) : AppRoute
 
     /**
      * The AI playlist creator, in one of its three modes — Song Path, a

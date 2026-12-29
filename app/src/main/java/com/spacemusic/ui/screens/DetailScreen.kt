@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Favorite
@@ -125,6 +127,11 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import com.spacemusic.data.LocalGroups
+import com.spacemusic.data.albums.AlbumNotebook
+import com.spacemusic.data.albums.AlbumNotes
+import com.spacemusic.ui.components.AlbumQualityDialog
+import com.spacemusic.ui.components.AlbumQualityTag
+import com.spacemusic.ui.components.BookletViewer
 import com.spacemusic.data.OfflinePlaylists
 import com.spacemusic.data.matchesSearch
 import com.spacemusic.data.sortedForLibrary
@@ -143,6 +150,7 @@ import dev.chrisbanes.haze.materials.HazeMaterials
 import com.spacemusic.data.canvas.CanvasArtwork
 import com.spacemusic.data.canvas.CanvasSource
 import com.spacemusic.data.canvas.CanvasRepository
+import com.spacemusic.data.model.AlbumQuality
 import com.spacemusic.data.model.BrowseType
 import com.spacemusic.data.model.DetailPage
 import com.spacemusic.data.model.CARD_ART_PX
@@ -234,10 +242,10 @@ private val PILL_SHAPE = RoundedCornerShape(12.dp)
 private const val SEARCH_ITEM_INDEX = 1
 
 /** The inset the header text and the action pills share. */
-private val HEADER_GUTTER = PAGE_GUTTER + 8.dp
+internal val HEADER_GUTTER = PAGE_GUTTER + 8.dp
 
 /** Extra breathing room for the editorial copy on album and artist pages. */
-private val ABOUT_GUTTER = PAGE_GUTTER + 6.dp
+internal val ABOUT_GUTTER = PAGE_GUTTER + 6.dp
 
 /** The artist bio and everything below it: the page edge every page shares. */
 private val ARTIST_CONTENT_GUTTER = PAGE_GUTTER
@@ -310,9 +318,13 @@ fun DetailScreen(
     /** The Play button: the songs from the top, in order. */
     onPlay: (List<Song>) -> Unit,
     onSectionItemClick: (ShelfItem) -> Unit,
+    /** Listens to the album as a record, see [com.spacemusic.playback.AlbumSession]. Null hides the button. */
+    onListen: ((List<Song>) -> Unit)? = null,
     /** The artist page's Liked songs card: opens its playlist-style page, wearing the resolved cover. */
     onOpenLikedSongs: ((String?) -> Unit)? = null,
     onArtistClick: (String, String) -> Unit,
+    /** A name in an album's credits, by the server's id for them. */
+    onPersonClick: (String, String) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState(),
@@ -380,6 +392,21 @@ fun DetailScreen(
         rawSongs.withIndex().associate { (i, s) -> s.videoId to ((if (byTag) s.trackNumber else null) ?: (i + 1)) }
     }
     val isArtist = page.type == BrowseType.ARTIST
+    // The rest of the record, one part after another as each is known.
+    val albumFacts = page.album
+    val albumId = if (albumFacts != null) SubsonicRepository.entityOf(page.browseId) else null
+    // Known when the page opens, the story stands over the tracks. Found while
+    // it is open, it goes under them: nothing moves from under a finger.
+    var storyFirst by remember(page.browseId) { mutableStateOf<Boolean?>(null) }
+    val albumNotes by produceState(AlbumNotes(), albumId) {
+        if (albumId == null) return@produceState
+        AlbumNotebook.of(albumId, page.title, page.subtitle).collect {
+            if (storyFirst == null) storyFirst = it.story != null
+            value = it
+        }
+    }
+    var bookletAt by remember(page.browseId) { mutableStateOf<Int?>(null) }
+    bookletAt?.let { BookletViewer(albumNotes.booklet, it, onDismiss = { bookletAt = null }) }
     val disableArtistVideo by AppSettings.disableArtistVideo.collectAsStateWithLifecycle()
     // Apple Music's hero photo and title logo for this artist, found by name and
     // confirmed by a shared title in both catalogues — so it waits for the
@@ -389,6 +416,12 @@ fun DetailScreen(
         mutableStateOf(if (isArtist) AppleArtistArtRepository.cached(page.browseId) else null)
     }
     val songsLoading = page.songs is UiState.Loading
+    // The first track of each disc, for an album on several.
+    val discStarts = remember(rawSongs, albumFacts?.discs) {
+        albumFacts?.discs.orEmpty().mapNotNull { disc ->
+            rawSongs.firstOrNull { it.videoId in disc.videoIds }?.let { it.videoId to disc }
+        }.toMap()
+    }
     LaunchedEffect(page.browseId, page.title, songsLoading) {
         if (isArtist && !songsLoading) {
             appleArt = AppleArtistArtRepository.artFor(page.browseId, page.title) { page.appleCatalogue() } ?: appleArt
@@ -593,8 +626,11 @@ fun DetailScreen(
                         fullBleed = fullBleedSleeve,
                         canvas = visibleCanvas,
                         songs = songs,
+                        quality = albumNotes.quality ?: albumFacts?.quality.orEmpty(),
                         onPlay = { onPlay(songs) },
                         onShuffle = { onShuffle(songs) },
+                        // The record's own order, whatever the page is sorted by.
+                        onListen = onListen?.takeIf { albumFacts != null }?.let { listen -> { listen(rawSongs) } },
                         // A folder's credit says where its tracks live, not who made them.
                         onArtistClick = onArtistClick.takeIf { folder == null },
                         onToggleLibrary = onToggleLibrary,
@@ -707,6 +743,13 @@ fun DetailScreen(
                 }
             }
             if (!isArtist) aboutItem()
+            fun LazyListScope.storyItem(top: Boolean) {
+                val story = albumNotes.story?.takeIf { albumFacts != null && top == (storyFirst == true) } ?: return
+                item(key = "story") {
+                    AlbumStorySection(story, palette, Modifier.padding(top = if (top) 0.dp else 26.dp, bottom = 8.dp))
+                }
+            }
+            storyItem(top = true)
 
             // The artist's Liked songs card: this account's starred tracks by
             // the artist, one tap from their own playlist-style page. Sits
@@ -785,6 +828,8 @@ fun DetailScreen(
                     // already the largest thing on the page — Apple Music
                     // numbers those rows instead, and so does this.
                     val numbered = page.type == BrowseType.ALBUM
+                    // Discs only head the record's own order, and all of it.
+                    val inOrder = songSort == SongSort.DEFAULT && query.isBlank()
                     val isCurrentRow = playingRowMatcher(matches.map { it.value }, currentSong)
                     if (matches.isEmpty() && state.data.isNotEmpty()) {
                         item(key = "no-matches") {
@@ -797,6 +842,11 @@ fun DetailScreen(
                     ) { position, entry ->
                         val song = entry.value
                         val isCurrent = isCurrentRow(song)
+                        discStarts[song.videoId]?.takeIf { inOrder }?.let { disc ->
+                            DiscHeader(disc, palette) {
+                                onPlay(queue.filter { it.videoId in disc.videoIds })
+                            }
+                        }
                         SongRow(
                             song = if (numbered) {
                                 song
@@ -819,7 +869,8 @@ fun DetailScreen(
                             activeTint = palette.accent,
                             searchPlayingStyle = true,
                         )
-                        if (position < matches.lastIndex) {
+                        val discEnds = inOrder && matches.getOrNull(position + 1)?.let { it.value.videoId in discStarts } == true
+                        if (position < matches.lastIndex && !discEnds) {
                             HorizontalDivider(
                                 modifier = Modifier.padding(
                                     start = if (numbered) NUMBERED_ROW_DIVIDER_INSET else ROW_DIVIDER_INSET,
@@ -828,6 +879,36 @@ fun DetailScreen(
                                 color = palette.divider,
                             )
                         }
+                    }
+                }
+            }
+
+            if (albumFacts != null && songs.isNotEmpty()) {
+                item(key = "facts") { AlbumFactsFoot(albumFacts, albumNotes, songs, songs.playtime(), palette) }
+                storyItem(top = false)
+                if (albumId != null) item(key = "diary") { AlbumDiarySection(albumId, page.title, songs.first().artist, palette) }
+                if (albumNotes.booklet.isNotEmpty()) {
+                    item(key = "booklet") { BookletSection(albumNotes.booklet, palette, onOpen = { bookletAt = it }) }
+                }
+                if (albumNotes.credits.any { it.credits.isNotEmpty() }) {
+                    item(key = "credits") {
+                        CreditsSection(
+                            credits = albumNotes.credits,
+                            songs = rawSongs,
+                            numbered = albumFacts.discs.isEmpty(),
+                            palette = palette,
+                            onPersonClick = onPersonClick,
+                        )
+                    }
+                }
+                if (albumFacts.editions.isNotEmpty()) {
+                    item(key = "editions") {
+                        AlbumShelf(R.string.album_other_editions, albumFacts.editions, palette, onSectionItemClick, onSectionItemLongPress)
+                    }
+                }
+                if (albumFacts.discography.isNotEmpty()) {
+                    item(key = "discography") {
+                        TimelineSection(albumFacts.discography, page.browseId, palette, onSectionItemClick, onSectionItemLongPress)
                     }
                 }
             }
@@ -914,8 +995,11 @@ private fun ReleaseHeader(
     fullBleed: Boolean,
     canvas: CanvasArtwork?,
     songs: List<Song>,
+    /** What an album's files are, a tag for each kind. Empty on anything else. */
+    quality: List<AlbumQuality>,
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
+    onListen: (() -> Unit)?,
     onArtistClick: ((String, String) -> Unit)?,
     onToggleLibrary: (() -> Unit)?,
     /** The Cached songs folder's: saves every track on it to Downloads. Null hides it. */
@@ -1087,6 +1171,31 @@ private fun ReleaseHeader(
                 modifier = Modifier.padding(horizontal = HEADER_GUTTER),
             )
         }
+        if (quality.isNotEmpty()) {
+            var explained by remember { mutableStateOf<AlbumQuality?>(null) }
+            explained?.let { kind ->
+                AlbumQualityDialog(
+                    quality = kind,
+                    tracks = kind.tracks?.let { pluralStringResource(R.plurals.track_count_plural, it, it) },
+                    onDismiss = { explained = null },
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            FlowRow(
+                modifier = Modifier.padding(horizontal = HEADER_GUTTER),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                quality.forEach { kind ->
+                    AlbumQualityTag(
+                        quality = kind,
+                        color = palette.onBackgroundVariant,
+                        onClick = { explained = kind },
+                        tracks = kind.tracks?.let { pluralStringResource(R.plurals.track_count_plural, it, it) },
+                    )
+                }
+            }
+        }
 
         if (songs.isNotEmpty()) {
             // Only where YouTube said the release can be saved and the caller
@@ -1149,6 +1258,15 @@ private fun ReleaseHeader(
                     size = RELEASE_SIDE_BUTTON,
                     modifier = Modifier.weight(1f),
                 )
+                if (onListen != null) {
+                    CircleIconButton(
+                        icon = Icons.Rounded.Headphones,
+                        contentDescription = stringResource(R.string.album_listening),
+                        onClick = onListen,
+                        haptic = Haptic.Resume,
+                        size = RELEASE_SIDE_BUTTON,
+                    )
+                }
                 if (library != null) {
                     CircleIconButton(
                         // A tick, not a filled-in plus: the pair reads as
@@ -1957,7 +2075,7 @@ private fun AboutSignature(
 }
 
 @Composable
-private fun AboutSection(
+internal fun AboutSection(
     title: String,
     text: String?,
     palette: ArtworkPalette,
@@ -2014,7 +2132,7 @@ private fun AboutSection(
 }
 
 @Composable
-private fun SectionHeading(
+internal fun SectionHeading(
     title: String,
     palette: ArtworkPalette,
     onShowAll: (() -> Unit)? = null,
@@ -2320,7 +2438,7 @@ private fun ArtistLikedSongsCard(
 }
 
 @Composable
-private fun SectionCard(
+internal fun SectionCard(
     item: ShelfItem,
     palette: ArtworkPalette,
     onClick: () -> Unit,

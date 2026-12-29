@@ -244,4 +244,15 @@
     <string name="picked_with_ai">AIの助けで選曲</string>
     <string name="queue_ai_off">キューのAIおすすめ: オフ</string>
     <string name="queue_ai_on">キューのAIおすすめ: オン</string>
+    <string name="quality_mixed">音質混在</string>
+    <string name="quality_lossless_about">ファイルを小さくするために音を削っていません。CDに入っている音がそのまま聞こえます。</string>
+    <string name="quality_hi_res_about">CDを超えるロスレス音質で、16ビットまたは48 kHzを上回ります。スタジオの録音をより多く残しますが、ファイルはかなり大きくなります。</string>
+    <string name="quality_lossless_hear">すべてを聞くには、有線ヘッドホンかDACを使ってください。ほとんどのBluetoothヘッドホンは音をもう一度圧縮します。</string>
+    <string name="quality_atmos_about">Dolby Atmosは、声や楽器を左右だけでなく、まわりや頭上にも配置します。曲の別のミックスであり、音質の上下ではありません。</string>
+    <string name="quality_atmos_hear">どれだけ感じられるかは、スマートフォンとヘッドホンによります。</string>
+    <string name="quality_dolby_about">Dolbyのサラウンドサウンドです。まわりに複数のチャンネルがありますが、Dolby Atmosのような高さや動きはありません。</string>
+    <string name="quality_mixed_about">このアルバムにはロスレスの曲と圧縮された曲があり、曲ごとに音質が変わります。</string>
+    <string name="quality_lossy_about">圧縮形式です。ファイルを小さくするために音の一部を省いています。ビットレートが高いほど多く残ります。</string>
+    <string name="quality_album_note">これはサーバーにあるファイルの音質です。設定で音質を制限していると、軽いコピーが再生されることがあります。</string>
+    <string name="quality_playing_note">いま再生中の音です。</string>
 </resources>

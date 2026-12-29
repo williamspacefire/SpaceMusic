@@ -50,6 +50,23 @@ class NavidromeClientTest {
     }
 
     @Test
+    fun `people are asked for by what they did, and their albums too`() = runBlocking {
+        server.enqueue(loginOk())
+        server.enqueue(api("""[{"id":"p1","name":"Butch Vig","stats":{"producer":{"songCount":12,"albumCount":1,"size":9},"total":{"songCount":12}}},{"id":"p2","name":"Old Row"}]"""))
+        server.enqueue(api("""[{"id":"al1","name":"Nevermind"}]"""))
+        server.enqueue(api("""{"error":"not found"}""", code = 404))
+        val client = client()
+        val people = client.people("producer", 50)
+        assertEquals(12, people.first().stats?.get("producer")?.songCount)
+        assertEquals(null, people.last().stats)
+        assertEquals(listOf("al1"), client.albumsBy("producer", "p1").map { it.id })
+        assertEquals(null, client.person("gone"))
+        server.takeRequest()
+        assertEquals("/api/artist?_start=0&_end=50&_sort=song_count&_order=DESC&role=producer", server.takeRequest().path)
+        assertTrue("role_producer_id=p1" in server.takeRequest().path.orEmpty())
+    }
+
+    @Test
     fun signingInSendsTheCredentialsAndKeepsTheSession() = runBlocking {
         server.enqueue(loginOk(token = "tok-9", id = "u-77", admin = true))
 
@@ -243,5 +260,17 @@ class NavidromeClientTest {
         val failure = runBlocking { assertFailsWith<NavidromeException> { client().login() } }
         assertEquals(NavidromeException.Kind.UNREACHABLE, failure.kind)
         assertTrue(failure.isTransient)
+    }
+
+    @Test
+    fun anAlbumsTracksAnswerWithTheirTags() = runBlocking {
+        sessions.token = "tok"
+        server.enqueue(api("""[{"id":"s1","title":"One","tags":{"copyright":["2018 Columbia"],"mood":["Calm","Slow"]}},{"id":"s2","title":"Two"}]"""))
+
+        val songs = client().songTags("al 1")
+
+        assertEquals("/api/song?_start=0&_end=300&album_id=al+1", server.takeRequest().path)
+        assertEquals(listOf("2018 Columbia"), songs.first().tags?.get("copyright"))
+        assertNull(songs.last().tags)
     }
 }

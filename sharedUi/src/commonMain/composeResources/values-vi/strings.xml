@@ -244,4 +244,15 @@
     <string name="picked_with_ai">Được chọn với sự hỗ trợ của AI</string>
     <string name="queue_ai_off">Tắt gợi ý AI trong hàng đợi</string>
     <string name="queue_ai_on">Bật gợi ý AI trong hàng đợi</string>
+    <string name="quality_mixed">Chất lượng hỗn hợp</string>
+    <string name="quality_lossless_about">Không phần âm thanh nào bị bỏ đi để giảm kích thước tệp. Bạn nghe đúng những gì có trên CD.</string>
+    <string name="quality_hi_res_about">Âm thanh lossless vượt trên CD, với hơn 16 bit hoặc 48 kHz. Giữ lại nhiều hơn từ bản thu phòng thu, trong một tệp lớn hơn nhiều.</string>
+    <string name="quality_lossless_hear">Để nghe trọn vẹn, hãy dùng tai nghe có dây hoặc DAC. Hầu hết tai nghe Bluetooth nén âm thanh thêm một lần nữa.</string>
+    <string name="quality_atmos_about">Dolby Atmos đặt giọng hát và nhạc cụ quanh bạn, cả phía trên, thay vì chỉ trái và phải. Đây là một bản phối khác của bài hát, không phải bản sao tốt hơn hay kém hơn.</string>
+    <string name="quality_atmos_hear">Bạn cảm nhận được bao nhiêu tùy vào điện thoại và tai nghe.</string>
+    <string name="quality_dolby_about">Âm thanh vòm của Dolby, với nhiều kênh quanh bạn, nhưng không có độ cao và chuyển động của Dolby Atmos.</string>
+    <string name="quality_mixed_about">Một số bài trong album này là lossless, số khác được nén, nên chất lượng thay đổi theo từng bài.</string>
+    <string name="quality_lossy_about">Định dạng nén: một phần âm thanh bị bỏ bớt để tệp nhỏ hơn. Bitrate càng cao thì giữ lại càng nhiều.</string>
+    <string name="quality_album_note">Đây là chất lượng của các tệp trên máy chủ của bạn. Giới hạn chất lượng trong Cài đặt có thể phát một bản nhẹ hơn.</string>
+    <string name="quality_playing_note">Đây là những gì đang phát.</string>
 </resources>

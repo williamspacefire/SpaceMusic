@@ -1452,6 +1452,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         title = title.ifBlank { existing.title },
         subtitle = subtitle.ifBlank { existing.subtitle },
         description = description,
+        album = album ?: existing.album,
         monthlyListenerCount = monthlyListenerCount,
         subscriberCountText = subscriberCountText,
     )
@@ -2586,6 +2587,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             title = cached.title.ifBlank { existing.title },
                             subtitle = cached.subtitle.ifBlank { existing.subtitle },
                             description = cached.description,
+                            album = cached.album,
                             monthlyListenerCount = cached.monthlyListenerCount,
                             subscriberCountText = cached.subscriberCountText,
                         )

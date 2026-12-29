@@ -324,4 +324,15 @@
     <string name="picked_with_ai">Picked with the help of AI</string>
     <string name="queue_ai_off">AI suggestions in the queue off</string>
     <string name="queue_ai_on">AI suggestions in the queue on</string>
+    <string name="quality_mixed">Mixed quality</string>
+    <string name="quality_lossless_about">Nothing of the sound was thrown away to make the file smaller. What you hear is what a CD holds.</string>
+    <string name="quality_hi_res_about">Lossless sound that goes beyond a CD, with more than 16 bits or 48 kHz. It keeps more of the studio recording, in a much bigger file.</string>
+    <string name="quality_lossless_hear">To hear all of it, use wired headphones or a DAC. Most Bluetooth headphones compress the sound again.</string>
+    <string name="quality_atmos_about">Dolby Atmos places voices and instruments all around you, and above you too, instead of only left and right. It is another mix of the song, neither a better nor a worse copy.</string>
+    <string name="quality_atmos_hear">How much of it you hear depends on your phone and headphones.</string>
+    <string name="quality_dolby_about">Dolby\'s surround sound, with several channels around you, but without the height and movement of Dolby Atmos.</string>
+    <string name="quality_mixed_about">Some tracks of this album are lossless and others are compressed, so the quality changes from one to the next.</string>
+    <string name="quality_lossy_about">A compressed format: some of the sound was left out to make the file smaller. The higher the bitrate, the more of it is kept.</string>
+    <string name="quality_album_note">This is the quality of the files on your server. A quality limit in Settings may play a lighter copy.</string>
+    <string name="quality_playing_note">This is what is playing right now.</string>
 </resources>

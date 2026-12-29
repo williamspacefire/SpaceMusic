@@ -22,6 +22,7 @@ import com.spacemusic.data.model.TopPickMood
 import com.spacemusic.data.model.TopPickKind
 import com.spacemusic.data.model.TopPick
 import com.spacemusic.data.model.KeyedMix
+import com.spacemusic.data.model.AlbumFacts
 import com.spacemusic.data.model.LibraryPage
 import com.spacemusic.data.model.MoodGenre
 import com.spacemusic.data.model.MoodGenreSection
@@ -35,6 +36,7 @@ import com.spacemusic.data.settings.AiPlace
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.ai.CloudTaste
+import com.spacemusic.data.albums.AlbumFactsReader
 import com.spacemusic.data.ai.SongReader
 import com.spacemusic.data.sources.SourceRegistry
 import com.spacemusic.data.sources.SubsonicSource
@@ -106,6 +108,15 @@ object SubsonicRepository {
      */
     fun activeSource(): SubsonicSource? =
         SourceRegistry.active().filterIsInstance<SubsonicSource>().firstOrNull()
+
+    /** What the library knows of an album as a release. Null for a page that is not one of its albums. */
+    suspend fun albumFacts(browseId: String): AlbumFacts? {
+        if (!browseId.startsWith(ALBUM_PREFIX)) return null
+        val subsonic = client() ?: return null
+        SubsonicLibraryCache.ensureSongsLoaded()
+        val album = SubsonicLibraryCache.albumById(browseId.removePrefix(ALBUM_PREFIX)) ?: return null
+        return AlbumFactsReader.of(album, SubsonicLibraryCache.songsOfAlbum(album.id), subsonic, serverKey(subsonic))
+    }
 
     /** The client of the active source, when there is one. */
     suspend fun client(): SubsonicClient? = activeSource()?.client()
@@ -1150,14 +1161,15 @@ object SubsonicRepository {
             browseId.startsWith(ALBUM_PREFIX) -> {
                 val id = entityOf(browseId) ?: return null
                 val album = SubsonicLibraryCache.albumById(id) ?: return null
+                val rows = SubsonicLibraryCache.songsOfAlbum(id)
                 DetailPage(
                     browseId = browseId,
                     title = album.name,
                     subtitle = album.artist,
                     thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
-                    songs = songsOf(SubsonicLibraryCache.songsOfAlbum(id)),
+                    songs = songsOf(rows),
                     type = BrowseType.ALBUM,
-                    description = album.year?.let { "Released $it" },
+                    album = AlbumFactsReader.of(album, rows, subsonic, key),
                 )
             }
             browseId.startsWith(ARTIST_PREFIX) -> {
@@ -1286,6 +1298,8 @@ object SubsonicRepository {
     ): DetailPage {
         val album = subsonic.album(browseId.removePrefix(ALBUM_PREFIX))
             ?: throw NoSuchElementException("album not found")
+        // For the editions and the albums around it, which are the cache's.
+        SubsonicLibraryCache.ensureLoaded()
         // What was just read is what the page should open on offline.
         if (album.song.isNotEmpty()) keep { SubsonicLibraryCache.storeSongs(album.id, album.song) }
         return DetailPage(
@@ -1297,7 +1311,7 @@ object SubsonicRepository {
                 album.song.map { row -> SubsonicSongs.songOf(row, key, subsonic) },
             ),
             type = BrowseType.ALBUM,
-            description = album.year?.let { "Released $it" },
+            album = AlbumFactsReader.of(album, album.song, subsonic, key),
         )
     }
 

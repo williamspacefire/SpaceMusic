@@ -250,4 +250,15 @@
     <string name="picked_with_ai">Escolhida com a ajuda da IA</string>
     <string name="queue_ai_off">Sugestões da IA na fila desativadas</string>
     <string name="queue_ai_on">Sugestões da IA na fila ativadas</string>
+    <string name="quality_mixed">Qualidade variada</string>
+    <string name="quality_lossless_about">Nada do som foi jogado fora para diminuir o arquivo. O que você ouve é o que cabe em um CD.</string>
+    <string name="quality_hi_res_about">Som sem perdas que vai além do CD, com mais de 16 bits ou 48 kHz. Guarda mais da gravação do estúdio, em um arquivo bem maior.</string>
+    <string name="quality_lossless_hear">Para ouvir tudo, use fones com fio ou um DAC. A maioria dos fones Bluetooth comprime o som de novo.</string>
+    <string name="quality_atmos_about">O Dolby Atmos espalha vozes e instrumentos ao seu redor, e também acima de você, em vez de só na esquerda e na direita. É outra mixagem da música, nem melhor nem pior.</string>
+    <string name="quality_atmos_hear">O quanto você percebe depende do seu celular e dos seus fones.</string>
+    <string name="quality_dolby_about">O som surround da Dolby, com vários canais ao seu redor, mas sem a altura e o movimento do Dolby Atmos.</string>
+    <string name="quality_mixed_about">Algumas faixas deste álbum são sem perdas e outras são comprimidas, então a qualidade muda de uma para outra.</string>
+    <string name="quality_lossy_about">Um formato comprimido: parte do som foi deixada de fora para diminuir o arquivo. Quanto maior o bitrate, mais dele fica.</string>
+    <string name="quality_album_note">Esta é a qualidade dos arquivos no seu servidor. Um limite de qualidade nos Ajustes pode tocar uma cópia mais leve.</string>
+    <string name="quality_playing_note">É isto que está tocando agora.</string>
 </resources>

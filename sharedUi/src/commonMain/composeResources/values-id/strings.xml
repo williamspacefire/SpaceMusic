@@ -244,4 +244,15 @@
     <string name="picked_with_ai">Dipilih dengan bantuan AI</string>
     <string name="queue_ai_off">Saran AI di antrean nonaktif</string>
     <string name="queue_ai_on">Saran AI di antrean aktif</string>
+    <string name="quality_mixed">Kualitas campuran</string>
+    <string name="quality_lossless_about">Tidak ada suara yang dibuang untuk memperkecil file. Yang kamu dengar sama dengan isi CD.</string>
+    <string name="quality_hi_res_about">Suara lossless yang melampaui CD, dengan lebih dari 16 bit atau 48 kHz. Lebih banyak rekaman studio yang tersimpan, dalam file yang jauh lebih besar.</string>
+    <string name="quality_lossless_hear">Untuk mendengar semuanya, gunakan headphone berkabel atau DAC. Kebanyakan headphone Bluetooth mengompres suara lagi.</string>
+    <string name="quality_atmos_about">Dolby Atmos menempatkan vokal dan instrumen di sekelilingmu, juga di atasmu, bukan hanya kiri dan kanan. Ini mix lain dari lagunya, bukan salinan yang lebih baik atau lebih buruk.</string>
+    <string name="quality_atmos_hear">Seberapa terasa efeknya tergantung ponsel dan headphone kamu.</string>
+    <string name="quality_dolby_about">Suara surround dari Dolby, dengan beberapa kanal di sekelilingmu, tetapi tanpa ketinggian dan gerakan Dolby Atmos.</string>
+    <string name="quality_mixed_about">Sebagian lagu di album ini lossless dan sebagian lagi terkompresi, jadi kualitasnya berubah dari satu lagu ke lagu lain.</string>
+    <string name="quality_lossy_about">Format terkompresi: sebagian suara dibuang untuk memperkecil file. Makin tinggi bitrate, makin banyak yang tersimpan.</string>
+    <string name="quality_album_note">Ini kualitas file di servermu. Batas kualitas di Pengaturan bisa memutar salinan yang lebih ringan.</string>
+    <string name="quality_playing_note">Inilah yang sedang diputar sekarang.</string>
 </resources>

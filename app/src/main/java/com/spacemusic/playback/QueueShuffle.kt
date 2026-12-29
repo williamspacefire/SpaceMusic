@@ -161,6 +161,8 @@ object QueueShuffle {
     }
 
     fun toggle(player: Player) {
+        // Out of its order, an album is no longer being listened to as one.
+        AlbumSession.end()
         val c = ctx
         if (c != null && !isCanonicalContextValid(player, c)) {
             clearCanonicalContext()

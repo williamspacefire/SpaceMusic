@@ -245,4 +245,15 @@
     <string name="picked_with_ai">AI की मदद से चुना गया</string>
     <string name="queue_ai_off">कतार में AI सुझाव बंद</string>
     <string name="queue_ai_on">कतार में AI सुझाव चालू</string>
+    <string name="quality_mixed">मिली-जुली गुणवत्ता</string>
+    <string name="quality_lossless_about">फ़ाइल छोटी करने के लिए आवाज़ का कुछ भी नहीं हटाया गया। आप वही सुनते हैं जो CD में होता है।</string>
+    <string name="quality_hi_res_about">CD से भी आगे की लॉसलेस आवाज़, 16 बिट या 48 kHz से ज़्यादा। इसमें स्टूडियो रिकॉर्डिंग का ज़्यादा हिस्सा रहता है, पर फ़ाइल काफ़ी बड़ी होती है।</string>
+    <string name="quality_lossless_hear">पूरा सुनने के लिए तार वाले हेडफ़ोन या DAC इस्तेमाल करें। ज़्यादातर Bluetooth हेडफ़ोन आवाज़ को फिर से कंप्रेस करते हैं।</string>
+    <string name="quality_atmos_about">Dolby Atmos आवाज़ों और वाद्यों को सिर्फ़ बाएँ-दाएँ नहीं, बल्कि आपके चारों ओर और ऊपर भी रखता है। यह गाने का एक अलग मिक्स है, बेहतर या कमतर कॉपी नहीं।</string>
+    <string name="quality_atmos_hear">इसका असर आपके फ़ोन और हेडफ़ोन पर निर्भर करता है।</string>
+    <string name="quality_dolby_about">Dolby का सराउंड साउंड, आपके चारों ओर कई चैनल, लेकिन Dolby Atmos जैसी ऊँचाई और हलचल के बिना।</string>
+    <string name="quality_mixed_about">इस एल्बम के कुछ ट्रैक लॉसलेस हैं और कुछ कंप्रेस किए हुए, इसलिए क्वालिटी ट्रैक के साथ बदलती है।</string>
+    <string name="quality_lossy_about">कंप्रेस किया हुआ फ़ॉर्मेट: फ़ाइल छोटी करने के लिए आवाज़ का कुछ हिस्सा हटाया गया। बिटरेट जितना ज़्यादा, उतना ज़्यादा हिस्सा बचता है।</string>
+    <string name="quality_album_note">यह आपके सर्वर की फ़ाइलों की क्वालिटी है। सेटिंग्स में क्वालिटी की सीमा होने पर हल्की कॉपी चल सकती है।</string>
+    <string name="quality_playing_note">अभी यही चल रहा है।</string>
 </resources>

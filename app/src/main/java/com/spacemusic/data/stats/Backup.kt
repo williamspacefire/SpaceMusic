@@ -3,6 +3,7 @@ package com.spacemusic.data.stats
 import android.content.Context
 import android.net.Uri
 import com.spacemusic.BuildConfig
+import com.spacemusic.data.albums.CollectionDiary
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.settings.SearchHistory
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +33,7 @@ import java.time.format.DateTimeFormatter
  * month of listening, and what the suggestions have learnt from ([ListenLog]) —
  * that last one in the file the listener saves themselves and not in the copy
  * for Drive, since it is to stay on the device unless they take it elsewhere.
+ * The collection's diary is in both, being the one thing here somebody wrote.
  * Not the audio cache, the downloads or the artwork: those
  * are megabytes that re-fetch themselves, and a backup that is mostly cache is
  * one nobody keeps.
@@ -100,6 +102,7 @@ object Backup {
             }.toMap(),
             listening = buckets,
             learnt = if (learnt) ListenLog.rows() else null,
+            diary = CollectionDiary.notes.value,
         )
         (if (pretty) json else compactJson).encodeToStream(BackupFile.serializer(), file, out)
         out.flush()
@@ -145,6 +148,8 @@ object Backup {
         ListeningStats.importAll(file.listening)
         // A file from before there was any says nothing about what is here.
         file.learnt?.let(ListenLog::replaceAll)
+        // Added to and not replaced: what was written by hand is nowhere else.
+        file.diary?.takeIf { it.isNotEmpty() }?.let { require(CollectionDiary.merge(it)) { "Couldn't save the diary" } }
         AppSettings.importPrefs(file.settings.mapValues { it.value.decoded() })
         // Shares AppSettings' preference file, so it has already been
         // overwritten by the line above — it just doesn't know yet.
@@ -187,6 +192,7 @@ object Backup {
         val settings: Map<String, PrefValue> = emptyMap(),
         val listening: List<StoredBucket> = emptyList(),
         val learnt: List<ListenLog.Row>? = null,
+        val diary: List<CollectionDiary.Note>? = null,
     )
 
     /** One preference, with the type it has to be restored as. */

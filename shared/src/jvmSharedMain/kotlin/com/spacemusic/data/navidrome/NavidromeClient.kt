@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
@@ -131,6 +132,44 @@ data class NavidromePlay(
 )
 
 /**
+ * The dates and MusicBrainz ids of one album. Subsonic answers the original
+ * date and the edition's; the plain date tag, which is all most files carry,
+ * is only here.
+ */
+@Serializable
+data class NavidromeAlbum(
+    val id: String = "",
+    /** "2015-06-12", or as much of it as the tag holds. */
+    val date: String? = null,
+    val originalDate: String? = null,
+    val releaseDate: String? = null,
+    /** The edition, on MusicBrainz. */
+    val mbzAlbumId: String? = null,
+    /** The album in all its editions, on MusicBrainz. */
+    val mbzReleaseGroupId: String? = null,
+)
+
+/** What one track's file has written in it beyond what the server gives a field of its own. */
+@Serializable
+data class NavidromeSongTags(
+    val id: String = "",
+    /** By Navidrome's own names for them: "copyright", "mood"… */
+    val tags: Map<String, List<String>>? = null,
+)
+
+/** Somebody in the credits, and how much of each thing they did. */
+@Serializable
+data class NavidromePerson(
+    val id: String = "",
+    val name: String = "",
+    /** By role: "producer", "composer"… */
+    val stats: Map<String, Count>? = null,
+) {
+    @Serializable
+    data class Count(val songCount: Int = 0, val albumCount: Int = 0)
+}
+
+/**
  * The fields one update changes. Anything left out is left alone on the
  * server — it reads only the keys the request carries, so a rename is a
  * request with a name in it and nothing else.
@@ -212,6 +251,50 @@ class NavidromeClient(
         return runCatching { json.decodeFromJsonElement(ListSerializer(NavidromePlay.serializer()), list) }
             .getOrElse { throw NavidromeException(NavidromeException.Kind.INVALID, "Couldn't read the plays") }
             .filter { it.id.isNotBlank() && !it.playDate.isNullOrBlank() }
+    }
+
+    /** One album's dates and ids, or null when the server has none by that id. */
+    suspend fun album(id: String): NavidromeAlbum? {
+        val answer = call("GET", "/api/album/${id.encoded()}")
+        if (answer.code == 404) return null
+        if (!answer.ok) throw failure(answer)
+        return answer.parse()?.let { runCatching { json.decodeFromJsonElement(NavidromeAlbum.serializer(), it) }.getOrNull() }
+            ?: throw NavidromeException(NavidromeException.Kind.INVALID, "Couldn't read the album")
+    }
+
+    /** The tags of each of an album's tracks. The album's own row keeps only a few of them. */
+    suspend fun songTags(albumId: String): List<NavidromeSongTags> {
+        val answer = call("GET", "/api/song?_start=0&_end=$MOST_TRACKS&album_id=${albumId.encoded()}")
+        if (!answer.ok) throw failure(answer)
+        val list = answer.element() as? JsonArray
+            ?: throw NavidromeException(NavidromeException.Kind.NOT_AN_API, "Not Navidrome's API")
+        return runCatching { json.decodeFromJsonElement(ListSerializer(NavidromeSongTags.serializer()), list) }
+            .getOrElse { throw NavidromeException(NavidromeException.Kind.INVALID, "Couldn't read the tags") }
+    }
+
+    /** Those who did [role] on anything in the library, on the most songs first. */
+    suspend fun people(role: String, most: Int): List<NavidromePerson> =
+        list("/api/artist?_start=0&_end=$most&_sort=song_count&_order=DESC&role=${role.encoded()}", NavidromePerson.serializer())
+
+    suspend fun person(id: String): NavidromePerson? {
+        val answer = call("GET", "/api/artist/${id.encoded()}")
+        if (answer.code == 404) return null
+        if (!answer.ok) throw failure(answer)
+        return answer.parse()?.let { runCatching { json.decodeFromJsonElement(NavidromePerson.serializer(), it) }.getOrNull() }
+            ?: throw NavidromeException(NavidromeException.Kind.INVALID, "Couldn't read the person")
+    }
+
+    /** The albums [personId] did [role] on. */
+    suspend fun albumsBy(role: String, personId: String): List<NavidromeAlbum> =
+        list("/api/album?_start=0&_end=$MOST_ALBUMS&_sort=name&_order=ASC&role_${role.encoded()}_id=${personId.encoded()}", NavidromeAlbum.serializer())
+
+    private suspend fun <T> list(path: String, of: KSerializer<T>): List<T> {
+        val answer = call("GET", path)
+        if (!answer.ok) throw failure(answer)
+        val rows = answer.element() as? JsonArray
+            ?: throw NavidromeException(NavidromeException.Kind.NOT_AN_API, "Not Navidrome's API")
+        return runCatching { json.decodeFromJsonElement(ListSerializer(of), rows) }
+            .getOrElse { throw NavidromeException(NavidromeException.Kind.INVALID, "Couldn't read the list") }
     }
 
     /** One playlist, or null when this account can't see one by that id. */
@@ -383,6 +466,10 @@ class NavidromeClient(
     companion object {
         /** The header the session rides in, both ways. */
         const val AUTH_HEADER = "X-ND-Authorization"
+
+        /** More than any one album has. */
+        private const val MOST_TRACKS = 300
+        private const val MOST_ALBUMS = 1_000
 
         private val JSON_MEDIA = "application/json; charset=utf-8".toMediaType()
 

@@ -244,4 +244,15 @@
     <string name="picked_with_ai">由 AI 协助挑选</string>
     <string name="queue_ai_off">队列中的 AI 推荐已关闭</string>
     <string name="queue_ai_on">队列中的 AI 推荐已开启</string>
+    <string name="quality_mixed">音质不一</string>
+    <string name="quality_lossless_about">没有为了缩小文件而舍弃任何声音。你听到的就是 CD 里的内容。</string>
+    <string name="quality_hi_res_about">超越 CD 的无损音质，高于 16 位或 48 kHz。它保留了更多录音室原声，文件也大得多。</string>
+    <string name="quality_lossless_hear">想听到全部细节，请使用有线耳机或 DAC。大多数蓝牙耳机会再次压缩声音。</string>
+    <string name="quality_atmos_about">Dolby Atmos 把人声和乐器放在你的四周和上方，而不只是左右两边。它是歌曲的另一种混音，并不代表音质更好或更差。</string>
+    <string name="quality_atmos_hear">效果有多明显取决于你的手机和耳机。</string>
+    <string name="quality_dolby_about">Dolby 的环绕声，在你周围有多个声道，但没有 Dolby Atmos 的高度感和移动感。</string>
+    <string name="quality_mixed_about">这张专辑有些曲目是无损的，有些是压缩的，所以音质会随曲目变化。</string>
+    <string name="quality_lossy_about">压缩格式：为了缩小文件，舍弃了一部分声音。比特率越高，保留得越多。</string>
+    <string name="quality_album_note">这是你服务器上文件的音质。如果在设置中限制了音质，可能会播放更小的版本。</string>
+    <string name="quality_playing_note">这是当前正在播放的内容。</string>
 </resources>

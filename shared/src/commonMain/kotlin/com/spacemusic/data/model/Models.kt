@@ -744,6 +744,63 @@ data class DetailPage(
      * fetched with a session; see [SubscriptionState].
      */
     val subscription: SubscriptionState? = null,
+    /** What the library knows of an album beyond its tracks. Only ever set for one of the server's own. */
+    val album: AlbumFacts? = null,
+)
+
+/** A date as far as it is known. */
+data class ReleaseDay(val year: Int, val month: Int? = null, val day: Int? = null)
+
+/** One disc of an album on several, by the tracks on it. */
+data class AlbumDisc(val number: Int, val title: String?, val videoIds: List<String>)
+
+/** What an album's files are, all of them together, or those of one kind. */
+data class AlbumQuality(
+    val tier: Tier,
+    /** "FLAC", "MP3": as many as there are. */
+    val codecs: List<String>,
+    /** Told for lossless files alone, the only ones that have one. */
+    val bitDepths: List<Int> = emptyList(),
+    /** The average, or for [Tier.MIXED] from the lightest track to the heaviest. */
+    val kbps: IntRange? = null,
+    /** In hertz, and as with [bitDepths] for lossless files alone. */
+    val sampleRates: List<Int> = emptyList(),
+    /** How many tracks this is true of, when that is not all of them. */
+    val tracks: Int? = null,
+) {
+    enum class Tier {
+        DOLBY_ATMOS,
+
+        /** Dolby's surround sound without Atmos, under Apple Music's name for it. */
+        DOLBY_AUDIO,
+
+        /** Lossless and better than a CD, every track. */
+        HI_RES,
+        LOSSLESS,
+        LOSSY,
+
+        /** Some tracks lossless and some not. */
+        MIXED,
+    }
+}
+
+/** An album as a release: when it came out and in which editions, and what stands around it. */
+data class AlbumFacts(
+    /** When the album first came out. */
+    val released: ReleaseDay? = null,
+    /** When this edition did, where it is another year's. */
+    val editionReleased: ReleaseDay? = null,
+    /** This edition's name: "2011 remaster". */
+    val version: String? = null,
+    val labels: List<String> = emptyList(),
+    /** A line for each kind of file, Dolby's first; one, for most albums. */
+    val quality: List<AlbumQuality> = emptyList(),
+    /** Empty for an album on a single disc. */
+    val discs: List<AlbumDisc> = emptyList(),
+    /** The same album in the library's other editions. */
+    val editions: List<ShelfItem> = emptyList(),
+    /** The artist's albums in the library in the order they came out, this one among them. */
+    val discography: List<ShelfItem> = emptyList(),
 )
 
 /**

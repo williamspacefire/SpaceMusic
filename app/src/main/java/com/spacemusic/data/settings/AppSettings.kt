@@ -1,5 +1,6 @@
 package com.spacemusic.data.settings
 
+import com.spacemusic.data.albums.ReleaseCalendar
 import com.spacemusic.data.ai.CloudAccount
 import com.spacemusic.data.ai.CloudProvider
 import com.spacemusic.data.subsonic.SubsonicSongs
@@ -143,6 +144,20 @@ object AppSettings {
      */
     /** How often the Subsonic library syncs itself — see [SyncPeriodicity]. */
     val subsonicSyncPeriodicity = MutableStateFlow(SyncPeriodicity.DAILY)
+
+    /** A notification for each album that arrives on the server; see [com.spacemusic.data.albums.LibraryWatch]. */
+    val notifyNewAlbums = MutableStateFlow(true)
+
+    /** A notification on the day an album of the library turns another year. */
+    val notifyAnniversaries = MutableStateFlow(true)
+
+    /** What the release calendar shows. */
+    val calendarKinds = MutableStateFlow(CALENDAR_KINDS)
+
+    /** Whether the listener was asked, once, to allow those two; see `AlbumNoticePermission`. */
+    var askedForNotices: Boolean
+        get() = prefs.getBoolean(KEY_ASKED_FOR_NOTICES, false)
+        set(value) = prefs.edit().putBoolean(KEY_ASKED_FOR_NOTICES, value).apply()
 
     /**
      * Where a library track's audio comes from. On, the server's version
@@ -1121,6 +1136,10 @@ object AppSettings {
         subsonicSyncPeriodicity.value = SyncPeriodicity.entries.firstOrNull {
             it.name == prefs.getString(KEY_SUBSONIC_SYNC_PERIODICITY, null)
         } ?: SyncPeriodicity.DAILY
+        notifyNewAlbums.value = prefs.getBoolean(KEY_NOTIFY_NEW_ALBUMS, true)
+        notifyAnniversaries.value = prefs.getBoolean(KEY_NOTIFY_ANNIVERSARIES, true)
+        calendarKinds.value = prefs.getStringSet(KEY_CALENDAR_KINDS, null)
+            ?.let { names -> ReleaseCalendar.Kind.entries.filterTo(LinkedHashSet()) { it.name in names } } ?: CALENDAR_KINDS
         preferServerAudio.value = prefs.getBoolean(KEY_PREFER_SERVER_AUDIO, false)
         preferServerOnWifi.value = prefs.getBoolean(KEY_PREFER_SERVER_ON_WIFI, true)
         audiomuseOnboardingSkipped.value = prefs.getBoolean(KEY_ONBOARDING_AUDIOMUSE_SKIPPED, false)
@@ -2397,6 +2416,21 @@ object AppSettings {
         prefs.edit().putString(KEY_SUBSONIC_SYNC_PERIODICITY, value.name).apply()
     }
 
+    fun setNotifyNewAlbums(value: Boolean) {
+        notifyNewAlbums.value = value
+        prefs.edit().putBoolean(KEY_NOTIFY_NEW_ALBUMS, value).apply()
+    }
+
+    fun setCalendarKinds(value: Set<ReleaseCalendar.Kind>) {
+        calendarKinds.value = value
+        prefs.edit().putStringSet(KEY_CALENDAR_KINDS, value.mapTo(HashSet()) { it.name }).apply()
+    }
+
+    fun setNotifyAnniversaries(value: Boolean) {
+        notifyAnniversaries.value = value
+        prefs.edit().putBoolean(KEY_NOTIFY_ANNIVERSARIES, value).apply()
+    }
+
     fun setAudiomuseUrl(value: String) {
         val normalized = normalizeServerUrl(value)
         audiomuseUrl.value = normalized
@@ -2687,6 +2721,11 @@ object AppSettings {
     private const val KEY_QUALITY_LEGACY = "audio_quality"
     private const val KEY_QUALITY_WIFI = "audio_quality_wifi"
     private const val KEY_SUBSONIC_SYNC_PERIODICITY = "subsonic_sync_periodicity"
+    private const val KEY_CALENDAR_KINDS = "calendar_kinds"
+    private val CALENDAR_KINDS: Set<ReleaseCalendar.Kind> get() = setOf(ReleaseCalendar.Kind.ALBUM, ReleaseCalendar.Kind.EP, ReleaseCalendar.Kind.SINGLE)
+    private const val KEY_NOTIFY_NEW_ALBUMS = "notify_new_albums"
+    private const val KEY_NOTIFY_ANNIVERSARIES = "notify_album_anniversaries"
+    private const val KEY_ASKED_FOR_NOTICES = "asked_for_album_notices"
     private const val KEY_PREFER_SERVER_AUDIO = "prefer_server_audio"
     private const val KEY_PREFER_SERVER_ON_WIFI = "prefer_server_on_wifi"
     private const val KEY_ONBOARDING_AUDIOMUSE_SKIPPED = "onboarding_audiomuse_skipped"

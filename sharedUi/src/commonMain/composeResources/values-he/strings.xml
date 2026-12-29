@@ -246,4 +246,15 @@
     <string name="picked_with_ai">נבחר בעזרת AI</string>
     <string name="queue_ai_off">הצעות AI בתור כבויות</string>
     <string name="queue_ai_on">הצעות AI בתור מופעלות</string>
+    <string name="quality_mixed">איכות מעורבת</string>
+    <string name="quality_lossless_about">שום דבר מהצליל לא הושמט כדי להקטין את הקובץ. מה ששומעים הוא מה שיש בתקליטור.</string>
+    <string name="quality_hi_res_about">צליל ללא אובדן שעולה על תקליטור, עם יותר מ-16 ביט או 48 kHz. הוא שומר יותר מהקלטת האולפן, בקובץ גדול בהרבה.</string>
+    <string name="quality_lossless_hear">כדי לשמוע את הכול, כדאי להשתמש באוזניות חוטיות או ב-DAC. רוב אוזניות ה-Bluetooth דוחסות את הצליל שוב.</string>
+    <string name="quality_atmos_about">Dolby Atmos ממקם קולות וכלי נגינה מכל עבר, וגם מלמעלה, במקום רק משמאל ומימין. זה מיקס אחר של השיר, לא עותק טוב יותר או פחות.</string>
+    <string name="quality_atmos_hear">כמה מזה נשמע תלוי בטלפון ובאוזניות.</string>
+    <string name="quality_dolby_about">צליל היקפי של Dolby, עם כמה ערוצים מסביב, אבל בלי הגובה והתנועה של Dolby Atmos.</string>
+    <string name="quality_mixed_about">חלק מהרצועות באלבום הזה ללא אובדן וחלקן דחוסות, ולכן האיכות משתנה מרצועה לרצועה.</string>
+    <string name="quality_lossy_about">פורמט דחוס: חלק מהצליל הושמט כדי להקטין את הקובץ. ככל שקצב הסיביות גבוה יותר, כך נשמר יותר.</string>
+    <string name="quality_album_note">זו איכות הקבצים בשרת שלך. מגבלת איכות בהגדרות עשויה להשמיע עותק קל יותר.</string>
+    <string name="quality_playing_note">זה מה שמתנגן עכשיו.</string>
 </resources>

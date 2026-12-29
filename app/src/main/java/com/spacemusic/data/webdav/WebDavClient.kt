@@ -216,6 +216,10 @@ object WebDavClient {
             }
         }
 
+    /** What one folder holds. */
+    suspend fun list(dirUrl: String, username: String, password: String): Result<List<Entry>> =
+        withContext(Dispatchers.IO) { propfind(dirUrl, username, password) }
+
     private fun propfind(dirUrl: String, username: String, password: String): Result<List<Entry>> {
         return runCatching {
             val request = propfindRequest(dirUrl, depth = "1", username, password)

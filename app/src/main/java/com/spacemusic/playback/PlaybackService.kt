@@ -1050,6 +1050,7 @@ class PlaybackService : MediaLibraryService() {
             // session is currently pointed at.
             val exoPlayer = player ?: return
             if (state == Player.STATE_ENDED) {
+                AlbumSession.onQueueEnded()
                 SleepTimer.cancel()
                 // The last track finished with nothing after it, so no
                 // transition will ever close it out. Scrobble it now.
@@ -1788,7 +1789,7 @@ class PlaybackService : MediaLibraryService() {
     private var autoMixArtworkGeneration: Long? = null
 
     private fun allowsAutoMixArtwork(generation: Long, mini: Boolean = false): Boolean =
-        AppSettings.autoMixArtwork.value.allows(AppSettings.smartFadeEnabled.value, generation, mini)
+        AppSettings.autoMixArtwork.value.allows(AppSettings.smartFadeEnabled.value && !AlbumSession.isOn, generation, mini)
 
     private fun allowsAnyAutoMixArtwork(generation: Long): Boolean =
         allowsAutoMixArtwork(generation) || allowsAutoMixArtwork(generation, mini = true)
@@ -2913,7 +2914,10 @@ class PlaybackService : MediaLibraryService() {
 
     private fun toggleAutoplayFromNotification() {
         val party = ListenTogether.state.value
-        val enabled = if (party.inParty) !party.playback.autoplayEnabled else !AppSettings.autoplay.value
+        // Off for as long as an album is listened to as a record, whatever the
+        // setting says: the button turns it on, and that is the session's end.
+        val enabled = !autoplayEnabled(party)
+        AlbumSession.end()
         AppSettings.setAutoplay(enabled)
         if (party.inParty) {
             // The party owns this setting while connected. The state frame
@@ -3227,7 +3231,7 @@ class PlaybackService : MediaLibraryService() {
 
     /** @see autoplayEnabledFor — shared with the player, which draws the toggle. */
     private fun autoplayEnabled(party: ListenTogether.State): Boolean =
-        autoplayEnabledFor(party, AppSettings.autoplay.value)
+        autoplayEnabledFor(party, AppSettings.autoplay.value && !AlbumSession.isOn)
 
     /**
      * Takes back what AutoPlay queued and hasn't played yet — what switching
@@ -3542,6 +3546,7 @@ class PlaybackService : MediaLibraryService() {
         alreadyAudible: Boolean = false,
     ) {
         val exoPlayer = player ?: return
+        AlbumSession.onTrack(mediaItem?.mediaId)
         syncBoundedContextCursor(exoPlayer, mediaItem)
         // A new track is a new choice of rendition. What the last one was
         // streaming must not reach it — only a continuation queued behind the
@@ -6064,7 +6069,7 @@ class PlaybackService : MediaLibraryService() {
      * cannot be left on stale settings.
      */
     private fun applySettings(player: ExoPlayer) {
-        player.skipSilenceEnabled = AppSettings.skipSilence.value
+        player.skipSilenceEnabled = AppSettings.skipSilence.value && !AlbumSession.isOn
         player.setPlaybackSpeed(AppSettings.playbackSpeed.value)
         // Restore persisted shuffle and repeat states on startup. Assign both
         // values: Android can destroy and recreate the service while retaining
@@ -6423,7 +6428,20 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         scope.launch {
-            AppSettings.skipSilence.collect { on -> eachPlayer { it.skipSilenceEnabled = on } }
+            // An album listened to as a record keeps the silences it was made with.
+            combine(AppSettings.skipSilence, AlbumSession.state) { on, album -> on && album == null }
+                .distinctUntilChanged()
+                .collect { on -> eachPlayer { it.skipSilenceEnabled = on } }
+        }
+        scope.launch {
+            // The session over with the music still on, AutoPlay takes it from there.
+            AlbumSession.state.map { it != null }.distinctUntilChanged().drop(1).collect { on ->
+                if (!on && player?.playWhenReady == true && player?.playbackState != Player.STATE_ENDED) {
+                    autoplaySeed = null
+                    loadAutoplayForCurrentTrack()
+                }
+                refreshCustomLayouts()
+            }
         }
         scope.launch {
             AppSettings.preferUsbDac.drop(1).collect { requestOutputReconfiguration() }

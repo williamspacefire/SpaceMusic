@@ -244,4 +244,15 @@
     <string name="picked_with_ai">เลือกโดยมี AI ช่วย</string>
     <string name="queue_ai_off">ปิดคำแนะนำจาก AI ในคิว</string>
     <string name="queue_ai_on">เปิดคำแนะนำจาก AI ในคิว</string>
+    <string name="quality_mixed">คุณภาพหลายระดับ</string>
+    <string name="quality_lossless_about">ไม่มีเสียงส่วนใดถูกตัดทิ้งเพื่อให้ไฟล์เล็กลง สิ่งที่คุณได้ยินคือสิ่งที่อยู่ในซีดี</string>
+    <string name="quality_hi_res_about">เสียงแบบไม่สูญเสียที่เหนือกว่าซีดี มากกว่า 16 บิตหรือ 48 kHz เก็บรายละเอียดจากสตูดิโอได้มากกว่า แต่ไฟล์ใหญ่กว่ามาก</string>
+    <string name="quality_lossless_hear">หากอยากได้ยินทั้งหมด ให้ใช้หูฟังแบบมีสายหรือ DAC หูฟัง Bluetooth ส่วนใหญ่จะบีบอัดเสียงซ้ำอีกครั้ง</string>
+    <string name="quality_atmos_about">Dolby Atmos วางเสียงร้องและเครื่องดนตรีไว้รอบตัวคุณ รวมถึงด้านบน แทนที่จะมีแค่ซ้ายกับขวา เป็นมิกซ์อีกแบบของเพลง ไม่ใช่สำเนาที่ดีกว่าหรือแย่กว่า</string>
+    <string name="quality_atmos_hear">จะได้ยินผลมากแค่ไหนขึ้นอยู่กับโทรศัพท์และหูฟังของคุณ</string>
+    <string name="quality_dolby_about">เสียงรอบทิศทางของ Dolby มีหลายช่องเสียงรอบตัวคุณ แต่ไม่มีมิติความสูงและการเคลื่อนไหวแบบ Dolby Atmos</string>
+    <string name="quality_mixed_about">บางเพลงในอัลบั้มนี้เป็นแบบไม่สูญเสีย บางเพลงถูกบีบอัด คุณภาพจึงต่างกันไปในแต่ละเพลง</string>
+    <string name="quality_lossy_about">รูปแบบที่บีบอัด: ตัดเสียงบางส่วนออกเพื่อให้ไฟล์เล็กลง ยิ่งบิตเรตสูงก็ยิ่งเหลืออยู่มาก</string>
+    <string name="quality_album_note">นี่คือคุณภาพของไฟล์บนเซิร์ฟเวอร์ของคุณ หากจำกัดคุณภาพไว้ในการตั้งค่า อาจเล่นสำเนาที่เบากว่า</string>
+    <string name="quality_playing_note">นี่คือสิ่งที่กำลังเล่นอยู่ตอนนี้</string>
 </resources>

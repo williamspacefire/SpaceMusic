@@ -74,6 +74,12 @@ object SubsonicSync {
         if (hours != null && due(hours)) start(context)
     }
 
+    /** Waits for the sync that is running, if one is, and for the covers it brings. */
+    suspend fun await() {
+        running?.join()
+        extras?.join()
+    }
+
     /**
      * Syncs when the periodicity says it is due — at app start and looked at
      * every [LOOK_AGAIN_MS] while the process is alive, which is what keeps the
@@ -180,7 +186,8 @@ object SubsonicSync {
         // agrees with the server and proves nothing.
         fun unread(album: SubsonicAlbum): Boolean {
             val held = SubsonicLibraryCache.songsOfAlbum(album.id)
-            return held.size != album.songCount || (previous.isNotEmpty() && previous[album.id] != album)
+            return held.size != album.songCount ||
+                (previous.isNotEmpty() && previous[album.id]?.withoutRelease() != album.withoutRelease())
         }
         val wanted = albums.filter(::unread)
         var done = albums.size - wanted.size

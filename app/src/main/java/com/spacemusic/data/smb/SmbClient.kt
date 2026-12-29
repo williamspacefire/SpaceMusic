@@ -75,6 +75,13 @@ object SmbClient {
         }
     }
 
+    /** What one folder of the share holds, by paths from its root. */
+    suspend fun list(dir: String): List<Entry> = withContext(Dispatchers.IO) {
+        SmbConnection.withShare { diskShare ->
+            listDir(diskShare, dir).map { if (dir.isBlank()) it else it.copy(path = "$dir/${it.path}") }
+        }
+    }
+
     /**
      * Opens [path] (display form) for reading. The handle is the caller's to
      * close — one per player open, so seeks never share a cursor.

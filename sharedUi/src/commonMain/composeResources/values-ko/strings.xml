@@ -315,4 +315,15 @@
     <string name="picked_with_ai">AI의 도움으로 선곡</string>
     <string name="queue_ai_off">대기열 AI 추천 끔</string>
     <string name="queue_ai_on">대기열 AI 추천 켬</string>
+    <string name="quality_mixed">혼합 음질</string>
+    <string name="quality_lossless_about">파일을 줄이려고 버린 소리가 없습니다. CD에 담긴 소리를 그대로 듣습니다.</string>
+    <string name="quality_hi_res_about">CD를 넘어서는 무손실 음질로, 16비트 또는 48 kHz를 웃돕니다. 스튜디오 녹음을 더 많이 담지만 파일이 훨씬 큽니다.</string>
+    <string name="quality_lossless_hear">모두 들으려면 유선 헤드폰이나 DAC를 사용하세요. 대부분의 Bluetooth 헤드폰은 소리를 다시 압축합니다.</string>
+    <string name="quality_atmos_about">Dolby Atmos는 목소리와 악기를 좌우만이 아니라 사방과 머리 위에도 배치합니다. 곡의 다른 믹스일 뿐, 더 좋거나 나쁜 사본이 아닙니다.</string>
+    <string name="quality_atmos_hear">얼마나 느껴지는지는 휴대전화와 헤드폰에 따라 다릅니다.</string>
+    <string name="quality_dolby_about">Dolby의 서라운드 사운드입니다. 주위에 여러 채널이 있지만 Dolby Atmos의 높이와 움직임은 없습니다.</string>
+    <string name="quality_mixed_about">이 앨범에는 무손실 곡과 압축된 곡이 섞여 있어 곡마다 음질이 달라집니다.</string>
+    <string name="quality_lossy_about">압축 형식입니다. 파일을 줄이려고 소리의 일부를 뺐습니다. 비트레이트가 높을수록 더 많이 남습니다.</string>
+    <string name="quality_album_note">서버에 있는 파일의 음질입니다. 설정에 음질 제한이 있으면 더 가벼운 사본이 재생될 수 있습니다.</string>
+    <string name="quality_playing_note">지금 재생 중인 소리입니다.</string>
 </resources>

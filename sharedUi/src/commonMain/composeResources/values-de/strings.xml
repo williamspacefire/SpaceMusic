@@ -245,4 +245,15 @@
     <string name="picked_with_ai">Mithilfe von KI ausgewählt</string>
     <string name="queue_ai_off">KI-Vorschläge in der Warteschlange aus</string>
     <string name="queue_ai_on">KI-Vorschläge in der Warteschlange an</string>
+    <string name="quality_mixed">Gemischte Qualität</string>
+    <string name="quality_lossless_about">Vom Klang wurde nichts weggelassen, um die Datei zu verkleinern. Du hörst, was auf einer CD steckt.</string>
+    <string name="quality_hi_res_about">Verlustfreier Klang, der über eine CD hinausgeht, mit mehr als 16 Bit oder 48 kHz. Er bewahrt mehr von der Studioaufnahme, in einer viel größeren Datei.</string>
+    <string name="quality_lossless_hear">Um alles zu hören, nutze kabelgebundene Kopfhörer oder einen DAC. Die meisten Bluetooth-Kopfhörer komprimieren den Klang noch einmal.</string>
+    <string name="quality_atmos_about">Dolby Atmos verteilt Stimmen und Instrumente rund um dich und auch über dir, statt nur links und rechts. Es ist eine andere Abmischung des Songs, weder eine bessere noch eine schlechtere Kopie.</string>
+    <string name="quality_atmos_hear">Wie viel du davon hörst, hängt von deinem Handy und deinen Kopfhörern ab.</string>
+    <string name="quality_dolby_about">Raumklang von Dolby mit mehreren Kanälen um dich herum, aber ohne die Höhe und Bewegung von Dolby Atmos.</string>
+    <string name="quality_mixed_about">Einige Titel dieses Albums sind verlustfrei, andere komprimiert. Die Qualität wechselt also von Titel zu Titel.</string>
+    <string name="quality_lossy_about">Ein komprimiertes Format: Ein Teil des Klangs wurde weggelassen, um die Datei zu verkleinern. Je höher die Bitrate, desto mehr bleibt erhalten.</string>
+    <string name="quality_album_note">Das ist die Qualität der Dateien auf deinem Server. Mit einem Qualitätslimit in den Einstellungen kann eine kleinere Kopie laufen.</string>
+    <string name="quality_playing_note">Das läuft gerade.</string>
 </resources>

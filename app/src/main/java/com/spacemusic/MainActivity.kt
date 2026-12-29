@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.Upgrade
 import com.spacemusic.data.listentogether.ServerConnectionState
+import com.spacemusic.ui.AskForAlbumNotices
 import com.spacemusic.ui.haptics.Haptic
 import com.spacemusic.ui.haptics.rememberHaptics
 import androidx.compose.material3.DropdownMenu
@@ -135,6 +136,7 @@ import com.spacemusic.auth.DiscordLoginScreen
 import com.spacemusic.auth.SpotifyLoginScreen
 import com.spacemusic.data.AppUpdateChecker
 import com.spacemusic.data.LocalMediaRepository
+import com.spacemusic.data.albums.AlbumDeepLink
 import com.spacemusic.data.listentogether.JamInviteLink
 import com.spacemusic.data.listentogether.ListenTogether
 import com.spacemusic.data.listentogether.partyQueueIndexOf
@@ -154,6 +156,7 @@ import com.spacemusic.data.model.UiState
 import com.spacemusic.data.model.UserPlaylist
 import com.spacemusic.data.model.EntityType
 import com.spacemusic.data.model.SearchHistoryEntity
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -192,7 +195,18 @@ import com.spacemusic.ui.screens.SmartPlaylistEditorScreen
 import com.spacemusic.ui.components.SmartPickerSheet
 import com.spacemusic.ui.screens.SmartPickerRequest
 import com.spacemusic.ui.screens.CACHE_FOLDER_BROWSE_ID
+import com.spacemusic.ui.screens.COLLECTION_DIARY_LINK
+import com.spacemusic.ui.screens.CREDITS_LINK
+import com.spacemusic.ui.screens.CollectionDiaryScreen
+import com.spacemusic.ui.screens.CreditsScreen
+import com.spacemusic.ui.screens.LIBRARY_HEALTH_LINK
+import com.spacemusic.ui.screens.PersonScreen
+import com.spacemusic.ui.screens.LibraryHealthScreen
+import com.spacemusic.ui.screens.LibraryIssueScreen
 import com.spacemusic.ui.screens.ListenTogetherScreen
+import com.spacemusic.ui.screens.label
+import com.spacemusic.ui.screens.RELEASE_CALENDAR_LINK
+import com.spacemusic.ui.screens.ReleaseCalendarScreen
 import com.spacemusic.ui.screens.PartyServerEditor
 import com.spacemusic.ui.screens.SignatureApiEditor
 import com.spacemusic.ui.screens.SettingsScreen
@@ -202,6 +216,7 @@ import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.ui.screens.SpotifyCanvasAuthScreen
 import com.spacemusic.playback.AudioCache
 import com.spacemusic.playback.PlayerDeepLink
+import com.spacemusic.playback.AlbumSession
 import com.spacemusic.playback.QueueBuilder
 import com.spacemusic.playback.QueueCoordinator
 import com.spacemusic.playback.QueueCoordinator.asQueueEntry
@@ -355,6 +370,7 @@ import com.spacemusic.data.settings.LibraryViewType
 import com.spacemusic.data.settings.LocalMusicSort
 import com.spacemusic.ui.screens.HomeScreen
 import com.spacemusic.ui.screens.AiCreatorCards
+import com.spacemusic.ui.screens.AlbumListening
 import com.spacemusic.ui.screens.AiPlaylistCreatorScreen
 import com.spacemusic.ui.screens.MixesScreen
 import com.spacemusic.ui.screens.LibraryGridPage
@@ -433,6 +449,7 @@ class MainActivity : AppCompatActivity() {
         // the request already standing by the time SpaceMusicApp first reads it.
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
+        AlbumDeepLink.consume(intent)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -539,6 +556,7 @@ class MainActivity : AppCompatActivity() {
         setIntent(intent)
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
+        AlbumDeepLink.consume(intent)
     }
 }
 
@@ -800,7 +818,8 @@ private fun SpaceMusicApp(
     // switch was on sat under "AutoPlay on" in a party that had it off, got no
     // suggestions, and pressing the button appeared to do nothing, because it
     // turned the party's setting on while the label already said so.
-    val autoplayEnabled = autoplayEnabledFor(partyState, autoplay)
+    val listeningToAlbum by remember { AlbumSession.state.map { it != null } }.collectAsStateWithLifecycle(AlbumSession.isOn)
+    val autoplayEnabled = autoplayEnabledFor(partyState, autoplay && !listeningToAlbum)
     val partyServerStatus by ListenTogether.serverConnectionState.collectAsStateWithLifecycle()
     val listenBrainzToken by AppSettings.listenBrainzToken.collectAsStateWithLifecycle()
     // Set each time the search tab is tapped, which SearchScreen uses as a
@@ -890,6 +909,16 @@ private fun SpaceMusicApp(
     val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
+    // An album a notification was about, over whatever was on the screen.
+    val albumRequested by AlbumDeepLink.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(albumRequested) {
+        val album = albumRequested ?: return@LaunchedEffect
+        dismissPlayer()
+        replayStory = null
+        showReplayShare = false
+        viewModel.openDetail(album.browseId, album.title, album.artist, null, BrowseType.ALBUM)
+        AlbumDeepLink.handled()
+    }
     val incomingJamInvite by JamInviteLink.pending.collectAsStateWithLifecycle()
     var activeJamInviteCode by rememberSaveable { mutableStateOf<String?>(null) }
     var activeJamInviteServer by rememberSaveable { mutableStateOf<String?>(null) }
@@ -1397,6 +1426,30 @@ private fun SpaceMusicApp(
                 }
             }
             // Start playback in the mini-player; the user opens the full view by tapping it.
+        }
+    }
+    // An album from its first track to its last and nothing else, see
+    // [AlbumSession]. What the listener had queued waits until after it.
+    fun listenToAlbum(album: AlbumSession.Listening) {
+        if (album.songs.isEmpty()) return
+        playRequestGeneration++
+        activeRadioSeed = null
+        scope.launch {
+            if (refusedByHost()) return@launch
+            val c = controller ?: return@launch
+            val waiting = player.queue.drop(player.queueIndex + 1).filter { it.queueTier == QueueTier.USER_QUEUE }
+            AlbumSession.start(album)
+            QueueShuffle.disableForNextQueue()
+            c.repeatMode = Player.REPEAT_MODE_OFF
+            QueueCoordinator.clearUserQueue(c)
+            val source = QueueSource(album.title, PlaybackSourceType.BROWSE, album.browseId)
+            val queue = album.songs + waiting
+            if (queue.size > BoundedQueuePlanner.MAX_PHYSICAL_CONTEXT && !CastController.state.value.casting) {
+                c.playBoundedContext(queue, 0, source, null)
+            } else {
+                val result = QueueCoordinator.buildContextQueue(emptyList(), 0, queue, 0, source)
+                c.playSongs(result.timeline, result.startIndex)
+            }
         }
     }
     // Kept for entry points whose rows already carry their origin (notably a
@@ -1961,7 +2014,23 @@ private fun SpaceMusicApp(
     }
     // Shared by the Library tab itself and by a shelf's "Show all" page, so a
     // card opens the same way from either.
-    val onLibraryItemClick: (ShelfItem) -> Unit = { item ->
+    val onLibraryItemClick: (ShelfItem) -> Unit = click@{ item ->
+        if (item.browseId == RELEASE_CALENDAR_LINK) {
+            navigator.push(AppRoute.ReleaseCalendar)
+            return@click
+        }
+        if (item.browseId == LIBRARY_HEALTH_LINK) {
+            navigator.push(AppRoute.LibraryHealth())
+            return@click
+        }
+        if (item.browseId == COLLECTION_DIARY_LINK) {
+            navigator.push(AppRoute.CollectionDiary)
+            return@click
+        }
+        if (item.browseId == CREDITS_LINK) {
+            navigator.push(AppRoute.Credits)
+            return@click
+        }
         item.browseId?.let { id ->
             if ((id == "local:all" || id == "local:downloads") && !LocalMediaRepository.hasStoragePermission(context)) {
                 mediaPermissionLauncher.launch(mediaPermission)
@@ -2814,6 +2883,43 @@ private fun SpaceMusicApp(
                                     contentPadding = listPadding,
                                 )
                             }
+                        } else if (pageRoute is AppRoute.LibraryHealth) {
+                            if (pageRoute.issue == null) {
+                                LibraryHealthScreen(
+                                    onOpenIssue = { navigator.push(AppRoute.LibraryHealth(it)) },
+                                    contentPadding = listPadding,
+                                )
+                            } else {
+                                LibraryIssueScreen(
+                                    issue = pageRoute.issue,
+                                    onOpenAlbum = { id, title -> viewModel.openDetail(browseId = id, title = title) },
+                                    contentPadding = listPadding,
+                                )
+                            }
+                        } else if (pageRoute == AppRoute.CollectionDiary) {
+                            CollectionDiaryScreen(
+                                onOpenAlbum = { id, title -> viewModel.openDetail(browseId = id, title = title) },
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute == AppRoute.Credits) {
+                            CreditsScreen(
+                                onOpenPerson = { id, name -> navigator.push(AppRoute.Person(id, name)) },
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute is AppRoute.Person) {
+                            PersonScreen(
+                                personId = pageRoute.id,
+                                onOpenAlbum = { id, title -> viewModel.openDetail(browseId = id, title = title) },
+                                onOpenArtist = {
+                                    viewModel.openDetail(SubsonicRepository.artistBrowseId(pageRoute.id), pageRoute.name, "Artist", null, BrowseType.ARTIST)
+                                },
+                                contentPadding = listPadding,
+                            )
+                        } else if (pageRoute == AppRoute.ReleaseCalendar) {
+                            ReleaseCalendarScreen(
+                                onOpen = { id, title -> viewModel.openDetail(browseId = id, title = title) },
+                                contentPadding = listPadding,
+                            )
                         } else if (pageRoute == AppRoute.Moods) {
                             MoodGridPage(
                                 gridState = moodsGridState,
@@ -3175,6 +3281,15 @@ private fun SpaceMusicApp(
                                         playDetailSongs(songs, 0)
                                     }
                                 },
+                                // A party's queue is everybody's.
+                                onListen = if (partyState.inParty) null else {
+                                    { songs ->
+                                        val artist = songs.firstOrNull()?.artist.orEmpty()
+                                        listenToAlbum(
+                                            AlbumSession.Listening(page.browseId, page.title, artist, page.thumbnailUrl, songs.map(withAlbum)),
+                                        )
+                                    }
+                                },
                                 onShuffle = { songs ->
                                     if (songs.isNotEmpty()) {
                                         // Shuffle goes on first so the queue is built shuffled
@@ -3220,6 +3335,7 @@ private fun SpaceMusicApp(
                                 onArtistClick = { id, name ->
                                     viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST)
                                 },
+                                onPersonClick = { id, name -> navigator.push(AppRoute.Person(id, name)) },
                                 // An AI-made playlist's + writes it to the
                                 // listener's server. No other page carries a
                                 // save control: there is no second library to
@@ -3622,6 +3738,11 @@ private fun SpaceMusicApp(
                         is AppRoute.LibraryShowAll -> route.shelf.title
                         is AppRoute.ArtistShelf -> route.shelf.title
                         AppRoute.Moods -> stringResource(R.string.find_your_mood)
+                        AppRoute.ReleaseCalendar -> stringResource(R.string.release_calendar)
+                        AppRoute.CollectionDiary -> stringResource(R.string.collection_diary)
+                        AppRoute.Credits -> stringResource(R.string.album_credits)
+                        is AppRoute.Person -> route.name
+                        is AppRoute.LibraryHealth -> stringResource(route.issue?.label ?: R.string.library_health)
                         is AppRoute.AiPlaylist -> stringResource(R.string.ai_playlists)
                         is AppRoute.SmartPlaylist -> stringResource(
                             if (route.browseId == null) R.string.new_smart_playlist else R.string.edit_smart_playlist,
@@ -4545,6 +4666,22 @@ private fun SpaceMusicApp(
                     paused = showReplayShare,
                 )
             }
+        }
+
+        // ---- An album listened to as a record ----
+        // Over the window like the story above, and closed by whatever ends
+        // the session as much as by the listener.
+        val albumSession by AlbumSession.state.collectAsStateWithLifecycle()
+        albumSession?.let { listening ->
+            AlbumListening(
+                listening = listening,
+                player = player,
+                onPlayPause = togglePlayPause,
+                onPrevious = { controller?.seekToPrevious() },
+                onNext = { controller?.seekToNextMediaItem() },
+                onAgain = { listenToAlbum(listening.copy(begun = false, over = false)) },
+                onClose = AlbumSession::end,
+            )
         }
 
         // ---- Share the Replay ----
@@ -5504,6 +5641,7 @@ private fun WelcomeOverlay(onAddServer: () -> Unit, onAddAudioMuse: () -> Unit) 
     }
     val showServerStep = !serverConfigured
     val showAudioMuseStep = serverConfigured && !audioMuseResolved
+    if (!showServerStep && !showAudioMuseStep && !showSyncStep) AskForAlbumNotices()
     AnimatedVisibility(
         visible = showServerStep || showAudioMuseStep || showSyncStep,
         enter = EnterTransition.None,

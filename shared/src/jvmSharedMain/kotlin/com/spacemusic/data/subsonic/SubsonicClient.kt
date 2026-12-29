@@ -3,7 +3,9 @@ package com.spacemusic.data.subsonic
 import com.spacemusic.data.Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import okhttp3.Request
 import java.io.IOException
@@ -181,10 +183,19 @@ class SubsonicClient(
         return ask(endpoint, params)
     }
 
+    /** [call], with the answer read as [serializer] has it. */
+    private suspend fun <T> call(endpoint: String, params: List<Pair<String, String>>, serializer: KSerializer<T>): T {
+        if (ServerReach.isResting(canonicalBase)) throw ServerRestingException()
+        return reporting { request(endpoint, params) { _, root -> json.decodeFromJsonElement(serializer, root) } }
+    }
+
     /** [call] without the rest [ServerReach] gives a server that just failed, reporting how it went. */
     private suspend fun ask(endpoint: String, params: List<Pair<String, String>>): SubsonicResponse =
+        reporting { request(endpoint, params) { answer, _ -> answer } }
+
+    private suspend fun <T> reporting(request: suspend () -> T): T =
         try {
-            request(endpoint, params).also { ServerReach.answered(canonicalBase) }
+            request().also { ServerReach.answered(canonicalBase) }
         } catch (failure: IOException) {
             ServerReach.failed(canonicalBase, failure)
             throw failure
@@ -195,7 +206,11 @@ class SubsonicClient(
             throw failure
         }
 
-    private suspend fun request(endpoint: String, params: List<Pair<String, String>>): SubsonicResponse =
+    private suspend fun <T> request(
+        endpoint: String,
+        params: List<Pair<String, String>>,
+        read: (SubsonicResponse, JsonElement) -> T,
+    ): T =
         withContext(Dispatchers.IO) {
             val salt = newSalt()
             val query = (authParams(salt).toList() + params)
@@ -224,7 +239,7 @@ class SubsonicClient(
                         parsed.error?.message ?: "request failed",
                     )
                 }
-                parsed
+                read(parsed, root)
             }
         }
 
@@ -261,6 +276,14 @@ class SubsonicClient(
 
     suspend fun album(id: String): SubsonicAlbum? =
         call("getAlbum.view", listOf("id" to id)).album
+
+    /** Who made each track of an album, by track id. Empty lists where the tags name nobody. */
+    suspend fun albumCredits(id: String): SubsonicAlbumCredits =
+        call("getAlbum.view", listOf("id" to id), SubsonicAlbumCredits.serializer())
+
+    /** What the server's own sources wrote about an album. Null when they wrote nothing. */
+    suspend fun albumInfo(id: String): SubsonicAlbumInfo? =
+        call("getAlbumInfo2.view", listOf("id" to id)).albumInfo
 
     suspend fun albums(type: String = "newest", size: Int = 30, offset: Int = 0): List<SubsonicAlbum> =
         call(
