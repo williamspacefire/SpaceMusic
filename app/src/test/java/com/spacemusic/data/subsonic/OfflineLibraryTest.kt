@@ -155,7 +155,7 @@ class OfflineLibraryTest {
         "getAlbumList2.view" -> """"albumList2":{"album":[${if ((offset ?: "0") == "0") albums.joinToString(",") { albumJson(it) } else ""}]}"""
         "getAlbum.view" -> """"album":${albumJson(albums.first { it.id == id }, withSongs = true)}"""
         "getStarred2.view" -> """"starred2":{"song":[${starredJson()}],"album":[${albumJson(original[0])}],"artist":[${artistJson(original[0])}]}"""
-        "getPlaylists.view" -> """"playlists":{"playlist":[{"id":"pl1","name":"Estrada","songCount":2}]}"""
+        "getPlaylists.view" -> """"playlists":{"playlist":[{"id":"pl1","name":"Estrada","songCount":2,"changed":"2026-01-01T00:00:00Z"}]}"""
         "getPlaylist.view" -> """"playlist":{"id":"pl1","name":"Estrada","songCount":2,"entry":[${songJson(original[0], 1)},${songJson(original[1], 1)}]}"""
         else -> """"version":"1.16.1""""
     }
@@ -488,6 +488,25 @@ class OfflineLibraryTest {
         assertTrue(SubsonicLibraryCache.songsOfAlbum("al2").isEmpty())
         assertNull(SubsonicLibraryCache.songById("al2-0"))
         assertEquals(4, SubsonicLibraryCache.cachedSongs().size)
+    }
+
+    @Test
+    fun `a sync with nothing new asks for each list once and reads no tracks`() = runBlocking {
+        SubsonicLibraryCache.storeSmartPlaylists(emptyList())
+        sync()
+        val stars = SubsonicLibraryCache.starredChanged.value
+        asked.clear()
+        assertTrue(sync() is SubsonicSync.State.Succeeded)
+        assertEquals(
+            listOf("getAlbumList2.view", "getArtists.view", "getGenres.view", "getPlaylists.view", "getStarred2.view"),
+            asked.sorted(),
+        )
+        assertEquals("no page is drawn again over it", stars, SubsonicLibraryCache.starredChanged.value)
+        launch()
+        SubsonicLibraryCache.ensureLoaded()
+        SubsonicLibraryCache.ensureSongsLoaded()
+        assertEquals(6, SubsonicLibraryCache.cachedSongs().size)
+        assertEquals(2, SubsonicLibraryCache.songsOfPlaylist("pl1").size)
     }
 
     @Test

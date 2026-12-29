@@ -859,7 +859,7 @@ object Downloads {
 
     /** The release [pageIdFor] built [browseId] from, or null if it didn't. */
     fun recordIdOf(browseId: String): String? =
-        browseId.removePrefix(PLAYLIST_PREFIX).takeIf { it != browseId && it.isNotEmpty() && !it.startsWith("sp_local_") }
+        browseId.removePrefix(PLAYLIST_PREFIX).takeIf { it != browseId && it.isNotEmpty() }
 
     /**
      * The playlists and albums downloaded whole, in name order, without their
@@ -1117,6 +1117,19 @@ object Downloads {
             )
         }
         result
+    }
+
+    /** Every song on record as downloaded, by each id it goes under. No file is looked at. */
+    internal fun savedSongs(): List<Song> = _savedMetadata.value.map { (id, meta) ->
+        Song(
+            videoId = id,
+            title = meta.title,
+            artist = meta.artist,
+            thumbnailUrl = meta.thumbnailUrl,
+            durationText = meta.durationText,
+            albumName = meta.albumName,
+            localUri = meta.uri,
+        )
     }
 
     /** What was downloaded for being starred, from the records alone: no file is looked at. */

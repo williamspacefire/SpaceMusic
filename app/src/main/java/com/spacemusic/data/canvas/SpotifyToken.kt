@@ -3,6 +3,7 @@ package com.spacemusic.data.canvas
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebStorage
@@ -13,6 +14,7 @@ import com.spacemusic.data.Http
 import com.spacemusic.data.settings.AppSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -56,6 +58,7 @@ object SpotifyToken {
     private const val TAG = "SpotifyToken"
     private const val BRIDGE_NAME = "SpaceMusicSpotifyTokenBridge"
     private const val HARVEST_TIMEOUT_MS = 20_000L
+    private const val START_QUIET_MS = 6_000L
     private const val DEFAULT_TOKEN_LIFETIME_MS = 3_600_000L
 
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -67,6 +70,10 @@ object SpotifyToken {
     @Volatile private var accessTokenExpiresAtMs = 0L
     @Volatile private var cachedClientId: String? = null
 
+    /** Harvests failed in a row, and when the next may be tried. */
+    @Volatile private var failures = 0
+    @Volatile private var notBeforeMs = 0L
+
     @Volatile private var cachedSession: SessionInfo? = null
     @Volatile private var cachedClientToken: String? = null
     @Volatile private var clientTokenExpiresAtMs = 0L
@@ -74,11 +81,22 @@ object SpotifyToken {
     private data class SessionInfo(val clientVersion: String, val deviceId: String)
     private data class HarvestedToken(val token: String, val expiresAt: Long, val clientId: String?)
 
+    @Volatile private var startedAtMs = 0L
+
+    /** Whether the last try failed too lately for another: "no clip" is then no answer about the song. */
+    internal val isResting: Boolean
+        get() = AppSettings.spotifySpdcToken.value.isNotBlank() && System.currentTimeMillis() < notBeforeMs
+
     fun init(context: Context) {
+        startedAtMs = SystemClock.elapsedRealtime()
         appContext = context.applicationContext
     }
 
+    /** Another account, or none: nothing minted before holds, and neither does what stopped it. */
     fun invalidate() {
+        failures = 0
+        notBeforeMs = 0L
+        AppSettings.setSpotifyMint(null)
         cachedAccessToken = null
         accessTokenExpiresAtMs = 0L
         cachedClientId = null
@@ -108,25 +126,59 @@ object SpotifyToken {
             val stillNow = System.currentTimeMillis()
             cachedAccessToken?.let { if (stillNow < accessTokenExpiresAtMs - 30_000) return@withLock it }
 
+            // Good for an hour, which outlives most runs of the app.
+            readMint(stillNow)?.let { kept ->
+                adopt(kept)
+                return@withLock kept.token
+            }
+            // Each try is a whole web page behind the listener's back, and one
+            // that has just failed fails again for the next song.
+            if (stillNow < notBeforeMs) return@withLock null
+
             val context = appContext
             if (context == null) {
                 Log.w(TAG, "SpotifyToken.init was never called; no context for the harvest")
                 return@withLock null
             }
 
+            // The page takes the main thread and a good part of a processor to
+            // load. Home asks for its cards' clips as it opens, which is when
+            // neither can be spared; a clip can come a few seconds later.
+            delay(startedAtMs + START_QUIET_MS - SystemClock.elapsedRealtime())
             val harvested = withContext(Dispatchers.Main) { harvestViaWebView(context, cookie) }
             if (harvested == null) {
-                Log.w(TAG, "token harvest failed or timed out")
+                failures++
+                notBeforeMs = System.currentTimeMillis() + restAfter(failures)
+                Log.w(TAG, "token harvest failed or timed out ($failures in a row)")
                 return@withLock null
             }
 
-            cachedAccessToken = harvested.token
-            accessTokenExpiresAtMs = harvested.expiresAt
-            harvested.clientId?.let { cachedClientId = it }
+            failures = 0
+            // Signed out, or into another account, while the page loaded.
+            if (AppSettings.spotifySpdcToken.value != cookie) return@withLock null
+            adopt(harvested)
+            AppSettings.setSpotifyMint("${harvested.expiresAt} ${harvested.clientId.orEmpty()} ${harvested.token}")
             Log.d(TAG, "harvested access token, good until ${java.util.Date(harvested.expiresAt)}")
             harvested.token
         }
     }
+
+    private fun adopt(minted: HarvestedToken) {
+        cachedAccessToken = minted.token
+        accessTokenExpiresAtMs = minted.expiresAt
+        minted.clientId?.let { cachedClientId = it }
+    }
+
+    /** The token an earlier run of the app was given, while it is good. */
+    private fun readMint(now: Long): HarvestedToken? {
+        val parts = AppSettings.spotifyMint()?.split(' ', limit = 3)?.takeIf { it.size == 3 } ?: return null
+        val expiresAt = parts[0].toLongOrNull()?.takeIf { now < it - 30_000 } ?: return null
+        return HarvestedToken(parts[2].ifBlank { return null }, expiresAt, parts[1].ifBlank { null })
+    }
+
+    /** Five minutes after the first failure, twice as long after each one more, six hours at most. */
+    internal fun restAfter(failures: Int): Long =
+        (5 * 60_000L shl (failures - 1).coerceIn(0, 10)).coerceAtMost(6 * 3_600_000L)
 
     /**
      * Spotify retired the endpoint this used to hit directly with a signed

@@ -102,8 +102,6 @@ import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.spacemusic.data.model.ROW_ART_PX
 import com.spacemusic.data.model.Song
-import com.spacemusic.data.model.isMatchPending
-import com.spacemusic.data.model.isMatchMissing
 import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.CircularProgressIndicator
 import com.spacemusic.data.model.artworkAt
@@ -519,11 +517,8 @@ private fun SongRowContent(
         targetValue = if ((isCurrent && !searchPlayingStyle) || selected) activeTint.copy(alpha = 0.14f) else Color.Transparent,
         label = "song row background",
     )
-    // A Spotify track still being matched to a YouTube Music song, or one that
-    // has no match: shown, but not something a tap or a menu can act on.
-    val matching = song.isMatchPending
-    val unavailable = song.isMatchMissing ||
-        (LibraryAvailability.offline && LibraryAvailability.trackUnplayable(song))
+    // Shown, but not something a tap or a menu can act on.
+    val unavailable = LibraryAvailability.offline && LibraryAvailability.trackUnplayable(song)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -638,29 +633,20 @@ private fun SongRowContent(
                 modifier = Modifier.size(20.dp),
             )
         }
-        if (matching) {
+        song.durationText?.let {
             Spacer(Modifier.width(8.dp))
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
+            Text(
+                text = it,
+                style = MaterialTheme.typography.labelMedium,
                 color = subtitleColor,
             )
-        } else {
-            song.durationText?.let {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = subtitleColor,
-                )
-            }
         }
-        if (trailing != null && !matching && !unavailable) {
+        if (trailing != null && !unavailable) {
             Spacer(Modifier.width(4.dp))
             trailing()
         }
         // Same sheet the long-press opens, for anyone who doesn't think to hold.
-        if (onMore != null && !matching && !unavailable) {
+        if (onMore != null && !unavailable) {
             RowMoreButton(onClick = onMore, tint = subtitleColor)
         }
     }

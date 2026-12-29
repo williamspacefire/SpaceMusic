@@ -150,7 +150,6 @@ import com.spacemusic.data.model.SearchFilter
 import com.spacemusic.data.model.SearchResult
 import com.spacemusic.data.model.ShelfItem
 import com.spacemusic.data.model.Song
-import com.spacemusic.data.model.isUnresolvedSpotify
 import com.spacemusic.data.model.UiState
 import com.spacemusic.data.model.withoutVideos
 import com.spacemusic.data.model.UserPlaylist
@@ -190,7 +189,6 @@ import com.spacemusic.ui.screens.EqualizerScreen
 import com.spacemusic.ui.screens.HistoryScreen
 import com.spacemusic.ui.screens.LibraryReplayEntry
 import com.spacemusic.ui.screens.libraryDeviceItems
-import com.spacemusic.ui.screens.SPOTIFY_BROWSE_ID
 import com.spacemusic.ui.screens.libraryLinks
 import com.spacemusic.ui.screens.SmartPlaylistEditorScreen
 import com.spacemusic.ui.components.SmartPickerSheet
@@ -205,8 +203,6 @@ import com.spacemusic.ui.screens.SubsonicEditorAlert
 import com.spacemusic.ui.screens.SourcesScreen
 import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.ui.screens.SpotifyCanvasAuthScreen
-import com.spacemusic.ui.screens.SpotifyLibraryScreen
-import com.spacemusic.data.spotify.SPOTIFY_PAGE_PREFIX
 import com.spacemusic.playback.AudioCache
 import com.spacemusic.playback.PlayerDeepLink
 import com.spacemusic.playback.QueueBuilder
@@ -1047,18 +1043,6 @@ private fun SpaceMusicApp(
     val downloadedReleases = remember(savedCollections, savedDownloads) {
         Downloads.savedReleases()
     }
-    // Playlists imported onto this device live
-    // in the app's own store, and sit on the same shelf as the downloaded ones.
-    val localPlaylists by com.spacemusic.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
-    val localPlaylistItems = localPlaylists.map { playlist ->
-        ShelfItem(
-            title = playlist.title,
-            subtitle = stringResource(R.string.local_playlist_subtitle, playlist.songs.size),
-            thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
-            videoId = null,
-            browseId = playlist.browseId,
-        )
-    }
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded
     // playlist's own page and its card both carry the id under the
@@ -1077,8 +1061,7 @@ private fun SpaceMusicApp(
         // An album or artist out of one of those folders goes stale with it.
         val folder = LocalGroups.folderOf(open) ?: open
         if (openPage.songs !is UiState.Loading &&
-            (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null ||
-                com.spacemusic.data.spotify.LocalPlaylistStore.getPlaylist(open) != null)
+            (folder == "local:downloads" || folder == CACHE_FOLDER_BROWSE_ID || Downloads.recordIdOf(open) != null)
         ) {
             viewModel.reloadLocalDetail(open)
         }
@@ -1387,17 +1370,12 @@ private fun SpaceMusicApp(
     }
 
     fun playFrom(
-        allSongs: List<Song>,
-        allIndex: Int,
+        songs: List<Song>,
+        index: Int,
         source: QueueSource,
         boundedContext: Boolean = false,
         continuationToken: String? = null,
     ) {
-        // A Spotify page lists songs it has not found on YouTube Music yet (or
-        // never will); those can't be queued, so play the rest in their order.
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
-        val songs = allSongs.filterNot { it.isUnresolvedSpotify }
-        val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         // The first of a list is as likely the list being played as a choice.
         if (index > 0) ListenLog.onSign(songs[index], ListenLog.Sign.CHOSEN)
         playRequestGeneration++
@@ -2016,10 +1994,6 @@ private fun SpaceMusicApp(
     // card opens the same way from either.
     val onLibraryItemClick: (ShelfItem) -> Unit = { item ->
         item.browseId?.let { id ->
-            if (id == SPOTIFY_BROWSE_ID) {
-                navigator.push(AppRoute.Spotify)
-                return@let
-            }
             if ((id == "local:all" || id == "local:downloads") && !LocalMediaRepository.hasStoragePermission(context)) {
                 mediaPermissionLauncher.launch(mediaPermission)
             }
@@ -2944,21 +2918,6 @@ private fun SpaceMusicApp(
                                 listState = replayListState,
                                 landingPage = replayLandingPage,
                             )
-                        } else if (pageRoute == AppRoute.Spotify) {
-                            SpotifyLibraryScreen(
-                                onOpenPlaylist = { playlist ->
-                                    viewModel.openDetail(
-                                        browseId = SPOTIFY_PAGE_PREFIX + playlist.id,
-                                        title = playlist.name,
-                                        subtitle = playlist.owner ?: context.getString(R.string.spotify),
-                                        thumbnailUrl = playlist.imageUrl,
-                                        type = BrowseType.PLAYLIST,
-                                    )
-                                },
-                                onOpenLogin = { showSpotifyLogin = true },
-                                onOpenTokenSetup = { showSpotifyCanvasAuth = true },
-                                contentPadding = listPadding,
-                            )
                         } else if (pageRoute == AppRoute.Discord) {
                             DiscordScreen(
                                 song = player.song,
@@ -2973,7 +2932,8 @@ private fun SpaceMusicApp(
                                 onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                                 onOpenLastfmLogin = { showLastfmLogin = true },
                                 onOpenDiscord = { navigator.push(AppRoute.Discord) },
-                                onOpenSpotify = { navigator.push(AppRoute.Spotify) },
+                                onSpotifyLogin = { showSpotifyLogin = true },
+                                onSpotifyCanvas = { showSpotifyCanvasAuth = true },
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.Sources) {
@@ -3650,7 +3610,7 @@ private fun SpaceMusicApp(
                                 pullState = libraryPull,
                                 contentPadding = listPadding,
                                 links = libraryLinks(),
-                                deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                                deviceItems = libraryDeviceItems(downloadedReleases),
                             )
                         }
                     }
@@ -3740,7 +3700,6 @@ private fun SpaceMusicApp(
 
                 FrostedTopBar(
                     title = when (route) {
-                        AppRoute.Spotify -> stringResource(R.string.spotify)
                         AppRoute.Downloads -> stringResource(R.string.downloads)
                         AppRoute.Discord -> "Discord"
                         AppRoute.History -> stringResource(R.string.history)
@@ -4386,14 +4345,6 @@ private fun SpaceMusicApp(
                             songActions = null
                             OfflinePlaylists.remove(id, song)
                         }
-                    } ?: detail?.browseId
-                    ?.takeIf { id -> !fromPlayer && localPlaylists.any { it.browseId == id } }
-                    ?.let { id ->
-                        {
-                            songActions = null
-                            com.spacemusic.data.spotify.LocalPlaylistStore.removeSong(id, song)
-                            viewModel.reloadLocalDetail(id)
-                        }
                     },
                 onRemoveFromCache = if (inCache) {
                     {
@@ -4957,13 +4908,6 @@ private fun SpaceMusicApp(
             // The library server's own pages are this server's, not YouTube
             // Music's — a Share there would name an address that isn't it.
             val shareable = remote && !SubsonicRepository.isSubsonicBrowseId(target.browseId.orEmpty())
-            // Spotify playlists saved on this device ("local:playlist:sp_local_…")
-            // carry real YouTube video ids, so they download like a remote
-            // playlist — but they have no YouTube Music page, so Share stays
-            // on [remote] alone. The device-folder ids ("local:downloads",
-            // "local:all", …) are neither.
-            val downloadable = remote ||
-                target.browseId?.startsWith("local:playlist:sp_local_") == true
             val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
             // Device playlists and directories have nowhere on the Library
             // page to be pinned to that would still mean anything off-device.
@@ -4974,15 +4918,10 @@ private fun SpaceMusicApp(
             // One of the offline player's own playlists, which are the user's
             // to rename and delete — all but Liked, which is the app's.
             val offlineEditable = OfflinePlaylists.get(target.browseId)?.takeUnless { it.isLiked }
-            // A playlist imported onto this device is the user's to rename and
-            // delete as well.
-            val importEditable = localPlaylists.firstOrNull { it.browseId == target.browseId }
             BrowseActionsMenu(
                 // The live answer, not the one the target was built with.
                 target = target.copy(
                     playlist = playlist ?: offlineEditable?.let {
-                        UserPlaylist(playlistId = it.id, title = it.title, subtitle = "", thumbnailUrl = null)
-                    } ?: importEditable?.let {
                         UserPlaylist(playlistId = it.id, title = it.title, subtitle = "", thumbnailUrl = null)
                     },
                 ),
@@ -5051,7 +4990,7 @@ private fun SpaceMusicApp(
                                 )
                             },
                     )
-                }.takeIf { downloadable },
+                }.takeIf { remote },
                 // The same link a share off YouTube Music's own overflow
                 // gives — built from the browse id rather than fetched,
                 // since nothing about it depends on the tracks. Left off an
@@ -5113,12 +5052,6 @@ private fun SpaceMusicApp(
                         OfflinePlaylists.rename(p.browseId, name)
                         viewModel.retitleDetail(p.browseId, name.trim())
                     }
-                } ?: importEditable?.let { p ->
-                    { name: String ->
-                        browseActions = null
-                        com.spacemusic.data.spotify.LocalPlaylistStore.renamePlaylist(p.browseId, name.trim())
-                        viewModel.retitleDetail(p.browseId, name.trim())
-                    }
                 },
                 onDelete = playlist
                     ?.takeIf { viewModel.mayEditPlaylist(it) }
@@ -5133,12 +5066,6 @@ private fun SpaceMusicApp(
                         // Its page has nothing left to show; take it away too.
                         if (detail?.browseId == p.browseId) viewModel.closeDetail()
                         OfflinePlaylists.delete(p.browseId)
-                    }
-                } ?: importEditable?.let { p ->
-                    {
-                        browseActions = null
-                        if (detail?.browseId == p.browseId) viewModel.closeDetail()
-                        com.spacemusic.data.spotify.LocalPlaylistStore.deletePlaylist(p.browseId)
                     }
                 },
                 onDeleteDownload = target.downloadId?.let { id ->
@@ -5477,7 +5404,7 @@ private fun SpaceMusicApp(
         }
 
         // ---- Spotify sign-in (full screen WebView) ----
-        // Out here with Discord's rather than on the Spotify page itself: see
+        // Out here with Discord's rather than on the accounts page itself: see
         // SpotifyLoginScreen for what the blurred content tree does to a WebView.
         if (showSpotifyLogin) {
             BackHandler { showSpotifyLogin = false }

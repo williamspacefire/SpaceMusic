@@ -5,24 +5,37 @@ import android.content.SharedPreferences
 import com.spacemusic.data.model.Song
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.random.Random
 
 /**
  * A bounded queue snapshot for restoring playback after process death.
  *
  * Queue contents are serialized only when Media3 reports that the playlist
- * changed. The frequently changing index and position are stored separately as
- * primitives, so progress sampling never walks or serializes the song list.
+ * changed. The frequently changing index and position are kept in a file of
+ * their own: a preferences file is written whole at every change of any of it,
+ * and beside the queue they had the queue written again every five seconds.
  */
 object LastPlayed {
 
     class Snapshot(val songs: List<Song>, val index: Int, val positionMs: Long)
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var progress: SharedPreferences
     private val json = Json { ignoreUnknownKeys = true }
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        progress = context.getSharedPreferences(PROGRESS_PREFS_NAME, Context.MODE_PRIVATE)
     }
+
+    internal fun initForTesting(queue: SharedPreferences, position: SharedPreferences) {
+        prefs = queue
+        progress = position
+    }
+
+    /** The progress noted for the queue now stored, or null when it is an earlier queue's. */
+    private fun noted(): SharedPreferences? =
+        progress.takeIf { it.contains(KEY_OF) && it.getLong(KEY_OF, 0L) == prefs.getLong(KEY_STAMP, 0L) }
 
     internal fun window(size: Int, index: Int): IntRange {
         if (size <= 0) return IntRange.EMPTY
@@ -45,9 +58,12 @@ object LastPlayed {
         val encoded = runCatching {
             json.encodeToString(StoredQueue.serializer(), stored)
         }.getOrNull() ?: return
+        val positionMs = noted()?.getLong(KEY_POSITION, 0L) ?: prefs.getLong(KEY_POSITION, 0L)
         prefs.edit()
             .putString(KEY_QUEUE, encoded)
             .putInt(KEY_INDEX, safeIndex - bounds.first)
+            .putLong(KEY_POSITION, positionMs)
+            .putLong(KEY_STAMP, Random.nextLong())
             .apply()
     }
 
@@ -73,13 +89,15 @@ object LastPlayed {
             .putString(KEY_QUEUE, encoded)
             .putInt(KEY_INDEX, safeIndex - bounds.first)
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
+            .putLong(KEY_STAMP, Random.nextLong())
             .commit()
     }
 
     /** Update only cheap scalar state; this performs no queue conversion or JSON work. */
     fun savePlaybackState(index: Int, positionMs: Long) {
         if (!prefs.contains(KEY_QUEUE)) return
-        prefs.edit()
+        progress.edit()
+            .putLong(KEY_OF, prefs.getLong(KEY_STAMP, 0L))
             .putInt(KEY_INDEX, index.coerceAtLeast(0))
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
             .apply()
@@ -91,13 +109,14 @@ object LastPlayed {
             ?: return null
         if (stored.tracks.isEmpty()) return null
         val songs = stored.tracks.map(StoredTrack::toSong)
-        val index = if (prefs.contains(KEY_INDEX)) {
-            prefs.getInt(KEY_INDEX, 0)
+        val latest = noted() ?: prefs
+        val index = if (latest.contains(KEY_INDEX)) {
+            latest.getInt(KEY_INDEX, 0)
         } else {
             stored.legacyIndex ?: 0
         }
-        val positionMs = if (prefs.contains(KEY_POSITION)) {
-            prefs.getLong(KEY_POSITION, 0L)
+        val positionMs = if (latest.contains(KEY_POSITION)) {
+            latest.getLong(KEY_POSITION, 0L)
         } else {
             stored.legacyPositionMs ?: 0L
         }
@@ -206,4 +225,9 @@ object LastPlayed {
     private const val KEY_QUEUE = "queue"
     private const val KEY_INDEX = "index"
     private const val KEY_POSITION = "position"
+
+    /** Another number for every queue stored, and the one the progress was noted for. */
+    private const val KEY_STAMP = "stamp"
+    private const val KEY_OF = "of"
+    private const val PROGRESS_PREFS_NAME = "spacemusic_last_played_progress"
 }

@@ -63,6 +63,7 @@ import androidx.compose.foundation.Canvas
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import com.spacemusic.ui.player.LockScreenLyrics
+import com.spacemusic.download.Downloads
 import com.spacemusic.playback.PlaybackPosition
 import com.spacemusic.data.lyrics.LyricsRepository
 import com.spacemusic.data.lyrics.LyricLine
@@ -1134,6 +1135,8 @@ private fun rememberLockScreenLyrics(song: Song, durationMs: Long): LockLyrics {
             }.getOrNull()
         }
         val lines = found?.lines?.takeIf { embedded == null || EmbeddedLyrics.isSynced(it) } ?: embedded ?: found?.lines
+            // The downloaded copy's own words, last, as in the player.
+            ?: Downloads.verifiedSavedUri(song.videoId)?.let { EmbeddedLyrics.forUri(context, it) }
         result = LockLyrics(lines, true)
     }
     return result

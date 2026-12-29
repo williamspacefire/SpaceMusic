@@ -17,6 +17,7 @@ import coil3.svg.SvgDecoder
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import okhttp3.OkHttpClient
 import com.spacemusic.auth.AuthStore
+import com.spacemusic.data.OneDownload
 import com.spacemusic.data.DebugLog
 import com.spacemusic.data.YouTubeThumbnailFallback
 import com.spacemusic.data.lyrics.LyricsTranslation
@@ -27,7 +28,6 @@ import com.spacemusic.data.canvas.CanvasCache
 import com.spacemusic.data.smb.SmbCoverFetcher
 import com.spacemusic.data.webdav.WebDavCoilAuth
 import com.spacemusic.data.canvas.SpotifyToken
-import com.spacemusic.data.spotify.SpotifyLibrary
 import com.spacemusic.playback.AudioCache
 import com.spacemusic.playback.LastPlayed
 import com.spacemusic.playback.BoundedContextPersistence
@@ -102,10 +102,6 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
         // asks for its refresh rate itself (MainActivity.applyPerformanceMode),
         // so those votes buy nothing — and they kept resetting that request.
         ComposeUiFlags.isAdaptiveRefreshRateEnabled = false
-        // The Spotify library and import live in the shared module; the tokens are the WebView's.
-        SpotifyLibrary.auth = SpotifyLibrary.Auth {
-            SpotifyToken.accessToken()?.let { SpotifyLibrary.Tokens(it, SpotifyToken.clientToken()) }
-        }
         // The per-app language picker, which YouTube Music's `hl` follows.
         // Full tag (zh-Hant / zh-Hans preserved); Innertube maps to hl/gl.
         Innertube.appLanguage = { AppCompatDelegate.getApplicationLocales().get(0)?.toLanguageTag() }
@@ -228,6 +224,7 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
             }
         }
         recordInit.join()
+        com.spacemusic.download.DownloadLyrics.init(this)
         // Deliberately still on the main thread: init registers a lifecycle
         // observer, and Android refuses addObserver off it. The join above is
         // what lets it read a record that is already loaded rather than racing
@@ -317,7 +314,8 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
                 // decode without this. See ArtistSignatureRepository.
                 add(SvgDecoder.Factory())
                 // Wikimedia 403s Coil's default client; see [coilHttpClient].
-                add(OkHttpNetworkFetcherFactory(callFactory = { coilHttpClient }))
+                // One download per picture; see the class.
+                add(OneDownload(OkHttpNetworkFetcherFactory(callFactory = { coilHttpClient })))
             }
             .memoryCache {
                 MemoryCache.Builder()
@@ -327,7 +325,10 @@ class SpaceMusicApplication : Application(), SingletonImageLoader.Factory, Confi
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(100L * 1024 * 1024)
+                    // Covers are kept as the server has them, a few megabytes
+                    // each: in 100 MB they pushed one another out within a few
+                    // screens, only to be downloaded again.
+                    .maxSizeBytes(512L * 1024 * 1024)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as

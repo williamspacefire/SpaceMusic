@@ -1922,6 +1922,7 @@ fun NowPlayingScreen(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 OutputCaption(
+                    isPlaying = isPlaying,
                     onOpenOutput = openAudioOutput,
                     onOpenMembers = openListenTogetherMembers,
                 )
@@ -2635,6 +2636,7 @@ fun NowPlayingScreen(
                                 ) {
                                     PlaybackQualityLabel(
                                         song = song,
+                                        isPlaying = isPlaying,
                                         isLoading = isLoading,
                                         modifier = Modifier
                                             .align(Alignment.Center)
@@ -4606,6 +4608,7 @@ fun NowPlayingScreen(
                     ) {
                         PlaybackQualityLabel(
                             song = song,
+                            isPlaying = isPlaying,
                             isLoading = isLoading,
                             modifier = Modifier
                                 .align(Alignment.Center)

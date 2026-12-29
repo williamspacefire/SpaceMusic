@@ -1,11 +1,16 @@
 package com.spacemusic.data.lyrics
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
@@ -94,6 +99,8 @@ object LyricsRepository {
         order: List<LyricsSource> = LyricsSource.entries,
         prioritizeSyllableSync: Boolean = false,
         isrc: String? = null,
+        /** The listener's own pick from the drawer: always asked, and nobody else's answer. */
+        byHand: Boolean = false,
         /** Called from the provider job itself, including for lazily-started providers. */
         onSourceStarted: ((LyricsSource) -> Unit)? = null,
         /**
@@ -104,23 +111,136 @@ object LyricsRepository {
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
     ): Result? {
-        // A hand-picked provider (one source) is the drawer's business, not
-        // an answer another screen should be handed for this track.
-        if (sources.size <= 1) {
+        // A hand-picked provider is the drawer's business, not an answer
+        // another screen should be handed for this track.
+        if (byHand || sources.isEmpty()) {
             return lookup(videoId, title, artist, durationMs, album, sources, order, prioritizeSyllableSync, isrc, onSourceStarted, onSourceResult, onSourceCancelled)
         }
-        val answer = kotlinx.coroutines.CompletableDeferred<Result?>()
-        recent[videoId] = answer
-        return try {
-            lookup(videoId, title, artist, durationMs, album, sources, order, prioritizeSyllableSync, isrc, onSourceStarted, onSourceResult, onSourceCancelled)
-                .also { answer.complete(it) }
-        } catch (error: Throwable) {
-            // Cancelled or failed: nothing to share, and a waiting screen
-            // should look elsewhere rather than be told "no lyrics".
-            recent.remove(videoId, answer)
-            answer.cancel()
-            throw error
+        val settings = settingsOf(sources, order, prioritizeSyllableSync) + if (durationMs > 0L) "" else UNKNOWN_LENGTH
+        while (true) {
+            val mine = Shared(settings)
+            // The player, the car's line and a download can all want the same
+            // song's words at once: the first of them asks, for everyone.
+            val running = synchronized(recent) {
+                recent[videoId]?.takeIf { it.settings == settings && it.answer.isActive }.also { if (it == null) recent[videoId] = mine }
+            }
+            if (running != null) {
+                val shared = try {
+                    running.answer.await()
+                } catch (gaveUp: CancellationException) {
+                    // Theirs was called off, unless it is this one that was.
+                    currentCoroutineContext().ensureActive()
+                    continue
+                }
+                return shared?.also { onSourceResult?.invoke(it.source, it) }
+            }
+            return try {
+                keptOr(videoId, settings, minOf(ANSWERS_TO_BELIEVE, sources.size), onSourceResult) {
+                    lookup(videoId, title, artist, durationMs, album, sources, order, prioritizeSyllableSync, isrc, onSourceStarted, onSourceResult, onSourceCancelled)
+                }.also { mine.answer.complete(it) }
+            } catch (error: Throwable) {
+                // Cancelled or failed: nothing to share, and a waiting screen
+                // should look elsewhere rather than be told "no lyrics".
+                synchronized(recent) { recent.remove(videoId, mine) }
+                mine.answer.cancel()
+                throw error
+            }
         }
+    }
+
+    /**
+     * The lyrics kept for this track when they are an answer to what is being
+     * asked, and otherwise what [ask] finds, kept from then on.
+     *
+     * An answer grown old is handed over all the same and asked again behind
+     * the listener's back, for the next play. One made under other settings
+     * waits for the new one, and stands in when there is no connection to get
+     * it over.
+     */
+    private suspend fun keptOr(
+        videoId: String,
+        settings: String,
+        /** How many services must have said something for "no lyrics" to be believed. */
+        enough: Int,
+        onSourceResult: ((LyricsSource, Result?) -> Unit)?,
+        ask: suspend () -> Result?,
+    ): Result? {
+        val kept = LyricsStore.read(videoId)
+        val had = kept?.result
+        fun hand(result: Result?) = result.also { if (it != null) onSourceResult?.invoke(it.source, it) }
+        if (kept != null && kept.answers(settings)) {
+            val fresh = kept.isFresh(System.currentTimeMillis())
+            if (fresh) return hand(had)
+            if (had != null) {
+                renew(videoId, kept, settings, enough, ask)
+                return hand(had)
+            }
+        }
+        val before = lyricsAnswers.get()
+        val found = ask()
+        if (found != null) {
+            keep(videoId, settings, found)
+        } else if (had == null && lyricsAnswers.get() - before >= enough) {
+            LyricsStore.write(videoId, LyricsStore.Kept(System.currentTimeMillis(), settings))
+        }
+        return found ?: hand(had)
+    }
+
+    private fun renew(videoId: String, kept: LyricsStore.Kept, settings: String, enough: Int, ask: suspend () -> Result?) {
+        if (!renewing.add(videoId)) return
+        background.launch {
+            try {
+                val before = lyricsAnswers.get()
+                val found = runCatching { ask() }.getOrNull()
+                when {
+                    found != null && timingOf(found.lines) >= timingOf(kept.lines) -> keep(videoId, settings, found)
+                    // Nothing better to be had: not to be asked again tomorrow.
+                    lyricsAnswers.get() - before >= enough ->
+                        LyricsStore.write(videoId, kept.copy(at = System.currentTimeMillis()))
+                }
+            } finally {
+                renewing.remove(videoId)
+            }
+        }
+    }
+
+    private suspend fun keep(videoId: String, settings: String, found: Result) =
+        LyricsStore.write(videoId, LyricsStore.Kept(System.currentTimeMillis(), settings, found.source, found.lines))
+
+    /** The listener chose [result] for this track: it is the track's lyrics from now on. */
+    suspend fun keepPicked(videoId: String, result: Result) {
+        LyricsStore.write(
+            videoId,
+            LyricsStore.Kept(System.currentTimeMillis(), "", result.source, result.lines, picked = true),
+        )
+        synchronized(recent) { recent[videoId] = Shared("").also { it.answer.complete(result) } }
+    }
+
+    private fun timingOf(lines: List<LyricLine>): Int = when {
+        lines.any { it.isWordSynced } -> 2
+        lines.any { it.timeMs > 0L } -> 1
+        else -> 0
+    }
+
+    /** Who is asked, in which order, and what for: lookups that agree on it have the same answer. */
+    internal fun settingsOf(sources: Set<LyricsSource>, order: List<LyricsSource>, prioritizeSyllableSync: Boolean): String =
+        sequenceOf(sources, order).joinToString(",") { it.name } + if (prioritizeSyllableSync) "+words" else ""
+
+    private fun sequenceOf(sources: Set<LyricsSource>, order: List<LyricsSource>): List<LyricsSource> =
+        (order + LyricsSource.offered).distinct().filter { it in sources && !it.hidden }
+
+    /** Ends the settings of a lookup made without the track's length, whose match is the looser for it. */
+    internal const val UNKNOWN_LENGTH = "?"
+
+    /** One alone may be answering for a phone behind a sign-in page. */
+    private const val ANSWERS_TO_BELIEVE = 2
+
+    private val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val renewing: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** One automatic lookup, for whoever else wants the same. */
+    private class Shared(val settings: String) {
+        val answer = CompletableDeferred<Result?>()
     }
 
     /**
@@ -129,16 +249,14 @@ object LyricsRepository {
      * song is not looked up once per screen. Null when nothing was
      * asked; the deferred is cancelled if the lookup it stands for was.
      */
-    fun recent(videoId: String): kotlinx.coroutines.Deferred<Result?>? = recent[videoId]
+    fun recent(videoId: String): Deferred<Result?>? = recent[videoId]?.answer
 
     /** The last [SHARED] automatic lookups, by video id; see [recent]. */
     private const val SHARED = 30
-    private val recent: MutableMap<String, kotlinx.coroutines.CompletableDeferred<Result?>> =
+    private val recent: MutableMap<String, Shared> =
         Collections.synchronizedMap(
-            object : LinkedHashMap<String, kotlinx.coroutines.CompletableDeferred<Result?>>(SHARED, 0.75f, true) {
-                override fun removeEldestEntry(
-                    eldest: Map.Entry<String, kotlinx.coroutines.CompletableDeferred<Result?>>,
-                ) = size > SHARED
+            object : LinkedHashMap<String, Shared>(SHARED, 0.75f, true) {
+                override fun removeEldestEntry(eldest: Map.Entry<String, Shared>) = size > SHARED
             },
         )
 
@@ -156,9 +274,7 @@ object LyricsRepository {
         onSourceResult: ((LyricsSource, Result?) -> Unit)?,
         onSourceCancelled: ((LyricsSource) -> Unit)?,
     ): Result? = coroutineScope {
-        val sequence = (order + LyricsSource.offered)
-            .distinct()
-            .filter { it in sources && !it.hidden }
+        val sequence = sequenceOf(sources, order)
 
         // Every source is asked for a cleaned name rather than the row's
         // own — YouTube-catalogue spellings are not what anyone catalogued.

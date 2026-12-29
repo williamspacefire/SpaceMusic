@@ -1168,7 +1168,6 @@ object AppSettings {
         prefs = context.getSharedPreferences("spacemusic_settings", Context.MODE_PRIVATE)
         this.authStore = authStore
         moveSecretsOutOfSettings()
-        com.spacemusic.data.spotify.LocalPlaylistStore.init(context)
         com.spacemusic.data.OfflinePlaylists.init(
             context,
             likedTitle = context.getString(com.spacemusic.R.string.auto_liked),
@@ -2282,6 +2281,11 @@ object AppSettings {
         prefs.edit().putString(KEY_LASTFM_ENDPOINT, value).apply()
     }
 
+    /** What [SpotifyToken] was last given for that cookie, encrypted as the cookie is. */
+    internal fun spotifyMint(): String? = secret(KEY_SPOTIFY_MINT).ifBlank { null }
+
+    internal fun setSpotifyMint(value: String?) = putSecret(KEY_SPOTIFY_MINT, value.orEmpty())
+
     fun setSpotifySpdcToken(value: String) {
         spotifySpdcToken.value = value
         putSecret(KEY_SPOTIFY_SPDC_TOKEN, value)
@@ -2991,6 +2995,7 @@ object AppSettings {
     private const val KEY_LISTENBRAINZ_TOKEN = "listenbrainz_token"
     private const val KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY = "listenbrainz_primary_artist_only"
     private const val KEY_SPOTIFY_SPDC_TOKEN = "spotify_spdc_token"
+    private const val KEY_SPOTIFY_MINT = "spotify_canvas_mint"
 
     private const val KEY_DISCORD_USERNAME = "discord_username"
     private const val KEY_DISCORD_NAME = "discord_name"

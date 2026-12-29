@@ -32,10 +32,13 @@ import com.spacemusic.playback.smart.planTransition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -235,6 +238,10 @@ class CrossfadeController(
     }
 
     private var phase = Phase.IDLE
+        set(value) {
+            field = value
+            stir()
+        }
 
     /**
      * The player the session was on when this transition began — the one whose
@@ -711,11 +718,14 @@ class CrossfadeController(
     }
 
     private val listener = object : Player.Listener {
+        override fun onIsPlayingChanged(isPlaying: Boolean) = stir()
+
         override fun onPositionDiscontinuity(
             oldPosition: Player.PositionInfo,
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            stir()
             // The listener moving the playhead is something no half-finished
             // crossfade should survive. Nothing this class does registers here
             // any more: the handoff is a role swap, not a seek.
@@ -723,6 +733,7 @@ class CrossfadeController(
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            stir()
             // Something replaced the queue out from under the fade — a new
             // album, a new search result — or the user seeked, so the tail
             // still playing is a leftover of a session that no longer exists.
@@ -808,23 +819,50 @@ class CrossfadeController(
         listeningTo?.removeListener(listener)
         target.addListener(listener)
         listeningTo = target
+        stir()
+    }
+
+    /** Posted when something a resting ticker depends on has changed; see [idleStepMs]. */
+    private val stirred = Channel<Unit>(Channel.CONFLATED)
+
+    private fun stir() {
+        stirred.trySend(Unit)
+    }
+
+    /**
+     * How long an idle ticker waits for its next look, or null to rest until
+     * [stirred]. With crossfade and Automix off, or with a song standing
+     * paused before a crossfade, no tick could find anything to do — and four
+     * a second for as long as the app lived kept the processor from sleeping.
+     */
+    private fun idleStepMs(): Long? = when {
+        easing != null || visualGeneration != null || AppSettings.smartMixPreview.value != null -> IDLE_STEP_MS
+        AppSettings.smartFadeEnabled.value ->
+            if (active().isPlaying || AppSettings.mixViewOpen.value) IDLE_STEP_MS else PAUSED_MARKER_STEP_MS
+        configuredFadeMs() > 0L && active().isPlaying -> IDLE_STEP_MS
+        else -> null
     }
 
     fun start() {
         listenTo(active())
         tickerJob?.cancel()
         tickerJob = scope.launch {
+            launch {
+                combine(AppSettings.smartFadeEnabled, AppSettings.crossfadeSeconds, AppSettings.mixViewOpen) { _, _, _ -> }
+                    .collect { stir() }
+            }
             while (isActive) {
                 tick()
-                delay(
-                    when (phase) {
-                        Phase.IDLE -> IDLE_STEP_MS
-                        Phase.ARMING -> ARM_STEP_MS
-                        Phase.FADING -> FADE_STEP_MS
-                        Phase.SLEEP_FADE -> FADE_STEP_MS
-                        Phase.BAILING -> BAIL_STEP_MS
-                    },
-                )
+                when (phase) {
+                    Phase.IDLE -> when (val step = idleStepMs()) {
+                        null -> stirred.receive()
+                        else -> withTimeoutOrNull(step) { stirred.receive() }
+                    }
+                    Phase.ARMING -> delay(ARM_STEP_MS)
+                    Phase.FADING -> delay(FADE_STEP_MS)
+                    Phase.SLEEP_FADE -> delay(FADE_STEP_MS)
+                    Phase.BAILING -> delay(BAIL_STEP_MS)
+                }
             }
         }
     }

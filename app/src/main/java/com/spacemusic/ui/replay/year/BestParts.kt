@@ -83,6 +83,7 @@ object BestParts {
                             album = song.albumName,
                             sources = AppSettings.lyricsSources.value,
                             order = AppSettings.lyricsSourceOrder.value,
+                            prioritizeSyllableSync = AppSettings.prioritizeSyllableSync.value,
                         )?.lines?.takeIf(EmbeddedLyrics::isSynced)
                     } else {
                         null

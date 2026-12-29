@@ -16,11 +16,13 @@ import org.junit.Test
 class BoundedContextPersistenceTest {
 
     private lateinit var prefs: FakeSharedPreferences
+    private lateinit var progress: FakeSharedPreferences
 
     @Before
     fun setUp() {
         prefs = FakeSharedPreferences()
-        BoundedContextPersistence.initForTesting(prefs)
+        progress = FakeSharedPreferences()
+        BoundedContextPersistence.initForTesting(prefs, progress)
     }
 
     @Test
@@ -290,8 +292,14 @@ class BoundedContextPersistenceTest {
         BoundedContextPersistence.saveImmediately(state)
         BoundedContextPersistence.savePlaybackState("stale", 99_000L)
         assertEquals(1_000L, requireNotNull(BoundedContextPersistence.load()).positionMs)
+        val stored = prefs.getAll().toMap()
         BoundedContextPersistence.savePlaybackState("current", 2_000L)
         assertEquals(2_000L, requireNotNull(BoundedContextPersistence.load()).positionMs)
+        // The queue's own file is left alone: writing any of it writes all of it.
+        assertEquals(stored, prefs.getAll().toMap())
+        // And what was noted for this queue says nothing of the next one.
+        BoundedContextPersistence.saveImmediately(state.copy(positionMs = 500L))
+        assertEquals(500L, requireNotNull(BoundedContextPersistence.load()).positionMs)
         BoundedContextPersistence.clearImmediately()
         assertTrue(prefs.getAll().isEmpty())
         assertNull(BoundedContextPersistence.load())

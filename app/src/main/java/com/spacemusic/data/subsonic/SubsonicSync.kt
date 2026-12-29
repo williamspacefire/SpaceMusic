@@ -218,17 +218,29 @@ object SubsonicSync {
         SubsonicLibraryCache.storeAlbums(albums.map { if (it.id in unanswered) previous[it.id] ?: it else it })
         SubsonicLibraryCache.retainAlbums(albums.mapTo(HashSet()) { it.id })
 
+        // Most days nothing in the library has moved since the last run, and
+        // then the rest has nothing to do either.
+        val asItWas = wanted.isEmpty() && previous.keys == albums.mapTo(HashSet()) { it.id }
+
         // The songs just stored consolidate into one file, so the next
         // launch parses the library once rather than per album.
-        SubsonicLibraryCache.writeSongsSnapshot()
+        if (!asItWas || !SubsonicLibraryCache.hasSongsSnapshot()) SubsonicLibraryCache.writeSongsSnapshot()
 
-        SubsonicRepository.refreshStarred(subsonic)
+        val stars = SubsonicRepository.readStarred(subsonic)
         SubsonicRepository.carryStars(subsonic)
         // The starred artists ride along — the Library page's Favorite
         // artists shelf, which the offline page would otherwise drop.
-        SubsonicLibraryCache.storeStarredArtists(subsonic.starredArtists())
-        SubsonicLibraryCache.storeStarredAlbums(subsonic.starredAlbums())
+        SubsonicLibraryCache.storeStarredArtists(stars.artist)
+        SubsonicLibraryCache.storeStarredAlbums(stars.album)
 
+        val listsBefore = SubsonicLibraryCache.cachedPlaylists().associateBy { it.id }
+        val smart = SubsonicLibraryCache.cachedSmartPlaylists().mapTo(HashSet()) { it.id }
+        val smartKnown = SubsonicLibraryCache.knowsSmartPlaylists()
+        // A smart playlist's songs move with no date to show for it, and any
+        // playlist's rows follow the library's.
+        fun unmoved(list: SubsonicPlaylist): Boolean =
+            asItWas && smartKnown && list.id !in smart && list.changed != null && listsBefore[list.id] == list &&
+                SubsonicLibraryCache.songsOfPlaylist(list.id).size == list.songCount
         val lists = subsonic.playlists()
         _state.value = State.Running("Playlists", 0, lists.size)
         var listed = 0
@@ -236,7 +248,7 @@ object SubsonicSync {
             lists.map { list ->
                 async {
                     semaphore.withPermit {
-                        val read = attempt("playlist ${list.name}") {
+                        val read = unmoved(list) || attempt("playlist ${list.name}") {
                             subsonic.playlist(list.id)?.entry
                                 ?.let { SubsonicLibraryCache.storePlaylistSongs(list.id, it) }
                         }
@@ -285,6 +297,7 @@ object SubsonicSync {
                 val age = SubsonicLibraryCache.ytArtistOf(id)?.fetchedAt ?: 0L
                 Triple(id, name, age)
             }
+            .filter { System.currentTimeMillis() - it.third > RANKING_FRESH_MS }
             .sortedBy { it.third }
             .take(RANKINGS_PER_SYNC)
         for ((id, name, _) in candidates) {
@@ -297,4 +310,7 @@ object SubsonicSync {
 
     private const val RANKINGS_PER_SYNC = 24
     private const val RANKING_PACE_MS = 1_100L
+
+    /** What an artist is known for hardly moves in this long, and their page asks again when opened. */
+    private const val RANKING_FRESH_MS = 14 * 86_400_000L
 }

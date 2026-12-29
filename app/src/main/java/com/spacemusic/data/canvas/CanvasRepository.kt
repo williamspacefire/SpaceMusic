@@ -218,6 +218,8 @@ object CanvasRepository {
         }
         val found = withContext(Dispatchers.IO) { lookUp() }
         if (AppSettings.disableSpotifyCanvas.value && found?.source == CanvasSource.SPOTIFY) return@withLock null
+        // Spotify was not asked, so nothing was learned about this one.
+        if (found == null && !AppSettings.disableSpotifyCanvas.value && SpotifyToken.isResting) return@withLock null
         synchronized(cache) { cache[key] = Entry(found, withAlbum) }
         found
     }

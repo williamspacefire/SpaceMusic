@@ -141,7 +141,7 @@ object SubsonicRepository {
      * Shape-compatible with [com.spacemusic.data.YtMusicRepository.home]
      * so the home screen consumes either without branching.
      */
-    suspend fun home(turn: Long = 0): Result<HomeFeed> = homeRemote(turn)
+    suspend fun home(turn: Long = 0): Result<HomeFeed> = withContext(Dispatchers.Default) { homeRemote(turn) }
 
     /**
      * The home feed as the cache can build it — the server's own shelves from
@@ -149,7 +149,9 @@ object SubsonicRepository {
      * moods) is absent, and "Recently played"/"Most played" read as newest
      * since the cache holds no play accounting. Null when nothing is synced.
      */
-    suspend fun homeFromCache(turn: Long = 0): HomeFeed? {
+    suspend fun homeFromCache(turn: Long = 0): HomeFeed? = withContext(Dispatchers.Default) { homeFromLibrary(turn) }
+
+    private suspend fun homeFromLibrary(turn: Long): HomeFeed? {
         SubsonicLibraryCache.ensureLoaded()
         SubsonicLibraryCache.ensureSongsLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
@@ -157,7 +159,7 @@ object SubsonicRepository {
         val key = serverKey(subsonic)
         val newest = SubsonicLibraryCache.albumsAsListed("newest", ADDED_AMONG)
         val genres = SubsonicLibraryCache.cachedGenres().map { name ->
-            SubsonicGenre(value = name, songCount = SubsonicLibraryCache.songsByGenre(name, Int.MAX_VALUE).size)
+            SubsonicGenre(value = name, songCount = SubsonicLibraryCache.songCountOfGenre(name))
         }
         val shelves = buildList {
             recents(subsonic, key)?.let(::add)
@@ -432,7 +434,10 @@ object SubsonicRepository {
      * in it: the pipeline takes minutes per playlist. What is stored shows
      * now; what the walk lands shows on the next refresh.
      */
-    suspend fun homeWithAudiomuse(renew: Boolean = false): List<HomeShelf> {
+    suspend fun homeWithAudiomuse(renew: Boolean = false): List<HomeShelf> =
+        withContext(Dispatchers.Default) { audiomuseShelves(renew) }
+
+    private suspend fun audiomuseShelves(renew: Boolean): List<HomeShelf> {
         val subsonic = client() ?: return emptyList()
         val key = serverKey(subsonic)
         // Asked once; a walk already running is left to finish.
@@ -887,10 +892,12 @@ object SubsonicRepository {
     }
 
     /** The listening record, newest first: the History page's whole list, and the car's Recents. */
-    suspend fun listeningHistory(): Result<List<Song>> = runCatching {
-        val subsonic = client() ?: return Result.success(emptyList())
-        refreshServerPlays(maxAgeMs = PLAYS_FRESH_MS)
-        playedLately(subsonic, serverKey(subsonic), HISTORY_ROWS)
+    suspend fun listeningHistory(): Result<List<Song>> = withContext(Dispatchers.Default) {
+        runCatching {
+            val subsonic = client() ?: return@runCatching emptyList()
+            refreshServerPlays(maxAgeMs = PLAYS_FRESH_MS)
+            playedLately(subsonic, serverKey(subsonic), HISTORY_ROWS)
+        }
     }
 
     private fun playlistShelf(subsonic: SubsonicClient, list: List<SubsonicPlaylist>): HomeShelf? {
@@ -1120,7 +1127,10 @@ object SubsonicRepository {
     }
 
     /** The page as the cache can build it, or null when it holds nothing by this id. */
-    suspend fun detailPageFromCache(browseId: String): DetailPage? {
+    suspend fun detailPageFromCache(browseId: String): DetailPage? =
+        withContext(Dispatchers.Default) { detailFromLibrary(browseId) }
+
+    private suspend fun detailFromLibrary(browseId: String): DetailPage? {
         SubsonicLibraryCache.ensureLoaded()
         SubsonicLibraryCache.ensureSongsLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
@@ -1137,7 +1147,7 @@ object SubsonicRepository {
                     browseId = browseId,
                     title = album.name,
                     subtitle = album.artist,
-                    thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+                    thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
                     songs = songsOf(SubsonicLibraryCache.songsOfAlbum(id)),
                     type = BrowseType.ALBUM,
                     description = album.year?.let { "Released $it" },
@@ -1165,7 +1175,7 @@ object SubsonicRepository {
                     subtitle = meta?.monthlyListenerCount ?: "${artist.albumCount} albums",
                     thumbnailUrl = meta?.thumbnailUrl
                         ?: artist.artistImageUrl
-                        ?: artist.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+                        ?: artist.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
                     songs = UiState.Success(artistRows),
                     type = BrowseType.ARTIST,
                     topRelease = topRelease,
@@ -1180,7 +1190,7 @@ object SubsonicRepository {
                     browseId = browseId,
                     title = playlist.name,
                     subtitle = playlistSubtitle(playlist),
-                    thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+                    thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
                     songs = songsOf(SubsonicLibraryCache.songsOfPlaylist(id)),
                     type = BrowseType.PLAYLIST,
                     description = playlist.comment,
@@ -1275,7 +1285,7 @@ object SubsonicRepository {
             browseId = browseId,
             title = album.name,
             subtitle = album.artist,
-            thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+            thumbnailUrl = album.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
             songs = UiState.Success(
                 album.song.map { row -> SubsonicSongs.songOf(row, key, subsonic) },
             ),
@@ -1301,7 +1311,7 @@ object SubsonicRepository {
             browseId = browseId,
             title = playlist.name,
             subtitle = if (smart) "Smart playlist" else playlistSubtitle(playlist),
-            thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+            thumbnailUrl = playlist.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
             songs = UiState.Success(
                 playlist.entry.map { row -> SubsonicSongs.songOf(row, key, subsonic) },
             ),
@@ -1323,7 +1333,7 @@ object SubsonicRepository {
             browseId = browseId,
             title = playlist.name,
             subtitle = "Smart playlist",
-            thumbnailUrl = rows.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+            thumbnailUrl = rows.firstOrNull()?.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
             songs = UiState.Success(rows.map { row -> SubsonicSongs.songOf(row, key, subsonic) }),
             type = BrowseType.PLAYLIST,
             description = playlist.comment.ifBlank { null },
@@ -1376,7 +1386,7 @@ object SubsonicRepository {
             subtitle = metadata?.monthlyListenerCount ?: "${artist.albumCount} albums",
             thumbnailUrl = artist.artistImageUrl
                 ?: metadata?.thumbnailUrl
-                ?: artist.coverArt?.let { subsonic.coverArtUrl(it, HEADER_ART) },
+                ?: artist.coverArt?.let { subsonic.coverArtUrl(it, headerArt) },
             songs = UiState.Success(songs),
             type = BrowseType.ARTIST,
             topRelease = topRelease,
@@ -2038,7 +2048,9 @@ object SubsonicRepository {
             )
         }
 
-    suspend fun libraryCached(): LibraryPage? {
+    suspend fun libraryCached(): LibraryPage? = withContext(Dispatchers.Default) { libraryFromCache() }
+
+    private suspend fun libraryFromCache(): LibraryPage? {
         SubsonicLibraryCache.ensureLoaded()
         if (!SubsonicLibraryCache.hasData()) return null
         val subsonic = client() ?: return null
@@ -2084,32 +2096,33 @@ object SubsonicRepository {
             // over the real one: opening the Library without the server
             // erased every star the device knew of.
             val playlists = async<List<SubsonicPlaylist>> { subsonic.playlists() }
-            val starred = async<List<SubsonicSong>> { refreshStarred(subsonic) }
-            val starredAlbums = async<List<SubsonicAlbum>> { subsonic.starredAlbums() }
-            val starredArtists = async<List<SubsonicArtist>> { subsonic.starredArtists() }
+            val stars = async { readStarred(subsonic) }
             val artists = async<List<SubsonicArtist>> {
                 runCatching { subsonic.artists().flatMap { it.artist } }
                     .getOrElse { SubsonicLibraryCache.cachedArtists() }
             }
-            awaitAll(playlists, starred, starredAlbums, starredArtists, artists)
+            awaitAll(playlists, stars, artists)
+            val starred = SubsonicLibraryCache.cachedStarred()
+            val starredAlbums = stars.await().album
+            val starredArtists = stars.await().artist
             // The starred lists the server just answered go to the cache too,
             // not only onto this page — the artist page's heart and the
             // notification's favorite button read the cache, and a star
             // toggled elsewhere (the server's own web UI among others) should
             // reach them at the next library fetch, not at the next full sync.
             // The songs are stored as they are read; see [refreshStarred].
-            runCatching { SubsonicLibraryCache.storeStarredArtists(starredArtists.await()) }
-            runCatching { SubsonicLibraryCache.storeStarredAlbums(starredAlbums.await()) }
+            runCatching { SubsonicLibraryCache.storeStarredArtists(starredArtists) }
+            runCatching { SubsonicLibraryCache.storeStarredAlbums(starredAlbums) }
             runCatching { SubsonicLibraryCache.storePlaylists(playlists.await()) }
             TrackLog.d(
                 TAG,
-                "library page: playlists=${playlists.await().size} starred=${starred.await().size} " +
-                    "starredArtists=${starredArtists.await().size} artists=${artists.await().size}",
+                "library page: playlists=${playlists.await().size} starred=${starred.size} " +
+                    "starredArtists=${starredArtists.size} artists=${artists.await().size}",
             )
 
             val shelves = buildList {
                 libraryPlaylistShelf(subsonic, playlists.await().map { playlistCard(it, subsonic) })?.let(::add)
-                starredArtists.await()
+                starredArtists
                     .takeIf { it.isNotEmpty() }
                     ?.let { favourites ->
                         add(
@@ -2128,12 +2141,12 @@ object SubsonicRepository {
                             ),
                         )
                     }
-                favoriteAlbumsShelf(starredAlbums.await(), subsonic)?.let(::add)
+                favoriteAlbumsShelf(starredAlbums, subsonic)?.let(::add)
                 favoritePlaylistsShelf(subsonic, playlists.await())?.let(::add)
                 artistsShelf(artists.await(), subsonic)?.let(::add)
             }
             LibraryPage(
-                likedSongs = starred.await().map { row ->
+                likedSongs = starred.map { row ->
                     SubsonicSongs.songOf(row, key, subsonic)
                 },
                 librarySongs = emptyList(),
@@ -2327,21 +2340,6 @@ object SubsonicRepository {
         return runCatching {
             muse.searchByText(query, limit).mapNotNull { track -> track.rowAsSong(subsonic, key) }
         }.getOrDefault(emptyList())
-    }
-
-    /**
-     * Songs matching the words — CLAP-asked where AudioMuse stands, the
-     * server's own word search otherwise. The candidate pool for anything
-     * that matches titles to rows: what searchByText's null means (the
-     * feature isn't there) stays its own answer; this one always tries.
-     */
-    suspend fun searchCandidates(query: String, limit: Int = 30): List<Song> {
-        searchByText(query, limit)?.let { return it }
-        val subsonic = client() ?: return emptyList()
-        val key = serverKey(subsonic)
-        val rows = runCatching { subsonic.search(query, songCount = limit, artistCount = 0, albumCount = 0).song }
-            .getOrDefault(emptyList())
-        return rows.map { SubsonicSongs.songOf(it, key, subsonic) }
     }
 
     /**
@@ -3180,7 +3178,9 @@ object SubsonicRepository {
      * Radio page's tiles. A release opens its page; everything else starts
      * a station of the library's own tracks — see [mixSongs].
      */
-    suspend fun topPicks(seed: Long = 0): List<TopPick> {
+    suspend fun topPicks(seed: Long = 0): List<TopPick> = withContext(Dispatchers.Default) { drawTopPicks(seed) }
+
+    private suspend fun drawTopPicks(seed: Long): List<TopPick> {
         val subsonic = client() ?: return emptyList()
         return runCatching {
             coroutineScope {
@@ -3481,17 +3481,24 @@ object SubsonicRepository {
      * keep the answer to themselves, and saved songs whose star stayed empty.
      */
     suspend fun refreshStarred(subsonic: SubsonicClient): List<SubsonicSong> {
+        readStarred(subsonic)
+        return SubsonicLibraryCache.cachedStarred()
+    }
+
+    /** [refreshStarred], with the starred albums and artists that come in the same answer. */
+    internal suspend fun readStarred(subsonic: SubsonicClient): SubsonicStarred2 {
         // What it held before is what tells a star that has gone missing.
         SubsonicLibraryCache.ensureLoaded()
         val askedAt = System.currentTimeMillis()
-        val rows = subsonic.starred()
+        val answer = subsonic.starred()
+        val rows = answer.song
         // A server that has lost sight of its music folder answers with no
         // stars and no albums either. That is not the listener's doing.
         if (rows.isEmpty() && SubsonicLibraryCache.cachedStarred().isNotEmpty() &&
             subsonic.albums(type = "alphabeticalByName", size = 1, offset = 0).isEmpty()
         ) throw java.io.IOException("The server answered with an empty library")
         SubsonicLibraryCache.storeStarred(rows, askedAt)
-        return SubsonicLibraryCache.cachedStarred()
+        return answer
     }
 
     /**
@@ -3751,4 +3758,10 @@ object SubsonicRepository {
 
     /** Cover art big enough for a page header. */
     private const val HEADER_ART = 600
+
+    /**
+     * The size a header asks for: with covers in high quality the original,
+     * which is the copy the rows and the player have already downloaded.
+     */
+    private val headerArt: Int? get() = SubsonicSongs.rowArtPxOverride?.let { HEADER_ART }
 }

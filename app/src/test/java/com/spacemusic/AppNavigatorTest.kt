@@ -43,19 +43,19 @@ class AppNavigatorTest {
     }
 
     @Test
-    fun backUnwindsAPlaylistOpenedFromSpotifyUnderSettings() {
+    fun backUnwindsAPlaylistOpenedFromAPageUnderSettings() {
         navigator.push(AppRoute.Settings)
         navigator.push(AppRoute.AccountScrobbling)
-        navigator.push(AppRoute.Spotify)
-        releases += "spotify:playlist"
+        navigator.push(AppRoute.Discord)
+        releases += "VLPL1"
         releases += "artist"
         assertNull(navigator.visibleEntry())
 
         assertTrue(navigator.pop())
-        assertEquals(listOf("spotify:playlist"), releases)
+        assertEquals(listOf("VLPL1"), releases)
         assertNull(navigator.visibleRoute())
         assertTrue(navigator.pop())
-        assertEquals(AppRoute.Spotify, navigator.visibleRoute())
+        assertEquals(AppRoute.Discord, navigator.visibleRoute())
         assertTrue(navigator.pop())
         assertEquals(AppRoute.AccountScrobbling, navigator.visibleRoute())
         assertTrue(navigator.pop())
@@ -106,8 +106,8 @@ class AppNavigatorTest {
 
     @Test
     fun clearAndResetLeaveNothingBehind() {
-        navigator.push(AppRoute.Spotify)
-        releases += "spotify:playlist"
+        navigator.push(AppRoute.Discord)
+        releases += "VLPL1"
         navigator.clear()
         assertTrue(navigator.entries.isEmpty())
         assertTrue(releases.isEmpty())

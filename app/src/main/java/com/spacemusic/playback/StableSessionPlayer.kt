@@ -124,9 +124,22 @@ internal class StableSessionPlayer(
             .setPlaylistMetadata(p.playlistMetadata)
             .setCurrentMediaItemIndex(p.currentMediaItemIndex)
             .setContentPositionMs { delegate.currentPosition }
-            .setContentBufferedPositionMs { delegate.bufferedPosition }
+            .setContentBufferedPositionMs { bufferedPositionOf(delegate) }
             .setTotalBufferedDurationMs { delegate.totalBufferedDuration }
             .build()
+    }
+
+    /**
+     * How much of the song needs nothing more from the network. One read off
+     * this phone is all here, though the player only holds the next minute of
+     * it in memory — see [FarBufferingLoadControl].
+     */
+    private fun bufferedPositionOf(player: Player): Long {
+        val held = player.bufferedPosition
+        val duration = player.duration
+        if (duration <= held) return held
+        val uri = player.currentMediaItem?.localConfiguration?.uri ?: return held
+        return if (AudioCache.readsFromDisk(uri)) duration else held
     }
 
     private fun done(): ListenableFuture<*> = Futures.immediateVoidFuture()

@@ -287,6 +287,9 @@ object SubsonicLibraryCache {
         songsMoved()
     }
 
+    /** Whether [writeSongsSnapshot] has ever been through. */
+    internal fun hasSongsSnapshot(): Boolean = songsSnapshotFile.isFile
+
     /**
      * Writes every song the cache holds as one file, so the next launch reads
      * the library in a single parse instead of one per album. Called at the
@@ -335,6 +338,7 @@ object SubsonicLibraryCache {
 
     suspend fun storeArtists(rows: List<SubsonicArtist>) = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (rows.isNotEmpty() && artists == rows) return@withLock
             artists = rows
             write(artistsFile, encode(rows, SubsonicArtist.serializer()))
         }
@@ -342,6 +346,7 @@ object SubsonicLibraryCache {
 
     suspend fun storeAlbums(rows: List<SubsonicAlbum>) = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (rows.isNotEmpty() && albums == rows) return@withLock
             albums = rows
             write(albumsFile, encode(rows, SubsonicAlbum.serializer()))
         }
@@ -397,14 +402,17 @@ object SubsonicLibraryCache {
         askedAt: Long = System.currentTimeMillis(),
     ) = withContext(Dispatchers.IO) {
         lock.withLock {
-            synchronized(starLock) {
+            val asItWas = synchronized(starLock) {
                 if (askedAt < starredAskedAt) return@withLock
+                val before = Triple(starred, _starredTracks.value, lostStars)
                 starredAskedAt = askedAt
                 settledStars = settledStars.filterValues { (_, at) -> at >= askedAt }
                 noteLost(rows)
                 publishStars(rows)
+                before == Triple(starred, _starredTracks.value, lostStars)
             }
-            writeStars()
+            // The same stars: nothing to write, and no page to draw again.
+            if (!asItWas || !starredFile.isFile) writeStars()
         }
     }
 
@@ -588,8 +596,12 @@ object SubsonicLibraryCache {
     /** The server's starred artists — the Library page's Favorite artists shelf, offline too. */
     suspend fun storeStarredArtists(rows: List<SubsonicArtist>) = withContext(Dispatchers.IO) {
         lock.withLock {
+            val ids = rows.map { it.id }.toSet()
+            // As it was, down to what was tapped since: nothing to write, and
+            // no page to draw again.
+            if (rows.isNotEmpty() && starredArtists == rows && starredArtistIds == ids) return@withLock
             starredArtists = rows
-            starredArtistIds = rows.map { it.id }.toSet()
+            starredArtistIds = ids
             write(starredArtistsFile, encode(rows, SubsonicArtist.serializer()))
             starredArtistsChanged.value += 1
         }
@@ -598,8 +610,10 @@ object SubsonicLibraryCache {
     /** The server's starred albums — the Library page's Favorite albums shelf, offline too. */
     suspend fun storeStarredAlbums(rows: List<SubsonicAlbum>) = withContext(Dispatchers.IO) {
         lock.withLock {
+            val ids = rows.map { it.id }.toSet()
+            if (rows.isNotEmpty() && starredAlbums == rows && starredAlbumIds == ids) return@withLock
             starredAlbums = rows
-            starredAlbumIds = rows.map { it.id }.toSet()
+            starredAlbumIds = ids
             write(starredAlbumsFile, encode(rows, SubsonicAlbum.serializer()))
             starredChanged.value += 1
         }
@@ -653,6 +667,7 @@ object SubsonicLibraryCache {
 
     suspend fun storePlaylists(rows: List<SubsonicPlaylist>) = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (rows.isNotEmpty() && playlists == rows) return@withLock
             playlists = rows
             write(playlistsFile, encode(rows, SubsonicPlaylist.serializer()))
         }
@@ -682,6 +697,7 @@ object SubsonicLibraryCache {
 
     suspend fun storeGenres(values: List<String>) = withContext(Dispatchers.IO) {
         lock.withLock {
+            if (values.isNotEmpty() && genres == values) return@withLock
             genres = values
             write(genresFile, encode(values, String.serializer()))
         }
@@ -918,6 +934,12 @@ object SubsonicLibraryCache {
     fun cachedStarredAlbums(): List<SubsonicAlbum> = starredAlbums
     fun cachedPlaylists(): List<SubsonicPlaylist> = playlists
     fun cachedSmartPlaylists(): List<SmartPlaylistRecord> = smartPlaylists
+
+    /**
+     * Whether the server ever said which of its playlists are smart — without
+     * which any of them may be.
+     */
+    internal fun knowsSmartPlaylists(): Boolean = smartPlaylistsFile.isFile
     fun albumById(id: String): SubsonicAlbum? = albums.firstOrNull { it.id == id }
     fun artistById(id: String): SubsonicArtist? = artists.firstOrNull { it.id == id }
     fun albumsOfArtist(artistId: String): List<SubsonicAlbum> = albums.filter { it.artistId == artistId }
@@ -945,6 +967,9 @@ object SubsonicLibraryCache {
      */
     private class SongIndex(val version: Int, songs: List<SubsonicSong>) {
         val byId: Map<String, SubsonicSong> = songs.associateBy { it.id }
+        val byGenre: Map<String, List<SubsonicSong>> by lazy {
+            songs.filter { it.genre != null }.groupBy { it.genre!!.lowercase() }
+        }
         val albumOfCover: Map<String, String> by lazy {
             songs.mapNotNull { row -> row.coverArt?.let { cover -> row.albumId?.let { cover to it } } }.toMap()
         }
@@ -992,7 +1017,9 @@ object SubsonicLibraryCache {
         albums.filter { (it.year ?: 0) in from..to }.take(size)
 
     fun songsByGenre(genre: String, count: Int): List<SubsonicSong> =
-        cachedSongs().filter { it.genre.equals(genre, ignoreCase = true) }.shuffled().take(count)
+        index().byGenre[genre.lowercase()].orEmpty().shuffled().take(count)
+
+    fun songCountOfGenre(genre: String): Int = index().byGenre[genre.lowercase()].orEmpty().size
 
     fun randomSongs(size: Int): List<SubsonicSong> = cachedSongs().shuffled().take(size)
 

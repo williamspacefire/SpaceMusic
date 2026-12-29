@@ -64,6 +64,7 @@ import androidx.media3.exoplayer.upstream.BandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
+import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.LibraryResult
@@ -142,7 +143,6 @@ import com.spacemusic.data.discord.discordAudioQualityLine
 import com.spacemusic.data.stats.ListenLog
 import com.spacemusic.data.stats.ListeningRecorder
 import com.spacemusic.data.model.Song
-import com.spacemusic.data.model.isUnresolvedSpotify
 import com.spacemusic.data.remote.RemoteArtworkStore
 import com.spacemusic.data.scrobbling.LastFM
 import com.spacemusic.data.scrobbling.ListenBrainzManager
@@ -183,6 +183,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
@@ -794,6 +795,7 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            sounding.value = isPlaying
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
@@ -1337,6 +1339,9 @@ class PlaybackService : MediaLibraryService() {
                 if (!exoPlayer.isPlaying) {
                     lastFrames = activeFilter.framesQueued
                     frozenChecks = 0
+                    // Told of the next play, and looking for itself now and
+                    // then in case it began on a player nobody was told of.
+                    withTimeoutOrNull(SINK_IDLE_POLL_MS) { sounding.first { it } }
                     continue
                 }
                 val frames = activeFilter.framesQueued
@@ -1560,6 +1565,7 @@ class PlaybackService : MediaLibraryService() {
             DefaultDataSource.Factory(this, resolvingFactory),
         )
         AudioCache.setUpstream(defaultDataSourceFactory)
+        AudioCache.isBeingServed = servingRendition::containsKey
         // DsdExtractorsFactory: the stock extractors plus DSF/DFF, which Media3
         // cannot open at all. A DSD file leaves the extractor as float PCM.
         mediaSourceFactory = DefaultMediaSourceFactory(
@@ -1699,6 +1705,7 @@ class PlaybackService : MediaLibraryService() {
             .setId(SESSION_ID)
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
+            .setBitmapLoader(CacheBitmapLoader(SessionCovers(this, scope)))
             .build()
         refreshCustomLayouts()
 
@@ -2653,7 +2660,6 @@ class PlaybackService : MediaLibraryService() {
 
         val source = request.source
         val requestedSongs = request.songs
-            .filterNot { it.isUnresolvedSpotify }
             .map { it.copy(
                 queueTier = QueueTier.CONTEXT,
                 playbackSource = source.title,
@@ -5849,12 +5855,23 @@ class PlaybackService : MediaLibraryService() {
 
     private var lastSeekAt = 0L
 
-    /** Ticks [driveDirectWindow] for as long as the service runs. */
+    /** Whether the session's player is making sound, for the loops that have nothing to do while it is not. */
+    private val sounding = MutableStateFlow(false)
+
+    /**
+     * Ticks [driveDirectWindow] while there is an addon for Direct Source
+     * Stream to hold back; a queue of the library's own has no window to watch.
+     */
     private fun watchDirectWindow() {
         scope.launch {
-            while (isActive) {
+            combine(AppSettings.directSourceStream, SourceRegistry.configs) { on, sources ->
+                on && sources.any { it.kind == SourceKind.ADDON }
+            }.distinctUntilChanged().collectLatest { needed ->
                 driveDirectWindow()
-                delay(DIRECT_WINDOW_STEP_MS)
+                while (needed) {
+                    delay(DIRECT_WINDOW_STEP_MS)
+                    driveDirectWindow()
+                }
             }
         }
     }
@@ -6059,6 +6076,7 @@ class PlaybackService : MediaLibraryService() {
         ceilingBytes = FAR_BUFFER_BYTES,
         backBufferMs = BACK_BUFFER_MS,
         isLesserContinuation = ::isLesserContinuation,
+        readsFromDisk = AudioCache::readsFromDisk,
     )
 
     private fun isLesserContinuation(parameters: LoadControl.Parameters): Boolean {
@@ -7168,14 +7186,20 @@ class PlaybackService : MediaLibraryService() {
         super.onDestroy()
     }
 
+    /**
+     * The words for the line under the title, which only a car's screen shows.
+     *
+     * Everything else that draws lyrics looks them up for itself, and the
+     * phone's own notification names the artist whatever the subtitle says. So
+     * with no car connected there is nothing to look up and nothing to publish:
+     * kept going regardless, every line of every song re-posted the
+     * notification — 1,287 times in three and a half hours, measured — to say
+     * something nobody could see.
+     */
     private fun loadLyricsForCurrentTrack() {
-        val currentSong = player?.currentMediaItem?.toSong() ?: run {
-            serviceLyrics = null
-            stopLyricsTicker()
-            return
-        }
-
-        if (!AppSettings.syncedLyrics.value) {
+        serviceLyricsJob?.cancel()
+        val currentSong = player?.currentMediaItem?.toSong()
+        if (currentSong == null || carControllers.isEmpty() || !AppSettings.syncedLyrics.value) {
             serviceLyrics = null
             stopLyricsTicker()
             return
@@ -7183,7 +7207,6 @@ class PlaybackService : MediaLibraryService() {
 
         val trackDurationMs = (player?.duration ?: 0L).takeIf { it > 0 } ?: 0L
 
-        serviceLyricsJob?.cancel()
         serviceLyricsJob = scope.launch(Dispatchers.IO) {
             val localUri = currentSong.localUri
             val embedded = localUri?.let { EmbeddedLyrics.forUri(this@PlaybackService, it) }
@@ -7213,7 +7236,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private fun startLyricsTicker() {
-        if (lyricsTickerJob?.isActive == true) return
+        if (carControllers.isEmpty() || lyricsTickerJob?.isActive == true) return
         lyricsTickerJob = scope.launch(Dispatchers.Main) {
             while (isActive) {
                 updateLyricSubtitle()
@@ -7944,11 +7967,17 @@ class PlaybackService : MediaLibraryService() {
             if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
                 carControllers += controller
                 refreshCustomLayouts()
+                loadLyricsForCurrentTrack()
+                if (player?.isPlaying == true) startLyricsTicker()
             }
         }
 
         override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
-            if (carControllers.remove(controller)) refreshCustomLayouts()
+            if (carControllers.remove(controller)) {
+                refreshCustomLayouts()
+                // The last car gone takes the lyric line, and the words behind it, with it.
+                if (carControllers.isEmpty()) loadLyricsForCurrentTrack()
+            }
         }
 
         override fun onCustomCommand(
@@ -8405,11 +8434,9 @@ class PlaybackService : MediaLibraryService() {
                 if (bounded != null) return@future bounded
                 // Cast uses an explicit queue. Resolve browser-only ids to real tracks.
                 val songs = context.songs
-                require(!songs[index].isUnresolvedSpotify) { "Selected track is unavailable" }
-                val castIndex = (0 until index).count { !songs[it].isUnresolvedSpotify }
-                val items = songs.filterNot { it.isUnresolvedSpotify }.map { it.toMediaItem() }
+                val items = songs.map { it.toMediaItem() }
                 return@future MediaSession.MediaItemsWithStartPosition(
-                    ImmutableList.copyOf(items), castIndex, startPositionMs.coerceAtLeast(0L),
+                    ImmutableList.copyOf(items), index, startPositionMs.coerceAtLeast(0L),
                 )
             }
             val resolved = resolveMediaItems(mediaItems)
@@ -8843,6 +8870,9 @@ class PlaybackService : MediaLibraryService() {
 
         /** The sink-stall watchdog's tick; frames must stay frozen this many ticks to count. */
         const val SINK_STALL_POLL_MS = 2_000L
+
+        /** How often a paused player is looked at all the same. */
+        const val SINK_IDLE_POLL_MS = 30_000L
         const val SINK_STALL_CHECKS = 4
 
         /**

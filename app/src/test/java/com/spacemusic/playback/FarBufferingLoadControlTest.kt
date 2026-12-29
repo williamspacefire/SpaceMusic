@@ -19,6 +19,7 @@ class FarBufferingLoadControlTest {
         ceilingBytes = 64 * 1024 * 1024,
         backBufferMs = 30_000,
         isLesserContinuation = { false },
+        readsFromDisk = { false },
     )
 
     /** Each player prepares on a playback thread of its own. */
@@ -40,6 +41,14 @@ class FarBufferingLoadControlTest {
         val shared = control(DefaultAllocator(true, 64 * 1024))
         assertNull(prepareElsewhere(shared, "playing"))
         assertTrue(prepareElsewhere(shared, "standby") is IllegalStateException)
+    }
+
+    @Test
+    fun `a song on the phone is read a minute at a time, and not again until half of it has played`() {
+        assertTrue(refillsFromDisk(refilling = true, bufferedUs = 45_000_000L))
+        assertFalse(refillsFromDisk(refilling = true, bufferedUs = 60_000_000L))
+        assertFalse(refillsFromDisk(refilling = false, bufferedUs = 45_000_000L))
+        assertTrue(refillsFromDisk(refilling = false, bufferedUs = 29_000_000L))
     }
 
     @Test

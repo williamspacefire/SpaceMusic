@@ -114,6 +114,9 @@ class SubsonicClient(
         "f" to "json",
     )
 
+    /** The same for every cover, and a page asks for hundreds: worked out once. */
+    private val coverAuth: Map<String, String> by lazy { authParams(COVER_SALT) }
+
     /**
      * A fully-authenticated URL for [endpoint], with [params].
      *
@@ -123,7 +126,7 @@ class SubsonicClient(
      * build their own query strings through [call].
      */
     fun url(endpoint: String, params: Map<String, String> = emptyMap(), salt: String = newSalt()): String {
-        val query = (authParams(salt) + params)
+        val query = ((if (salt == COVER_SALT) coverAuth else authParams(salt)) + params)
             .entries.joinToString("&") { (k, v) -> "$k=${urlEncode(v)}" }
         return "$canonicalBase/rest/${endpoint.trimStart('/')}?$query"
     }
@@ -334,14 +337,8 @@ class SubsonicClient(
 
     // ── Stars and playlist edits ────────────────────────────────────────
 
-    /** The starred tracks, as the library's "Starred on Navidrome" row reads them. */
-    suspend fun starred(): List<SubsonicSong> = call("getStarred2.view").starred2?.song.orEmpty()
-
-    /** The albums the listener starred — the Library page's favourite-albums row. */
-    suspend fun starredAlbums(): List<SubsonicAlbum> = call("getStarred2.view").starred2?.album.orEmpty()
-
-    /** The artists the listener starred — the Library page's favourites row. */
-    suspend fun starredArtists(): List<SubsonicArtist> = call("getStarred2.view").starred2?.artist.orEmpty()
+    /** Everything the listener starred: the tracks, the albums and the artists come in one answer. */
+    suspend fun starred(): SubsonicStarred2 = call("getStarred2.view").starred2 ?: SubsonicStarred2()
 
     suspend fun star(ids: List<String>) = call("star.view", ids.map { "id" to it })
 

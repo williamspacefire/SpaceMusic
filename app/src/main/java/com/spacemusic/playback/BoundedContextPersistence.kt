@@ -12,6 +12,7 @@ import kotlinx.serialization.json.Json
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import kotlin.random.Random
 
 /**
  * Durable state for the logical bounded CONTEXT queue.
@@ -40,6 +41,9 @@ object BoundedContextPersistence {
     )
 
     private lateinit var prefs: SharedPreferences
+
+    /** The position, apart from the queue: see [LastPlayed]. */
+    private lateinit var progress: SharedPreferences
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -49,12 +53,14 @@ object BoundedContextPersistence {
     @Synchronized
     fun init(context: Context) {
         prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        progress = context.getSharedPreferences(PROGRESS_PREFS_NAME, Context.MODE_PRIVATE)
     }
 
     /** Test-only dependency injection; production uses [init]. */
     @Synchronized
-    internal fun initForTesting(testPrefs: SharedPreferences) {
+    internal fun initForTesting(testPrefs: SharedPreferences, testProgress: SharedPreferences) {
         prefs = testPrefs
+        progress = testProgress
         writer = Executor { it.run() }
     }
 
@@ -109,6 +115,7 @@ object BoundedContextPersistence {
             .putString(KEY_STATE, encoded)
             .putString(KEY_CURRENT_ENTRY_ID, state.entries.getOrNull(state.currentIndex)?.song?.queueEntryId)
             .putLong(KEY_POSITION, state.positionMs.coerceAtLeast(0L))
+            .putLong(KEY_STAMP, Random.nextLong())
 
     /**
      * Update only the cheap progress scalars for the entry that was persisted.
@@ -122,7 +129,8 @@ object BoundedContextPersistence {
     fun savePlaybackState(currentEntryId: String?, positionMs: Long) {
         if (currentEntryId.isNullOrBlank() || !prefs.contains(KEY_STATE)) return
         if (runCatching { prefs.getString(KEY_CURRENT_ENTRY_ID, null) }.getOrNull() != currentEntryId) return
-        prefs.edit()
+        progress.edit()
+            .putLong(KEY_OF, prefs.getLong(KEY_STAMP, 0L))
             .putLong(KEY_POSITION, positionMs.coerceAtLeast(0L))
             .apply()
     }
@@ -135,7 +143,10 @@ object BoundedContextPersistence {
         val currentEntryId = state.entries[state.currentIndex].song.queueEntryId
         val scalarEntryId = runCatching { prefs.getString(KEY_CURRENT_ENTRY_ID, null) }.getOrNull()
         if (currentEntryId != scalarEntryId) return state
-        val positionMs = runCatching { prefs.getLong(KEY_POSITION, state.positionMs) }.getOrNull()
+        val positionMs = runCatching {
+            val latest = progress.takeIf { it.contains(KEY_OF) && it.getLong(KEY_OF, 0L) == prefs.getLong(KEY_STAMP, 0L) }
+            (latest ?: prefs).getLong(KEY_POSITION, state.positionMs)
+        }.getOrNull()
             ?: return state
         return state.copy(positionMs = positionMs.coerceAtLeast(0L))
     }
@@ -661,4 +672,9 @@ object BoundedContextPersistence {
     private const val KEY_STATE = "state"
     private const val KEY_CURRENT_ENTRY_ID = "current_entry_id"
     private const val KEY_POSITION = "position"
+
+    /** Another number for every state stored, and the one the progress was noted for. */
+    private const val KEY_STAMP = "stamp"
+    private const val KEY_OF = "of"
+    private const val PROGRESS_PREFS_NAME = "spacemusic_bounded_context_progress"
 }

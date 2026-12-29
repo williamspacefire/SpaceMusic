@@ -28,11 +28,6 @@ import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.coroutines.cancellation.CancellationException
-import com.spacemusic.data.model.SPOTIFY_MISSING_PREFIX
-import com.spacemusic.data.model.SPOTIFY_PENDING_PREFIX
-import com.spacemusic.data.spotify.SPOTIFY_PAGE_PREFIX
-import com.spacemusic.data.spotify.SpotifyLibrary
-import com.spacemusic.data.spotify.SpotifyTrack
 import com.spacemusic.data.lyrics.EmbeddedLyrics
 import com.spacemusic.data.lyrics.LyricLine
 import com.spacemusic.data.lyrics.LyricsRepository
@@ -79,12 +74,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import com.spacemusic.data.sources.AddonSource
 import com.spacemusic.data.sources.SourceRegistry
-import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.playback.AudioCache
 import com.spacemusic.playback.BoundedContextRequests
 import com.spacemusic.playback.contextEntryKey
@@ -403,6 +395,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 },
                 onSourceCancelled = { source -> providerCancelled(generation, source) },
             )
+            // A library row playing from its download carries no file of its
+            // own, and with nothing kept for it the file's words are the last
+            // there is to try.
+            if (found == null && embeddedPlain == null) {
+                embeddedPlain = Downloads.verifiedSavedUri(videoId)?.let { EmbeddedLyrics.forUri(getApplication(), it) }
+            }
             val picked = selectedLyricsSource?.let(lyricsProviderResults::get)
             // The file's own words beat a stranger's untimed copy; only timing,
             // or a provider the listener picked by hand, displaces them.
@@ -458,6 +456,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 sources = setOf(source),
                 order = listOf(source),
                 prioritizeSyllableSync = false,
+                byHand = true,
                 onSourceStarted = { provider -> providerStarted(generation, provider) },
                 onSourceResult = { provider, result ->
                     providerFinished(generation, provider, result)
@@ -504,7 +503,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** What the listener picked in the drawer: shown, and kept as this track's lyrics. */
     private fun showLyricsResult(result: LyricsRepository.Result) {
+        currentLyricsRequest?.let { request ->
+            viewModelScope.launch { LyricsRepository.keepPicked(request.videoId, result) }
+        }
         _lyrics.value = result.lines
         _lyricsSource.value = result.source
         _lyricsChecked.value = true
@@ -2411,9 +2414,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         private const val ADDON_SEARCH_TIMEOUT_MS = 12_000L
         private const val ADDON_SEARCH_LIMIT = 20
 
-        /** How many Spotify tracks are matched at once. */
-        private const val SPOTIFY_MATCH_PARALLELISM = 6
-
         /**
          * How long a keystroke waits before the typeahead is asked about it.
          *
@@ -2532,10 +2532,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.browseId == browseId && it.songs is UiState.Loading
             } == true
         ) return
-        if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
-            openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
-            return
-        }
         // A Subsonic page is served by its own repository — see the
         // `ndal:`/`ndar:`/`ndpl:` prefixes — and has no local or downloaded
         // copy to consider.
@@ -2560,12 +2556,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var name: String? = null
             /** The credit line, when the page had to supply its own. */
             var credit: String? = null
-            val localPlaylist = com.spacemusic.data.spotify.LocalPlaylistStore.getPlaylist(browseId)
             val remote = remoteLibrary(browseId)
             // A release downloaded whole and opened by its download id —
             // a search hit, a card — shows the tracks already on the device
             // rather than a page the network has to fill.
-            val onDevice = if (localPlaylist == null && remote == null && !browseId.startsWith("local:")) {
+            val onDevice = if (remote == null && !browseId.startsWith("local:")) {
                 downloadedCopyOf(browseId)
             } else {
                 emptyList()
@@ -2574,11 +2569,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 _detailStack.value = _detailStack.value.map {
                     if (it.browseId == browseId && it.songs is UiState.Loading) it.copy(songs = UiState.Success(onDevice)) else it
                 }
-            }
-            if (localPlaylist != null) {
-                name = localPlaylist.title
-                credit = getApplication<Application>().getString(R.string.local_playlist_subtitle, localPlaylist.songs.size)
-                artwork = localPlaylist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl
             }
             // Named by the store rather than by whatever opened it, which
             // may be a "Playing from" label from before a rename.
@@ -2694,107 +2684,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * A Spotify playlist opened as an ordinary playlist page.
-     *
-     * Spotify's rows go up as soon as they are read, each marked as still
-     * waiting on its YouTube Music version (see [isMatchPending]); the matches
-     * then arrive in order and swap the rows in place, so the page is usable
-     * before the last song has been found.
-     */
-    private fun openSpotifyPage(browseId: String, title: String, subtitle: String, thumbnailUrl: String?) {
-        _detailStack.value += DetailPage(
-            browseId = browseId,
-            title = title,
-            subtitle = subtitle,
-            thumbnailUrl = thumbnailUrl,
-            songs = UiState.Loading,
-            type = BrowseType.PLAYLIST,
-        )
-        viewModelScope.launch {
-            val playlistId = browseId.removePrefix(SPOTIFY_PAGE_PREFIX)
-            fun open() = _detailStack.value.any { it.browseId == browseId }
-            fun setSongs(songs: UiState<List<Song>>) {
-                _detailStack.value = _detailStack.value.map {
-                    if (it.browseId == browseId) it.copy(songs = songs) else it
-                }
-            }
-            // The list only had a thumbnail; the full-size cover replaces it
-            // once this page has asked for it.
-            launch {
-                val cover = runCatching { SpotifyLibrary.cover(playlistId) }.getOrNull() ?: return@launch
-                _detailStack.value = _detailStack.value.map {
-                    if (it.browseId == browseId) it.copy(thumbnailUrl = cover) else it
-                }
-            }
-            val tracks = runCatching {
-                SpotifyLibrary.tracks(playlistId) { soFar ->
-                    setSongs(UiState.Success(soFar.map { it.asPendingSong() }))
-                }
-            }.getOrElse {
-                setSongs(UiState.Error(it.message ?: text(R.string.failed)))
-                return@launch
-            }
-            if (tracks.isEmpty()) {
-                setSongs(UiState.Error(text(R.string.spotify_empty_tracks)))
-                return@launch
-            }
-            val gate = Semaphore(SPOTIFY_MATCH_PARALLELISM)
-            coroutineScope {
-                tracks.forEachIndexed { index, track ->
-                    launch {
-                        gate.withPermit {
-                            if (!open()) return@withPermit
-                            val match = runCatching { matchSpotifyTrack(track) }.getOrNull()
-                            val found = match?.copy(thumbnailUrl = match.thumbnailUrl ?: track.imageUrl)
-                                ?: track.asPendingSong().let {
-                                    it.copy(videoId = SPOTIFY_MISSING_PREFIX + track.id)
-                                }
-                            _detailStack.value = _detailStack.value.map { page ->
-                                val list = (page.songs as? UiState.Success<List<Song>>)?.data
-                                if (page.browseId == browseId && list != null && index < list.size) {
-                                    page.copy(songs = UiState.Success(list.toMutableList().also { it[index] = found }))
-                                } else page
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun SpotifyTrack.asPendingSong() = Song(
-        videoId = SPOTIFY_PENDING_PREFIX + id,
-        title = title,
-        artist = artist,
-        thumbnailUrl = imageUrl,
-        durationText = durationMs.takeIf { it > 0 }?.let { ms ->
-            "%d:%02d".format(ms / 60000, ms / 1000 % 60)
-        },
-        albumName = album,
-    )
-
-    /**
-     * The library row a Spotify track's own metadata points at: search the
-     * server's words, pick the best candidate by title, artist, length and
-     * album, and fail that the search's first hit. The search is AudioMuse's
-     * CLAP read where there is one — it hears past spelling — and the
-     * server's word search otherwise.
-     */
-    private suspend fun matchSpotifyTrack(track: SpotifyTrack): Song? {
-        val query = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString(" ")
-        val candidates = SubsonicRepository.searchCandidates(query)
-        return TrackMatcher.best(
-            candidates,
-            TrackMatcher.Target(
-                title = track.title,
-                artist = track.artist,
-                durationSec = track.durationMs.takeIf { it > 0 }?.div(1000),
-                album = track.album,
-            ),
-        ) ?: candidates.firstOrNull()
-    }
-
-    /**
      * Pushes one album, playlist or artist out of a device folder as a page of
      * its own, with the rows the folder already had in hand — so it opens on
      * its tracks rather than on a skeleton while the folder is read again.
@@ -2850,9 +2739,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return nonEmpty(LocalMediaRepository.present(context, playlist.songs)) {
                 text(if (playlist.isLiked) R.string.offline_liked_empty else R.string.offline_playlist_empty)
             }
-        }
-        com.spacemusic.data.spotify.LocalPlaylistStore.getPlaylist(browseId)?.let { playlist ->
-            return nonEmpty(playlist.songs) { text(R.string.spotify_import_empty_playlist) }
         }
         remoteLibrary(browseId)?.let { return remoteSongsState(it) }
         LocalGroups.folderOf(browseId)?.let { folderId ->

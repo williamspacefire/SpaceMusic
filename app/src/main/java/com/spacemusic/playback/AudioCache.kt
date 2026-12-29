@@ -25,9 +25,11 @@ import com.spacemusic.data.model.Song
 import com.spacemusic.data.settings.AppSettings
 import com.spacemusic.data.sources.SourceKind
 import com.spacemusic.data.sources.SourceRegistry
+import com.spacemusic.data.subsonic.SubsonicLibraryCache
 import com.spacemusic.data.subsonic.SubsonicRepository
 import com.spacemusic.data.sources.SourceResolver
 import com.spacemusic.data.sources.SourceStream
+import com.spacemusic.data.sources.StreamRequest
 import com.spacemusic.data.sources.TrackMatcher
 import com.spacemusic.download.Downloads
 import kotlinx.coroutines.CoroutineScope
@@ -607,9 +609,12 @@ object AudioCache {
         val key = spec.key ?: keyFactory.buildCacheKey(spec)
         val origin = originOf(spec.uri, mediaId, servedUrl)
         val song = notedSongs[mediaId]
-        // Automix's analysis-only head fetch pins its key, which playback's
-        // own opens never do. Never playback.
-        val analysis = spec.key != null
+        // Automix's analysis-only head fetch says so on its spec. The spec's
+        // key says nothing: [CacheDataSource] writes one into every request it
+        // sends upstream, and reading that as "analysis" filed every song
+        // played as a leftover to be deleted — and downloaded again.
+        val analysis = spec.customData === ANALYSIS_ONLY
+        val servedKbps = runCatching { Uri.parse(servedUrl).getQueryParameter("maxBitRate") }.getOrNull() ?: AS_STORED
         runCatching {
             val meta = cache.getContentMetadata(key)
             fun has(name: String) = meta.get(name, null as String?) != null
@@ -617,6 +622,7 @@ object AudioCache {
             val played = has(META_PLAYED) || (!analysis && mediaId in playedIds)
             val tagged = meta.get(META_ORIGIN, null as String?) == origin.name &&
                 meta.get(META_MEDIA_ID, null as String?) == mediaId &&
+                meta.get(META_SERVED_KBPS, null as String?) == servedKbps &&
                 has(META_PLAYBACK) == usedByPlayback &&
                 (usedByPlayback || has(META_ANALYSIS)) &&
                 has(META_PLAYED) == played
@@ -628,6 +634,7 @@ object AudioCache {
                 ContentMetadataMutations().also { mutations ->
                     mutations.set(META_ORIGIN, origin.name)
                     mutations.set(META_MEDIA_ID, mediaId)
+                    mutations.set(META_SERVED_KBPS, servedKbps)
                     if (usedByPlayback) mutations.set(META_PLAYBACK, "1") else mutations.set(META_ANALYSIS, "1")
                     if (played) mutations.set(META_PLAYED, "1")
                     describe(mutations, song, spec.uri)
@@ -993,6 +1000,13 @@ object AudioCache {
     /** Set on an entry Automix's analysis-only YouTube Opus fetch filled. */
     private const val META_ANALYSIS = "bc_analysis"
 
+    /** The ceiling, in kbps, the server was asked to keep this entry under; [AS_STORED] for the file itself. */
+    private const val META_SERVED_KBPS = "bc_served_kbps"
+    private const val AS_STORED = "0"
+
+    /** [DataSpec.customData] of a fetch made only to be measured; see [recordServed]. */
+    private val ANALYSIS_ONLY = Any()
+
     /** Set once the player has played the track from this entry. */
     private const val META_PLAYED = "bc_played"
     private const val MAX_NOTED_SONGS = 256
@@ -1043,6 +1057,7 @@ object AudioCache {
                 } else {
                     cacheDs
                 }
+                if (activeDs === cacheDs && dataSpec.position == 0L) dropUnwantedCopy(dataSpec.uri)
                 return activeDs.open(dataSpec)
             }
 
@@ -1055,6 +1070,60 @@ object AudioCache {
                 activeDs.close()
             }
         }
+    }
+
+    /**
+     * Whether the entry under a key is the stream of the track playing now, or
+     * of the one queued behind it. Set by the service, which keeps that record;
+     * such an entry is never dropped under its reader.
+     */
+    @Volatile
+    var isBeingServed: (String) -> Boolean = { false }
+
+    /**
+     * Deletes the copy the cache holds of [uri]'s track, about to be opened
+     * from its start, when that copy is not what this open is owed.
+     *
+     * A track has one entry whatever quality it was streamed in, and a whole
+     * one is read without a word to the server. So a song first heard on mobile
+     * data went on being heard at the mobile bitrate at home, with "on Wi-Fi
+     * the server's version always plays" switched on. And one half-filled in
+     * one quality had its other half fetched in another.
+     */
+    private fun dropUnwantedCopy(uri: Uri) {
+        if (!::cache.isInitialized || uri.authority != "source" || SourceResolver.renditionOf(uri) != null) return
+        // With no server to answer, whatever is here is the best there is.
+        if (!SubsonicRepository.serverOnline.value || isOffline()) return
+        val mediaId = mediaIdIn(uri)?.takeIf(::isLibraryTrack) ?: return
+        val key = keyFactory.buildCacheKey(DataSpec(uri))
+        if (isBeingServed(key) || cache.getCachedSpans(key).isEmpty()) return
+        val meta = runCatching { cache.getContentMetadata(key) }.getOrNull() ?: return
+        val row = SourceRegistry.parseTrackKey(mediaId)?.let { (_, trackId) -> SubsonicLibraryCache.songById(trackId) }
+        val unwanted = isUnwantedCopy(
+            length = ContentMetadata.getContentLength(meta),
+            servedKbps = meta.get(META_SERVED_KBPS, null as String?)?.toIntOrNull(),
+            storedSize = row?.size,
+            durationSec = row?.duration ?: 0,
+            wantedKbps = (SourceResolver.requestForLibrary(AppSettings.effectiveAudioQuality) as? StreamRequest.Capped)?.maxKbps,
+            complete = isComplete(key),
+            phoneCopyLeads = preferCacheFirst(),
+        )
+        if (!unwanted) return
+        runCatching { cache.removeResource(key) }
+            .onSuccess { TrackLog.d(TAG, "dropped $key: held in another quality than this play is owed", about = mediaId) }
+            .onFailure { TrackLog.d(TAG, "cache entry $key still in use: ${it.message}", about = mediaId) }
+    }
+
+    /**
+     * Whether the item at [uri] is being read off this phone from here to its
+     * end: a file, a download, or an entry with every byte in it.
+     */
+    fun readsFromDisk(uri: Uri): Boolean = when {
+        uri.scheme == "file" || uri.scheme == "content" -> true
+        uri.scheme != "spacemusic" -> false
+        playsDownload(uri) -> true
+        SourceResolver.offsetOf(uri) != null -> false
+        else -> hasCompleteEntry(cacheKeyOf(uri))
     }
 
     /** Whether [mediaId] is a track of the listener's own server, the one the "server version" settings are about. */
@@ -1732,6 +1801,7 @@ object AudioCache {
         pinKey: Boolean = false,
     ) {
         if (upstreamFactory == null) return
+        if (position == 0L && !pinKey) dropUnwantedCopy(uri)
         if (cache.getCachedBytes(cacheKey, position, length) >= length) return
         // About to be played from its download: nothing to read ahead of.
         if (preferCacheFirst() && localCopyOf(uri) != null) return
@@ -1781,6 +1851,7 @@ object AudioCache {
             .setUri(uri)
             .setPosition(position)
             .setLength(length)
+            .apply { if (pinKey) setCustomData(ANALYSIS_ONLY) }
             .build()
         val writer = CacheWriter(source, spec, /* temporaryBuffer = */ null, /* listener = */ null)
 
@@ -1830,4 +1901,42 @@ internal fun cachedContainerOf(magic: ByteArray): Pair<String, String>? {
         ascii(0, 4) == "fLaC" -> "flac" to "audio/flac"
         else -> null
     }
+}
+
+/**
+ * Whether a cached copy should make way for the stream this play is owed — see
+ * [AudioCache]'s dropUnwantedCopy.
+ *
+ * @param length the whole rendition's size, or less than 1 when never learned.
+ * @param servedKbps the ceiling it was served under, 0 for the file as stored,
+ *   null for an entry older than the record.
+ * @param storedSize the size of the server's own file.
+ * @param wantedKbps the ceiling in force, null for the file as stored.
+ * @param phoneCopyLeads whether the settings have this phone's copy play
+ *   first: a whole one then does, whatever quality it is.
+ */
+internal fun isUnwantedCopy(
+    length: Long,
+    servedKbps: Int?,
+    storedSize: Long?,
+    durationSec: Int,
+    wantedKbps: Int?,
+    complete: Boolean,
+    phoneCopyLeads: Boolean,
+): Boolean {
+    // The very file the server holds, under whatever ceiling it was asked for.
+    val isStoredFile = servedKbps == 0 || (length > 0 && length == storedSize)
+    val wanted = wantedKbps ?: 0
+    if (!complete) {
+        // Finished by the request it was begun with, or not at all.
+        return servedKbps != null && servedKbps != wanted && !(isStoredFile && wanted == 0)
+    }
+    if (phoneCopyLeads || isStoredFile) return false
+    if (servedKbps != null) return wanted == 0 || servedKbps < wanted
+    // An entry from before the record: judged by its weight against what the
+    // stream would weigh. Well under it, or it is left alone — a transcode
+    // seldom comes out at exactly its nominal rate.
+    if (length <= 0 || storedSize == null || storedSize <= 0 || durationSec <= 0) return false
+    val owed = if (wanted == 0) storedSize else minOf(storedSize, wanted * 125L * durationSec)
+    return length < owed * 7 / 10
 }

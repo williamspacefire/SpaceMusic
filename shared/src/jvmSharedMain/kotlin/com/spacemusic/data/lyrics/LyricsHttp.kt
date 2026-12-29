@@ -4,6 +4,7 @@ import com.spacemusic.data.Http
 import kotlinx.serialization.json.Json
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Shared plumbing for the lyric providers.
@@ -29,6 +30,13 @@ private val client by lazy {
         .build()
 }
 
+/**
+ * How many answers of any kind the lyric services have given: what tells a
+ * track nobody has lyrics for from a phone with no connection, which look the
+ * same to everyone who only sees a null.
+ */
+internal val lyricsAnswers = AtomicInteger()
+
 /** Body of a successful GET, or null for any failure at all. */
 internal fun lyricsGet(url: String): String? = runCatching {
     val request = Request.Builder().url(url)
@@ -36,6 +44,7 @@ internal fun lyricsGet(url: String): String? = runCatching {
         .header("Accept", "application/json")
         .build()
     client.newCall(request).execute().use { response ->
+        lyricsAnswers.incrementAndGet()
         if (response.isSuccessful) response.body?.string() else null
     }
 }.getOrNull()

@@ -8,6 +8,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.time.Instant
 import java.time.OffsetDateTime
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * What the server says this account has played: every track, how often, and
@@ -88,10 +89,18 @@ object ServerPlays {
     /** An API date as epoch millis; servers write them in UTC or in their own offset. */
     fun millisOf(date: String?): Long? {
         if (date.isNullOrBlank()) return null
-        return runCatching { Instant.parse(date).toEpochMilli() }
+        read[date]?.let { return it }
+        val at = runCatching { Instant.parse(date).toEpochMilli() }
             .recoverCatching { OffsetDateTime.parse(date).toInstant().toEpochMilli() }
-            .getOrNull()
+            .getOrNull() ?: return null
+        if (read.size >= DATES_KEPT) read.clear()
+        read[date] = at
+        return at
     }
+
+    /** Dates already read. Sorting the library by its last plays asks for each many times over. */
+    private val read = ConcurrentHashMap<String, Long>()
+    private const val DATES_KEPT = 20_000
 
     /** How far down the running order a change is worth redrawing a list for. */
     private const val ORDER_WATCHED = 40

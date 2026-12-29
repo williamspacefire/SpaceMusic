@@ -84,7 +84,8 @@ fun AccountAndScrobblingScreen(
     onOpenListenBrainzLogin: () -> Unit,
     onOpenLastfmLogin: () -> Unit,
     onOpenDiscord: () -> Unit,
-    onOpenSpotify: () -> Unit,
+    onSpotifyLogin: () -> Unit,
+    onSpotifyCanvas: () -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -128,9 +129,16 @@ fun AccountAndScrobblingScreen(
                 subtitle = stringResource(
                     if (spotifyConnected.isNotBlank()) R.string.connected else R.string.tap_to_connect,
                 ),
-                onClick = onOpenSpotify,
+                // Signed in, the row is the way to the Canvas options.
+                onClick = if (spotifyConnected.isNotBlank()) onSpotifyCanvas else onSpotifyLogin,
             )
-            if (spotifyConnected.isNotBlank()) {
+            if (spotifyConnected.isBlank()) {
+                FullWidthDivider()
+                SettingsRow(
+                    title = stringResource(R.string.spotify_use_spdc_token),
+                    onClick = onSpotifyCanvas,
+                )
+            } else {
                 FullWidthDivider()
                 DestructiveRow(
                     label = stringResource(R.string.spotify_disconnect),

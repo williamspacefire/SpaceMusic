@@ -23,7 +23,9 @@
     <exclude domain="sharedpref" path="spacemusic_addon_auth_secure.xml" />
     <!-- Playback queues are local session state; do not resurrect them after reinstall. -->
     <exclude domain="sharedpref" path="spacemusic_last_played.xml" />
+    <exclude domain="sharedpref" path="spacemusic_last_played_progress.xml" />
     <exclude domain="sharedpref" path="spacemusic_bounded_context.xml" />
+    <exclude domain="sharedpref" path="spacemusic_bounded_context_progress.xml" />
     <exclude domain="sharedpref" path="spacemusic_party_queue_stash.xml" />
     <!-- Party pseudonym key (Keystore-bound) and party server/token/device
          identity: session state, not backup data. -->

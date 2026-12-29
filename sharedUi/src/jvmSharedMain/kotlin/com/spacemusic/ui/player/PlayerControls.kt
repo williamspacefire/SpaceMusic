@@ -86,7 +86,9 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -129,6 +131,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.spacemusic.ui.components.LINE_FADE
+import com.spacemusic.ui.components.MOTION_FRAME_GAP_MS
 import com.spacemusic.ui.graphics.fadingEdges
 import com.spacemusic.ui.haptics.Haptic
 import com.spacemusic.ui.haptics.rememberHaptics
@@ -373,6 +376,7 @@ private const val BADGE_SIZE_BUMP = 0.5f
 @Composable
 internal fun PlaybackQualityLabel(
     song: Song,
+    isPlaying: Boolean,
     isLoading: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -399,6 +403,7 @@ internal fun PlaybackQualityLabel(
         ?: playingQuality
         ?: chosenQuality
     LosslessOrStats(
+        isPlaying = isPlaying,
         isLoading = isLoading,
         losslessRequested = effectiveQuality == AudioQuality.LOSSLESS,
         nerdStats = nerdStats,
@@ -1764,6 +1769,7 @@ private fun PillSegment(
  */
 @Composable
 internal fun OutputCaption(
+    isPlaying: Boolean,
     onOpenOutput: () -> Unit,
     /** Who's in it, before the settings page — see [ListenTogetherMembersSheet]. */
     onOpenMembers: () -> Unit,
@@ -1771,6 +1777,7 @@ internal fun OutputCaption(
     val badge = rememberPartyBadge()
     val outputName = rememberAudioOutputName()
     val outputFormat by PlayerPlatform.host.outputFormat.collectAsStateWithLifecycle()
+    val reduceAnimation by PlayerSettings.reduceAnimation.collectAsStateWithLifecycle()
     // The shine means one thing: the DAC has this track to itself, bit-perfect
     // or at the most the DAC can take. Anything weaker — a hi-res stream on a
     // float-capable route — still passes through Android's mixer, which may
@@ -1787,6 +1794,7 @@ internal fun OutputCaption(
     if (!badge.inParty && (outputFormat.bitPerfect || outputFormat.dacLimited)) {
         ShimmerText(
             text = outputName,
+            sweeping = isPlaying && !reduceAnimation,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -2320,6 +2328,7 @@ private fun formatTime(ms: Long): String {
  */
 @Composable
 private fun LosslessOrStats(
+    isPlaying: Boolean,
     isLoading: Boolean,
     losslessRequested: Boolean,
     nerdStats: NerdStats.Snapshot?,
@@ -2349,17 +2358,25 @@ private fun LosslessOrStats(
         nerdStats?.isLossless == true -> LosslessLabel(
             // Same line Tidal, Qobuz and Apple Music draw it at — see
             // [NerdStats.Snapshot.isHiRes].
-            text = stringResource(if (nerdStats.isHiRes) Res.string.hi_res_lossless else Res.string.lossless),
+            // With the copy's own figures behind it: "Lossless" alone says the
+            // same of a CD rip and of a 24-bit master.
+            text = listOfNotNull(
+                stringResource(if (nerdStats.isHiRes) Res.string.hi_res_lossless else Res.string.lossless),
+                nerdStats.bitDepth?.let { stringResource(Res.string.bit_depth, it) },
+                nerdStats.bitrateKbps?.let { "$it kbps" },
+            ).joinToString(" · "),
             iconPainter = painterResource(Res.drawable.ic_lossless),
             // Shimmer is reserved for the thing that was asked for and
             // confirmed. It is what makes the badge read as an achievement
             // rather than a label, which only one of these two is.
             animated = true,
+            sweeping = isPlaying,
             modifier = modifier,
         )
         nerdStats?.isDolbyAtmos == true -> LosslessLabel(
             text = "Dolby Atmos",
             animated = true,
+            sweeping = isPlaying,
             iconPainter = painterResource(Res.drawable.ic_dolby_atmos),
             modifier = modifier,
         )
@@ -2387,6 +2404,8 @@ private fun LosslessLabel(
     animated: Boolean,
     iconPainter: Painter,
     modifier: Modifier = Modifier,
+    /** Whether [animated]'s sweep may run now; it rests between sweeps and stays put while this is off. */
+    sweeping: Boolean = false,
     /** Fades the whole label in and out, for a state that is still in progress. */
     pulsing: Boolean = false,
     /** Unspecified draws [iconPainter] at its own size. */
@@ -2437,7 +2456,7 @@ private fun LosslessLabel(
         )
         Spacer(Modifier.width(4.dp))
         if (animated) {
-            ShimmerText(text = text)
+            ShimmerText(text = text, sweeping = sweeping && !reduceAnimation)
         } else {
             Text(
                 text = text,
@@ -2453,9 +2472,19 @@ private fun LosslessLabel(
     }
 }
 
+/** One pass of the shine, and the pause after it. */
+private const val SHIMMER_SWEEP_MS = 3_000
+private const val SHIMMER_REST_MS = 5_000L
+
 /**
- * "Lossless", with a highlight band sweeping left to right across it every
- * three seconds — confirmed, not just claimed, so it's worth the shine.
+ * "Lossless", with a highlight band sweeping left to right across it now and
+ * then — confirmed, not just claimed, so it's worth the shine.
+ *
+ * Every frame of the band is a frame of the whole player: running on every
+ * vsync without end, paused or not, this one word kept the screen redrawing at
+ * 84 to 91 frames a second and a quarter of a core busy. So it steps at
+ * [MOTION_FRAME_GAP_MS], rests [SHIMMER_REST_MS] between passes, and does not
+ * run at all while [sweeping] is off — the band waits clear of the word.
  *
  * The band's width is measured off the text itself via [onSizeChanged]
  * rather than assumed, so the sweep always clears the word fully at both
@@ -2468,6 +2497,7 @@ private fun LosslessLabel(
 @Composable
 private fun ShimmerText(
     text: String,
+    sweeping: Boolean,
     modifier: Modifier = Modifier,
     style: TextStyle = MaterialTheme.typography.labelMedium.copy(
         fontWeight = FontWeight.Medium,
@@ -2475,16 +2505,23 @@ private fun ShimmerText(
     ),
     baseAlpha: Float = 0.55f,
 ) {
-    val transition = rememberInfiniteTransition(label = "lossless-shimmer")
-    val progress = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3_000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "lossless-shimmer-progress",
-    )
+    val progress = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(sweeping) {
+        // At either end the band is past the word, so resting there is the
+        // word in its plain colour.
+        progress.floatValue = 0f
+        while (sweeping) {
+            val start = withFrameNanos { it }
+            while (progress.floatValue < 1f) {
+                delay(MOTION_FRAME_GAP_MS)
+                withFrameNanos { now ->
+                    progress.floatValue = ((now - start) / (SHIMMER_SWEEP_MS * 1_000_000f)).coerceAtMost(1f)
+                }
+            }
+            delay(SHIMMER_REST_MS)
+            progress.floatValue = 0f
+        }
+    }
     val tint = Color.White.copy(alpha = if (LocalPlayerChrome.current) CHROME_FULL_ALPHA else 1f)
     val baseColor = chromeWhite(baseAlpha)
     // The glyphs are laid out and drawn once, in the plain tint, and the moving
@@ -2505,7 +2542,7 @@ private fun ShimmerText(
                 drawContent()
                 val width = size.width
                 val band = width * 0.6f
-                val center = -band + progress.value * (width + 2 * band)
+                val center = -band + progress.floatValue * (width + 2 * band)
                 drawRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(0f to baseColor, 0.5f to tint, 1f to baseColor),
